@@ -188,7 +188,7 @@ export function SettingsPage() {
     try {
       const res = await removeDemoData();
       setDemoMessage(
-        `Removed ${res.moneyRemoved} demo money days, ${res.careerRemoved} demo career days, and ${res.periodAdviceRemoved} demo period notes. Real data untouched.`
+        `Removed ${res.moneyRemoved} demo money days, ${res.careerRemoved} demo career days, and ${res.periodAdviceRemoved} demo period notes. Regenerated ${res.realNotesRegenerated} real day coach notes so zero demo numbers remain.`
       );
     } finally {
       setDemoBusy(false);

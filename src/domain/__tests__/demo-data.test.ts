@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CATEGORIES } from '../../db/database';
+import { adviceForDay } from '../advice';
 import { generateDemoDataset } from '../demo-data';
 import { computePeriodAggregates } from '../money';
-import type { Goal } from '../types';
+import type { Goal, GoalDay } from '../types';
 
 const DEMO_GOAL: Goal = {
   id: 'demo-goal',
@@ -62,5 +63,46 @@ describe('domain/demo-data — 45-day dev-only generator', () => {
 
     // Yesterday has a tomorrowTask so today's Career log shows Yesterday's Committed Task
     expect(goalDays[goalDays.length - 1].tomorrowTask.length).toBeGreaterThan(10);
+  });
+
+  it('regenerating real day advice after removing demo days clears demo-derived streak citations', () => {
+    const today = '2026-12-05';
+    const { goalDays: demoGoalDays } = generateDemoDataset({
+      today,
+      currency: 'GHS',
+      dailyCap: 150,
+      goal: DEMO_GOAL,
+      restTokensPerWeek: 1,
+    });
+
+    // Suppose the user logs a real green day on `today` while demo data is loaded.
+    // Demo data has greens on Dec 3 and Dec 4 -> with demo data, today completes a 3-day green streak!
+    const realToday: GoalDay = {
+      ...demoGoalDays[demoGoalDays.length - 1],
+      date: today,
+      demo: undefined,
+    };
+
+    const noteWithDemo = adviceForDay({
+      feature: 'career',
+      day: realToday,
+      goal: DEMO_GOAL,
+      allGoalDays: demoGoalDays,
+      restTokensPerWeek: 1,
+    });
+    expect(noteWithDemo.ruleId).toBe('career_green_streak_milestone');
+    expect(noteWithDemo.message).toContain('3');
+
+    // After removing all `demo: true` records and regenerating realToday's advice with only real days:
+    const remainingRealDays = [realToday].filter((d) => d.demo !== true);
+    const noteAfterCleanup = adviceForDay({
+      feature: 'career',
+      day: realToday,
+      goal: { ...DEMO_GOAL, startDate: today },
+      allGoalDays: remainingRealDays.filter((d) => d.date !== today),
+      restTokensPerWeek: 1,
+    });
+    expect(noteAfterCleanup.ruleId).not.toBe('career_green_streak_milestone');
+    expect(noteAfterCleanup.message).not.toContain('3 consecutive emerald days');
   });
 });

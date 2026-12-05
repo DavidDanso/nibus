@@ -202,7 +202,17 @@ function NimbusRoutes() {
               />
             }
           />
-          <Route path="/history" element={<HistoryPage />} />
+          <Route
+            path="/history"
+            element={
+              <HistoryPage
+                onNewExpense={(date) => openQuickExpense(date)}
+                onNewIncome={(date) => openQuickIncome(date)}
+                onCloseDay={(date) => openCloseDay(date)}
+                onLogCareer={(date) => openCareerLog(date)}
+              />
+            }
+          />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/onboarding" element={<Navigate to="/" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -254,7 +264,9 @@ function NimbusRoutes() {
               timestamp: Date.now(),
               isGreen: goalDay.result === 'green',
             });
-            navigate('/career');
+            if (location.pathname !== '/history') {
+              navigate('/career');
+            }
             if (justCompletedGoal) {
               setCompletionModalOpen(true);
               showToast(`Goal complete! You reached ${activeGoal.greensNeeded} emerald days.`);

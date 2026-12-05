@@ -71,6 +71,7 @@ export interface Settings {
   xpAwardedCareerDates: string[];
   lastCareerSkillTag?: string;
   lastCareerMode?: ActivityMode;
+  demoPreStartDate?: string | null;
 }
 
 export interface Category {

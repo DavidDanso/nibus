@@ -914,7 +914,7 @@ function careerNoPipeline3DaysVariants(daysWithoutPipeline: number, score: numbe
     {
       headline: 'Hiring pipeline has been quiet',
       message: `You have logged ${daysWithoutPipeline} consecutive work days without a hiring pipeline action (today’s score: ${score}). Technical building matters, and consistent applications or outreach turn skill into interviews.`,
-      nextAction: 'Send 1 targeted job application or outreach message tomorrow (+4 to +8 pipeline points).',
+      nextAction: 'Send 1 targeted job application or outreach message tomorrow, worth 4 to 8 pipeline points.',
       tone: 'caution',
     },
     {
@@ -932,7 +932,7 @@ function careerNoPipeline3DaysVariants(daysWithoutPipeline: number, score: numbe
     {
       headline: `${daysWithoutPipeline} days with zero pipeline momentum`,
       message: `Today finished at ${score}, marking ${daysWithoutPipeline} straight work days with 0 pipeline points. Even one focused action tomorrow restarts your hiring momentum.`,
-      nextAction: 'Pick one quick pipeline action tomorrow: 1 application (+8), 1 GitHub publish (+5), or 1 outreach (+4).',
+      nextAction: 'Complete one pipeline action tomorrow, such as 1 application, 1 GitHub publish, or 1 outreach message, to add 4 to 8 points.',
       tone: 'caution',
     },
   ];
@@ -967,6 +967,18 @@ function careerGreenStreakMilestoneVariants(streak: number, score: number): Rend
   ];
 }
 
+export function formatMissedPointAsSentence(missedPoint: string): string {
+  const trimmed = missedPoint.trim();
+  const match = /^\+(\d+)\s*pts?:\s*(.+?)\.?$/i.exec(trimmed);
+  if (!match) {
+    return trimmed.endsWith('.') ? trimmed : `${trimmed}.`;
+  }
+  const points = Number(match[1]);
+  const body = match[2].trim();
+  const unit = points === 1 ? 'point' : 'points';
+  return `${body}, which is worth up to ${points} ${unit}.`;
+}
+
 function careerWeakestPillarVariants(
   score: number,
   pillar: PillarSummary,
@@ -974,29 +986,30 @@ function careerWeakestPillarVariants(
   isGreen: boolean
 ): RenderedVariant[] {
   const tone: AdviceTone = isGreen ? 'positive' : 'neutral';
+  const nextSentence = formatMissedPointAsSentence(fixTip);
   return [
     {
       headline: `Focus point: ${pillar.name}`,
       message: `Today finished at ${score}/100, with ${pillar.name} as your lowest pillar at ${pillar.value}/${pillar.max}. Tightening that single area offers the clearest lift for tomorrow.`,
-      nextAction: fixTip,
+      nextAction: nextSentence,
       tone,
     },
     {
       headline: `Easiest gain sits in ${pillar.name}`,
       message: `Your score came to ${score}/100, and ${pillar.name} contributed ${pillar.value} of ${pillar.max} available points. Addressing one pillar at a time keeps daily improvement simple.`,
-      nextAction: fixTip,
+      nextAction: nextSentence,
       tone,
     },
     {
       headline: `${pillar.name} has the most upside`,
       message: `Out of today’s ${score}/100 total, ${pillar.name} landed at ${pillar.value}/${pillar.max}. Putting small, deliberate attention there tomorrow will pay off quickly.`,
-      nextAction: fixTip,
+      nextAction: nextSentence,
       tone,
     },
     {
       headline: `Clear next lever: ${pillar.name}`,
       message: `Today recorded ${score}/100 with ${pillar.name} at ${pillar.value}/${pillar.max}. Transparent scoring makes it easy to see exactly where tomorrow’s extra points live.`,
-      nextAction: fixTip,
+      nextAction: nextSentence,
       tone,
     },
   ];

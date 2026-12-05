@@ -144,6 +144,12 @@ describe('domain/advice — exhaustive content quality across all 24 rules & var
         // Must cite at least one real number in the message
         expect(/\d/.test(v.message), `${ruleId} must cite a number: "${v.message}"`).toBe(true);
 
+        // Next step must be a natural sentence, never starting with "+N pts:"
+        expect(
+          /^\+\d+\s*pts?:/i.test(v.nextAction.trim()),
+          `${ruleId} nextAction must read as a natural sentence: "${v.nextAction}"`
+        ).toBe(false);
+
         const combined = `${v.headline} ${v.message} ${v.nextAction}`;
         expect(EMOJI_REGEX.test(combined), `${ruleId} must contain no emoji`).toBe(false);
         expect(combined.includes('!'), `${ruleId} must contain no exclamation marks`).toBe(false);
@@ -468,36 +474,39 @@ describe('domain/advice — every Career rule triggers cleanly', () => {
       }).ruleId
     ).toBe('career_green_streak_milestone');
 
-    // 7. Weakest pillar with specific fix
-    const singleGreen = makeGoalDay('2026-12-05', 'green');
-    const weakPillarNote = adviceForDay({
-      feature: 'career',
-      day: singleGreen,
-      goal: SAMPLE_GOAL,
-      allGoalDays: [],
-      restTokensPerWeek: 1,
-    });
-    expect(weakPillarNote.ruleId).toBe('career_weakest_pillar');
-    expect(weakPillarNote.nextAction).toContain('+8 pts');
-
-    // 8. Pace behind (rest day when behind projection but not mathematically impossible)
-    expect(
-      adviceForDay({
-        feature: 'career',
-        day: makeGoalDay('2026-12-05', 'rest'),
-        goal: SAMPLE_GOAL,
-        allGoalDays: [],
-        restTokensPerWeek: 1,
-      }).ruleId
-    ).toBe('career_pace_behind');
-
-    // 9. Pace on track (rest day when projection finishes before deadline)
+    // 7. Weakest pillar with specific fix (on-track goal so pace_behind does not override)
     const onTrackGoal: Goal = {
       ...SAMPLE_GOAL,
       startDate: '2026-12-01',
       deadline: '2026-12-20',
       greensNeeded: 6,
     };
+    const singleGreen = makeGoalDay('2026-12-05', 'green');
+    const weakPillarNote = adviceForDay({
+      feature: 'career',
+      day: singleGreen,
+      goal: onTrackGoal,
+      allGoalDays: [
+        makeGoalDay('2026-12-01', 'green'),
+        makeGoalDay('2026-12-03', 'green'),
+      ],
+      restTokensPerWeek: 1,
+    });
+    expect(weakPillarNote.ruleId).toBe('career_weakest_pillar');
+    expect(weakPillarNote.nextAction).toContain('worth up to 8 points');
+    expect(/^\+\d+\s*pts?:/i.test(weakPillarNote.nextAction)).toBe(false);
+
+    // 8. Pace behind beats weakest pillar when a day has BOTH behind-pace projection AND missed points
+    const behindWithMissedPoints = adviceForDay({
+      feature: 'career',
+      day: singleGreen,
+      goal: SAMPLE_GOAL,
+      allGoalDays: [],
+      restTokensPerWeek: 1,
+    });
+    expect(behindWithMissedPoints.ruleId).toBe('career_pace_behind');
+
+    // 9. Pace on track (rest day when projection finishes before deadline)
     expect(
       adviceForDay({
         feature: 'career',

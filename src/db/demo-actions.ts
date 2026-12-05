@@ -1,12 +1,13 @@
 import { APP_CONFIG } from '../config/app-config';
 import { db } from './database';
 import { syncEndedPeriodAdvice } from './advice-actions';
+import { adviceForDay } from '../domain/advice';
 import { generateDemoDataset } from '../domain/demo-data';
 import { getLocalToday } from '../domain/dates';
 
 /**
  * Dev-only helper: loads 45 days of tagged demo data ending yesterday without overwriting
- * any real (non-demo) user records, then generates ended-period advice.
+ * any real (non-demo) user records, then generates ended-period advice tagged demo: true.
  */
 export async function loadDemoData(
   today: string = getLocalToday()
@@ -32,29 +33,37 @@ export async function loadDemoData(
   let moneyAdded = 0;
   let careerAdded = 0;
 
-  await db.transaction('rw', [db.moneyDays, db.goalDays, db.goals], async () => {
-    // Ensure activeGoal.startDate covers the demo span so Journey timeline displays cleanly
-    const earliestDemoDate = dataset.goalDays[0]?.date;
-    if (earliestDemoDate && activeGoal.startDate > earliestDemoDate) {
-      await db.goals.update(activeGoal.id, { startDate: earliestDemoDate });
-    }
+  await db.transaction(
+    'rw',
+    [db.moneyDays, db.goalDays, db.goals, db.settings],
+    async () => {
+      const earliestDemoDate = dataset.goalDays[0]?.date;
+      if (earliestDemoDate && activeGoal.startDate > earliestDemoDate) {
+        if (!settings.demoPreStartDate) {
+          await db.settings.update('default', {
+            demoPreStartDate: activeGoal.startDate,
+          });
+        }
+        await db.goals.update(activeGoal.id, { startDate: earliestDemoDate });
+      }
 
-    for (const day of dataset.moneyDays) {
-      const existing = await db.moneyDays.get(day.date);
-      if (!existing || existing.demo === true) {
-        await db.moneyDays.put(day);
-        moneyAdded += 1;
+      for (const day of dataset.moneyDays) {
+        const existing = await db.moneyDays.get(day.date);
+        if (!existing || existing.demo === true) {
+          await db.moneyDays.put(day);
+          moneyAdded += 1;
+        }
+      }
+
+      for (const day of dataset.goalDays) {
+        const existing = await db.goalDays.get(day.date);
+        if (!existing || existing.demo === true) {
+          await db.goalDays.put(day);
+          careerAdded += 1;
+        }
       }
     }
-
-    for (const day of dataset.goalDays) {
-      const existing = await db.goalDays.get(day.date);
-      if (!existing || existing.demo === true) {
-        await db.goalDays.put(day);
-        careerAdded += 1;
-      }
-    }
-  });
+  );
 
   const periodAdviceAdded = await syncEndedPeriodAdvice(today);
 
@@ -62,30 +71,115 @@ export async function loadDemoData(
 }
 
 /**
- * Deletes ONLY records tagged with `demo: true`. Never touches real user data.
+ * Deletes ONLY records tagged with `demo: true` (including demo-tainted periodAdvice),
+ * restores goal startDate if shifted for demo, and regenerates saved day advice for every
+ * remaining real closed Money day and logged Career day so zero demo-derived numbers linger.
  */
-export async function removeDemoData(): Promise<{
+export async function removeDemoData(today: string = getLocalToday()): Promise<{
   moneyRemoved: number;
   careerRemoved: number;
   periodAdviceRemoved: number;
+  realNotesRegenerated: number;
 }> {
   let moneyRemoved = 0;
   let careerRemoved = 0;
   let periodAdviceRemoved = 0;
+  let realNotesRegenerated = 0;
 
-  await db.transaction('rw', [db.moneyDays, db.goalDays, db.periodAdvice], async () => {
-    const demoMoney = await db.moneyDays.filter((d) => d.demo === true).toArray();
-    moneyRemoved = demoMoney.length;
-    await db.moneyDays.bulkDelete(demoMoney.map((d) => d.date));
+  await db.transaction(
+    'rw',
+    [db.moneyDays, db.goalDays, db.periodAdvice, db.goals, db.settings],
+    async () => {
+      const demoMoney = await db.moneyDays.filter((d) => d.demo === true).toArray();
+      moneyRemoved = demoMoney.length;
+      await db.moneyDays.bulkDelete(demoMoney.map((d) => d.date));
 
-    const demoCareer = await db.goalDays.filter((d) => d.demo === true).toArray();
-    careerRemoved = demoCareer.length;
-    await db.goalDays.bulkDelete(demoCareer.map((d) => d.date));
+      const demoCareer = await db.goalDays.filter((d) => d.demo === true).toArray();
+      careerRemoved = demoCareer.length;
+      await db.goalDays.bulkDelete(demoCareer.map((d) => d.date));
 
-    const demoAdvice = await db.periodAdvice.filter((p) => p.demo === true).toArray();
-    periodAdviceRemoved = demoAdvice.length;
-    await db.periodAdvice.bulkDelete(demoAdvice.map((p) => p.id));
-  });
+      const demoAdvice = await db.periodAdvice.filter((p) => p.demo === true).toArray();
+      periodAdviceRemoved = demoAdvice.length;
+      await db.periodAdvice.bulkDelete(demoAdvice.map((p) => p.id));
 
-  return { moneyRemoved, careerRemoved, periodAdviceRemoved };
+      const settings = await db.settings.get('default');
+      const goals = await db.goals.toArray();
+      const activeGoal = goals.find((g) => g.status === 'active') ?? goals[0];
+
+      if (settings?.demoPreStartDate && activeGoal) {
+        await db.goals.update(activeGoal.id, {
+          startDate: settings.demoPreStartDate,
+        });
+        await db.settings.update('default', { demoPreStartDate: null });
+      }
+
+      const lastVariantByRule: Record<string, number> = {
+        ...(settings?.lastAdviceVariantByRule ?? {}),
+      };
+
+      // Regenerate saved day advice for every remaining REAL closed Money day
+      const realMoneyDays = (await db.moneyDays.toArray())
+        .filter((d) => d.closed && d.demo !== true)
+        .sort((a, b) => (a.date < b.date ? -1 : 1));
+
+      for (const mDay of realMoneyDays) {
+        const note = adviceForDay(
+          {
+            feature: 'money',
+            day: mDay,
+            dailyCap: settings?.dailyCap ?? null,
+          },
+          { lastVariantByRule }
+        );
+        lastVariantByRule[note.ruleId] = note.variantIndex;
+        await db.moneyDays.update(mDay.date, { advice: note });
+        realNotesRegenerated += 1;
+      }
+
+      // Regenerate saved day advice for every remaining REAL logged Career day
+      const goalMap = new Map(
+        (await db.goals.toArray()).map((g) => [g.id, g])
+      );
+      const realGoalDays = (await db.goalDays.toArray())
+        .filter((d) => d.demo !== true)
+        .sort((a, b) => (a.date < b.date ? -1 : 1));
+
+      const chronologicalRealGoalDays = [];
+      for (const gDay of realGoalDays) {
+        const goal = goalMap.get(gDay.goalId) ?? activeGoal;
+        if (!goal) continue;
+        const note = adviceForDay(
+          {
+            feature: 'career',
+            day: gDay,
+            goal,
+            allGoalDays: chronologicalRealGoalDays,
+            restTokensPerWeek:
+              settings?.restTokensPerWeek ?? APP_CONFIG.defaults.restTokensPerWeek,
+          },
+          { lastVariantByRule }
+        );
+        lastVariantByRule[note.ruleId] = note.variantIndex;
+        await db.goalDays.update(gDay.date, { advice: note });
+        chronologicalRealGoalDays.push({ ...gDay, advice: note });
+        realNotesRegenerated += 1;
+      }
+
+      if (settings) {
+        await db.settings.update('default', {
+          lastAdviceVariantByRule: lastVariantByRule,
+        });
+      }
+    }
+  );
+
+  // Re-sync any ended periods that contain remaining real days
+  await syncEndedPeriodAdvice(today);
+
+  return {
+    moneyRemoved,
+    careerRemoved,
+    periodAdviceRemoved,
+    realNotesRegenerated,
+  };
 }

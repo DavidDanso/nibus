@@ -46,7 +46,7 @@ async function generateAndStorePeriodAdvice(params: {
 
   const lastVariantByRule = settings.lastAdviceVariantByRule;
   let note: AdviceNote | null = null;
-  let allRecordsAreDemo = false;
+  let containsDemoRecords = false;
 
   if (params.feature === 'money') {
     const [allDays, categories] = await Promise.all([
@@ -60,7 +60,7 @@ async function generateAndStorePeriodAdvice(params: {
     });
     const closedInPeriod = periodDays.filter((d) => d.closed);
     if (closedInPeriod.length === 0) return null;
-    allRecordsAreDemo = closedInPeriod.every((d) => d.demo === true);
+    containsDemoRecords = closedInPeriod.some((d) => d.demo === true);
 
     if (params.type === 'week') {
       const sampleDate = closedInPeriod[0].date;
@@ -117,7 +117,7 @@ async function generateAndStorePeriodAdvice(params: {
       return getYearKey(d.date) === params.periodKey;
     });
     if (periodDays.length === 0) return null;
-    allRecordsAreDemo = periodDays.every((d) => d.demo === true);
+    containsDemoRecords = periodDays.some((d) => d.demo === true);
 
     if (params.type === 'week') {
       note = adviceForWeek(
@@ -146,7 +146,7 @@ async function generateAndStorePeriodAdvice(params: {
     periodKey: params.periodKey,
     advice: note,
     createdAt: new Date().toISOString(),
-    ...(allRecordsAreDemo ? { demo: true } : {}),
+    ...(containsDemoRecords ? { demo: true } : {}),
   };
 
   await db.periodAdvice.put(record);
