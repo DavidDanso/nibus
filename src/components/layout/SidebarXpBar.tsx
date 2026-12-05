@@ -1,27 +1,44 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { AnimatePresence, motion } from 'framer-motion';
 import { Award, CheckCircle2, Lock } from 'lucide-react';
 import { Dialog } from '../ui/Dialog';
+import { AnimatedNumber } from '../ui/AnimatedNumber';
 import { db } from '../../db/database';
 import { formatDateWithYear } from '../../domain/dates';
 import { BADGE_DEFINITIONS, getLevelForXp } from '../../domain/progression';
+import { useMotionLevel } from '../../motion/MotionProvider';
+import { MOTION_DURATIONS, MOTION_EASINGS } from '../../motion/tokens';
 
 export function SidebarXpBar({ collapsed }: { collapsed: boolean }) {
+  const { level: motionLevel } = useMotionLevel();
   const settings = useLiveQuery(() => db.settings.get('default'));
   const badges = useLiveQuery(() => db.badges.toArray()) ?? [];
   const [badgesOpen, setBadgesOpen] = useState(false);
+  const [levelBurstKey, setLevelBurstKey] = useState(0);
+  const prevLevelRef = useRef<number | null>(null);
 
   const xp = settings?.xp ?? 0;
   const levelInfo = getLevelForXp(xp);
   const earnedMap = new Map(badges.map((b) => [b.id, b.earnedAt]));
+
+  useEffect(() => {
+    if (prevLevelRef.current !== null && levelInfo.level > prevLevelRef.current) {
+      setLevelBurstKey((k) => k + 1);
+    }
+    prevLevelRef.current = levelInfo.level;
+  }, [levelInfo.level]);
+
+  const animateUi = motionLevel !== 'off';
 
   return (
     <>
       <button
         type="button"
         onClick={() => setBadgesOpen(true)}
+        data-confetti-origin="badge"
         aria-label={`Level ${levelInfo.level} ${levelInfo.name}, ${levelInfo.xp} XP, ${badges.length} of 6 badges earned. Open badges.`}
-        className={`w-full rounded-lg border text-left transition-colors hover:opacity-95 ${
+        className={`btn-tactile relative w-full overflow-hidden rounded-lg border text-left transition-colors hover:opacity-95 ${
           collapsed ? 'p-2 flex flex-col items-center gap-1' : 'px-2.5 py-2 space-y-1.5'
         }`}
         style={{
@@ -29,6 +46,22 @@ export function SidebarXpBar({ collapsed }: { collapsed: boolean }) {
           borderColor: 'var(--border-subtle)',
         }}
       >
+        {/* Expanding ring burst on level-up */}
+        <AnimatePresence>
+          {levelBurstKey > 0 && animateUi && (
+            <motion.span
+              key={levelBurstKey}
+              aria-hidden="true"
+              initial={{ scale: 0.75, opacity: 0.75 }}
+              animate={{ scale: 1.4, opacity: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.65, ease: MOTION_EASINGS.out }}
+              className="pointer-events-none absolute inset-0 rounded-lg border-2"
+              style={{ borderColor: 'var(--emerald-solid)' }}
+            />
+          )}
+        </AnimatePresence>
+
         {collapsed ? (
           <>
             <Award className="h-4 w-4" style={{ color: 'var(--accent-text)' }} aria-hidden="true" />
@@ -41,20 +74,32 @@ export function SidebarXpBar({ collapsed }: { collapsed: boolean }) {
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="font-semibold truncate">{levelInfo.name}</span>
               <span className="font-mono-num text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                {levelInfo.nextLevelMinXp !== null
-                  ? `${levelInfo.xp}/${levelInfo.nextLevelMinXp} XP`
-                  : `${levelInfo.xp} XP`}
+                {levelInfo.nextLevelMinXp !== null ? (
+                  <>
+                    <AnimatedNumber value={levelInfo.xp} />/{levelInfo.nextLevelMinXp} XP
+                  </>
+                ) : (
+                  <>
+                    <AnimatedNumber value={levelInfo.xp} /> XP
+                  </>
+                )}
               </span>
             </div>
             <div
               className="h-1.5 w-full overflow-hidden rounded-full"
               style={{ backgroundColor: 'var(--bg-subtle)' }}
             >
-              <div
-                className="h-full rounded-full transition-[width] duration-300"
+              <motion.div
+                animate={{ scaleX: levelInfo.progressPercent / 100 }}
+                transition={
+                  animateUi
+                    ? { duration: MOTION_DURATIONS.medium, ease: MOTION_EASINGS.out }
+                    : { duration: 0 }
+                }
+                className={`h-full w-full rounded-full ${motionLevel === 'full' ? 'bar-sheen-sweep' : ''}`}
                 style={{
-                  width: `${levelInfo.progressPercent}%`,
-                  backgroundColor: 'var(--accent-solid)',
+                  transformOrigin: 'left center',
+                  background: 'linear-gradient(90deg, var(--accent-solid), #14B8A6)',
                 }}
               />
             </div>
@@ -64,7 +109,7 @@ export function SidebarXpBar({ collapsed }: { collapsed: boolean }) {
                 Badges
               </span>
               <span className="font-mono-num">
-                {badges.length} / {BADGE_DEFINITIONS.length}
+                <AnimatedNumber value={badges.length} /> / {BADGE_DEFINITIONS.length}
               </span>
             </div>
           </>
@@ -101,10 +146,10 @@ export function SidebarXpBar({ collapsed }: { collapsed: boolean }) {
               style={{ backgroundColor: 'var(--bg-subtle)' }}
             >
               <div
-                className="h-full rounded-full"
+                className={`h-full rounded-full ${motionLevel === 'full' ? 'bar-sheen-sweep' : ''}`}
                 style={{
                   width: `${levelInfo.progressPercent}%`,
-                  backgroundColor: 'var(--accent-solid)',
+                  background: 'linear-gradient(90deg, var(--accent-solid), #14B8A6)',
                 }}
               />
             </div>
@@ -120,11 +165,13 @@ export function SidebarXpBar({ collapsed }: { collapsed: boolean }) {
               return (
                 <li
                   key={def.id}
-                  className="flex items-start justify-between gap-3 rounded-lg border px-3.5 py-2.5"
+                  className={`relative flex items-start justify-between gap-3 overflow-hidden rounded-lg border px-3.5 py-2.5 ${
+                    earned && motionLevel !== 'off' ? 'btn-primary-sheen' : ''
+                  }`}
                   style={{
                     backgroundColor: earned ? 'var(--emerald-soft)' : 'var(--bg-canvas)',
                     borderColor: earned ? 'var(--emerald-solid)' : 'var(--border-subtle)',
-                    opacity: earned ? 1 : 0.72,
+                    opacity: earned ? 1 : 0.62,
                   }}
                 >
                   <div className="flex items-start gap-2.5 min-w-0">

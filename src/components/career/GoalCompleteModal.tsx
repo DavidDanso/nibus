@@ -1,5 +1,5 @@
-import { useState, type FormEvent } from 'react';
-import { Award, Plus, X } from 'lucide-react';
+import { Suspense, lazy, useState, type FormEvent } from 'react';
+import { Plus, X } from 'lucide-react';
 import { Dialog } from '../ui/Dialog';
 import { APP_CONFIG } from '../../config/app-config';
 import { CLOUD_ENGINEER_SKILLS } from '../../db/database';
@@ -8,16 +8,20 @@ import {
   addDays,
   defaultGreensNeeded,
   diffDays,
-  formatDateWithYear,
 } from '../../domain/dates';
 import { useToday } from '../../hooks/useToday';
 import type { Goal } from '../../domain/types';
+
+const GoalCompleteShowcase = lazy(() => import('./GoalCompleteShowcase'));
 
 interface GoalCompleteModalProps {
   open: boolean;
   goal: Goal;
   greensCount: number;
+  redsCount?: number;
+  totalDaysLogged?: number;
   avgScore: number;
+  totalHours?: number;
   onClose: () => void;
   onNextGoalCreated?: (newGoal: Goal) => void;
 }
@@ -26,7 +30,10 @@ export function GoalCompleteModal({
   open,
   goal,
   greensCount,
+  redsCount = 0,
+  totalDaysLogged = greensCount,
   avgScore,
+  totalHours = 0,
   onClose,
   onNextGoalCreated,
 }: GoalCompleteModalProps) {
@@ -111,61 +118,24 @@ export function GoalCompleteModal({
       maxWidthClass="max-w-[560px]"
     >
       {!showNextForm ? (
-        <div className="space-y-5">
-          <div
-            className="rounded-xl border p-5 space-y-3"
-            style={{
-              backgroundColor: 'var(--emerald-soft)',
-              borderColor: 'var(--emerald-solid)',
-            }}
-          >
-            <div className="flex items-center gap-2.5">
-              <Award
-                className="h-5 w-5"
-                style={{ color: 'var(--emerald-text)' }}
-                aria-hidden="true"
-              />
-              <span className="text-base font-semibold">{goal.jobTitle}</span>
+        <Suspense
+          fallback={
+            <div className="py-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+              Loading goal summary…
             </div>
-            <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-              You filled your Journey bar by earning{' '}
-              <strong className="font-mono-num" style={{ color: 'var(--emerald-text)' }}>
-                {greensCount} / {goal.greensNeeded}
-              </strong>{' '}
-              emerald days (average score{' '}
-              <strong className="font-mono-num">{avgScore}</strong>).
-            </p>
-            <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              Started {formatDateWithYear(goal.startDate)} · Deadline{' '}
-              {formatDateWithYear(goal.deadline)}
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-2.5">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border px-3.5 py-2 text-sm font-medium"
-              style={{
-                backgroundColor: 'var(--bg-subtle)',
-                borderColor: 'var(--border-subtle)',
-              }}
-            >
-              Stay on this goal
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowNextForm(true)}
-              className="rounded-lg px-4 py-2 text-sm font-medium"
-              style={{
-                backgroundColor: 'var(--accent-solid)',
-                color: 'var(--accent-solid-fg)',
-              }}
-            >
-              Set next goal
-            </button>
-          </div>
-        </div>
+          }
+        >
+          <GoalCompleteShowcase
+            goal={goal}
+            greensCount={greensCount}
+            redsCount={redsCount}
+            totalDaysLogged={totalDaysLogged}
+            avgScore={avgScore}
+            totalHours={totalHours}
+            onStay={onClose}
+            onSetNextGoal={() => setShowNextForm(true)}
+          />
+        </Suspense>
       ) : (
         <form onSubmit={handleSubmitNext} className="space-y-4">
           <div>

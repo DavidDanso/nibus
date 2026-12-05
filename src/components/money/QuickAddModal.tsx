@@ -14,6 +14,8 @@ import {
   isWithinEditWindow,
 } from '../../domain/dates';
 import { useToday } from '../../hooks/useToday';
+import { useMotionLevel } from '../../motion/MotionProvider';
+import { runSaveFlipAnimation } from '../../motion/flip-save';
 import type { CurrencyCode, ExpenseType } from '../../domain/types';
 
 export type QuickAddMode = 'expense' | 'income';
@@ -23,7 +25,7 @@ interface QuickAddModalProps {
   mode: QuickAddMode;
   targetDate?: string;
   onClose: () => void;
-  onSaved?: (message: string) => void;
+  onSaved?: (message: string, mode: QuickAddMode) => void;
 }
 
 export function QuickAddModal({
@@ -39,6 +41,7 @@ export function QuickAddModal({
   );
 
   const today = useToday();
+  const { level: motionLevel } = useMotionLevel();
   const minDate = addDays(today, -APP_CONFIG.lateEntryWindows.moneyDays);
   const currency: CurrencyCode = settings?.currency ?? 'GHS';
   const currencySymbol = CURRENCY_MAP[currency].symbol;
@@ -100,6 +103,16 @@ export function QuickAddModal({
       return;
     }
 
+    const amountRect = amountRef.current?.getBoundingClientRect() ?? null;
+    const sourceRect = amountRect
+      ? {
+          left: amountRect.left,
+          top: amountRect.top,
+          width: amountRect.width,
+          height: amountRect.height,
+        }
+      : null;
+
     setSaving(true);
     try {
       if (mode === 'expense') {
@@ -112,7 +125,7 @@ export function QuickAddModal({
           currency,
         });
         const catName = categories?.find((c) => c.id === categoryId)?.name ?? 'Expense';
-        onSaved?.(`Logged ${currencySymbol}${parsed.toFixed(2)} in ${catName}.`);
+        onSaved?.(`Logged ${currencySymbol}${parsed.toFixed(2)} in ${catName}.`, 'expense');
       } else {
         await addIncomeToDay({
           date,
@@ -121,10 +134,19 @@ export function QuickAddModal({
           currency,
         });
         onSaved?.(
-          `Logged ${currencySymbol}${parsed.toFixed(2)} income${source.trim() ? ` (${source.trim()})` : ''}.`
+          `Logged ${currencySymbol}${parsed.toFixed(2)} income${source.trim() ? ` (${source.trim()})` : ''}.`,
+          'income'
         );
       }
       onClose();
+      requestAnimationFrame(() => {
+        void runSaveFlipAnimation({
+          sourceRect,
+          formattedAmount: `${currencySymbol}${parsed.toFixed(2)}`,
+          mode,
+          motionLevel,
+        });
+      });
     } catch {
       setError('Could not save entry. Please try again.');
     } finally {

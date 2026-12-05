@@ -108,16 +108,39 @@ export function CareerPage({
     [allGoalDays, selectedDate]
   );
 
-  const avgScore = useMemo(() => {
-    if (!currentGoal || !allGoalDays) return 0;
-    const scored = allGoalDays.filter(
-      (d) => d.goalId === currentGoal.id && d.result !== 'rest'
+  const goalStats = useMemo(() => {
+    if (!currentGoal || !allGoalDays) {
+      return { avgScore: 0, totalDaysLogged: 0, totalHours: 0 };
+    }
+    const forGoal = allGoalDays.filter((d) => d.goalId === currentGoal.id);
+    const scored = forGoal.filter((d) => d.result !== 'rest');
+    const avgScore =
+      scored.length === 0
+        ? 0
+        : Math.round(scored.reduce((sum, d) => sum + d.score, 0) / scored.length);
+    const totalMinutes = forGoal.reduce(
+      (sum, d) => sum + d.activities.reduce((m, a) => m + a.minutes, 0),
+      0
     );
-    if (scored.length === 0) return 0;
-    return Math.round(
-      scored.reduce((sum, d) => sum + d.score, 0) / scored.length
-    );
+    return {
+      avgScore,
+      totalDaysLogged: forGoal.length,
+      totalHours: Number((totalMinutes / 60).toFixed(1)),
+    };
   }, [currentGoal, allGoalDays]);
+
+  const previousDayScore = useMemo(() => {
+    if (!currentGoal || !allGoalDays) return null;
+    const prevScored = allGoalDays
+      .filter(
+        (d) =>
+          d.goalId === currentGoal.id &&
+          d.result !== 'rest' &&
+          d.date < selectedDate
+      )
+      .sort((a, b) => (a.date < b.date ? 1 : -1));
+    return prevScored[0]?.score ?? null;
+  }, [currentGoal, allGoalDays, selectedDate]);
 
   const latestCareerPeriodAdvice = useMemo(() => {
     const filtered = (careerPeriodAdvices ?? [])
@@ -317,6 +340,7 @@ export function CareerPage({
             key={`${selectedDay.date}-${lastSavedDay?.timestamp ?? 'static'}`}
             day={selectedDay}
             animate={shouldAnimateReveal}
+            previousDayScore={previousDayScore}
           />
 
           {selectedDay.advice && (
@@ -584,7 +608,10 @@ export function CareerPage({
         open={completionModalOpen}
         goal={currentGoal}
         greensCount={progress.greensCount}
-        avgScore={avgScore}
+        redsCount={progress.redsCount}
+        totalDaysLogged={goalStats.totalDaysLogged}
+        avgScore={goalStats.avgScore}
+        totalHours={goalStats.totalHours}
         onClose={onCloseCompletionModal}
         onNextGoalCreated={(next) => {
           onToast(`Started new goal: ${next.jobTitle} (${next.greensNeeded} greens).`);

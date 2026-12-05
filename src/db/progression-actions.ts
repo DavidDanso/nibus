@@ -11,6 +11,8 @@ import type { BadgeId, MilestoneMomentId } from '../domain/types';
 export interface ProgressionSyncResult {
   xp: number;
   level: 1 | 2 | 3 | 4 | 5;
+  levelName: string;
+  leveledUp: boolean;
   newlyEarnedBadges: BadgeId[];
   newMilestones: MilestoneMomentId[];
 }
@@ -29,6 +31,8 @@ export async function syncProgression(params?: {
   let result: ProgressionSyncResult = {
     xp: 0,
     level: 1,
+    levelName: 'Foundation',
+    leveledUp: false,
     newlyEarnedBadges: [],
     newMilestones: [],
   };
@@ -96,6 +100,8 @@ export async function syncProgression(params?: {
       result = {
         xp,
         level: levelInfo.level,
+        levelName: levelInfo.name,
+        leveledUp: levelInfo.level > settings.level,
         newlyEarnedBadges,
         newMilestones,
       };

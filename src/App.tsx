@@ -18,9 +18,10 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, ensureDatabaseSeeded } from './db/database';
 import { syncEndedPeriodAdvice } from './db/advice-actions';
 import { downloadNimbusBackup } from './db/backup';
-import { syncProgression } from './db/progression-actions';
+import { syncProgression, type ProgressionSyncResult } from './db/progression-actions';
 import { formatMoney } from './domain/currencies';
 import { computeDailyCapStatus, computeDayTotals } from './domain/money';
+import { BADGE_DEFINITIONS } from './domain/progression';
 import type { MilestoneMomentId, MotionLevel, Settings, ThemePreference } from './domain/types';
 import { useTheme } from './hooks/useTheme';
 import { useShortcuts } from './hooks/useShortcuts';
@@ -171,17 +172,47 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
     [soundEnabled, motionLevel]
   );
 
+  const celebrateProgression = useCallback(
+    (progression: ProgressionSyncResult, originSelector?: string) => {
+      if (progression.newMilestones.length > 0) {
+        celebrateMilestones(progression.newMilestones, originSelector);
+        return true;
+      }
+      if (progression.leveledUp) {
+        setMilestoneBanner({
+          title: `Level ${progression.level} reached: ${progression.levelName}`,
+          subtitle: `You now have ${progression.xp} XP across your logged days.`,
+          isBadge: true,
+        });
+        return true;
+      }
+      if (progression.newlyEarnedBadges.length > 0) {
+        const badgeDef = BADGE_DEFINITIONS.find(
+          (b) => b.id === progression.newlyEarnedBadges[0]
+        );
+        if (badgeDef) {
+          setMilestoneBanner({
+            title: `Badge unlocked: ${badgeDef.name}`,
+            subtitle: badgeDef.howTo,
+            isBadge: true,
+          });
+          return true;
+        }
+      }
+      return false;
+    },
+    [celebrateMilestones]
+  );
+
   // Sync ended-period advice and progression on app open and on midnight rollover
   useEffect(() => {
     if (!isOnboarded) return;
     void (async () => {
       await syncEndedPeriodAdvice(today);
       const prog = await syncProgression({ today });
-      if (prog.newMilestones.length > 0) {
-        celebrateMilestones(prog.newMilestones);
-      }
+      celebrateProgression(prog);
     })();
-  }, [isOnboarded, today, celebrateMilestones]);
+  }, [isOnboarded, today, celebrateProgression]);
 
   const showToast = useCallback((msg: string) => {
     setStatusBanner(msg);
@@ -377,9 +408,8 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
         date={closeDayState.date}
         onClose={() => setCloseDayState((s) => ({ ...s, open: false }))}
         onClosed={(closedDay, walletCheck, progression) => {
-          if (progression.newMilestones.length > 0) {
-            celebrateMilestones(progression.newMilestones, '[data-confetti-origin="money"]');
-          } else {
+          const celebrated = celebrateProgression(progression, '[data-confetti-origin="money"]');
+          if (!celebrated) {
             playSubtleSound(soundEnabled, 'save');
           }
 
@@ -419,13 +449,15 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
               goToRoute('/career');
             }
 
-            const newMilestones = progression?.newMilestones ?? [];
-            if (newMilestones.length > 0) {
-              celebrateMilestones(newMilestones, '[data-confetti-origin="journey"]');
-            } else if (goalDay.result === 'green') {
-              playSubtleSound(soundEnabled, 'green');
-            } else {
-              playSubtleSound(soundEnabled, 'save');
+            const celebrated = progression
+              ? celebrateProgression(progression, '[data-confetti-origin="journey"]')
+              : false;
+            if (!celebrated) {
+              if (goalDay.result === 'green') {
+                playSubtleSound(soundEnabled, 'green');
+              } else {
+                playSubtleSound(soundEnabled, 'save');
+              }
             }
 
             if (justCompletedGoal) {

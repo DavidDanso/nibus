@@ -4,7 +4,6 @@ import { motion } from 'framer-motion';
 import {
   CheckCircle2,
   Download,
-  Flame,
   PenLine,
   Plus,
   Target,
@@ -13,6 +12,7 @@ import {
 import { Link } from 'react-router-dom';
 import { Card } from '../components/ui/Card';
 import { AnimatedMoney, AnimatedNumber } from '../components/ui/AnimatedNumber';
+import { StreakFlame } from '../components/ui/StreakFlame';
 import { PageSkeleton } from '../components/ui/Skeleton';
 import { useMotionLevel } from '../motion/MotionProvider';
 import { MOTION_DURATIONS, MOTION_EASINGS, MOTION_LIMITS } from '../motion/tokens';
@@ -405,20 +405,15 @@ export function DashboardPage({
         </div>
       )}
 
-      {/* Streaks strip with subtle flame pop when streak grows */}
+      {/* Streaks strip with layered SVG flame tiers */}
       <motion.div {...entrance(1)} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <Card interactive className="flex items-center justify-between gap-3 py-3.5">
           <div className="flex items-center gap-3">
-            <motion.div
-              key={`money-flame-${moneyStreak.current}`}
-              initial={moneyStreak.current > 0 ? { scale: 0.85 } : false}
-              animate={{ scale: 1 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 18 }}
-              className="flex h-9 w-9 items-center justify-center rounded-lg"
-              style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
-            >
-              <Flame className="h-4 w-4" aria-hidden="true" />
-            </motion.div>
+            <StreakFlame
+              streak={moneyStreak.current}
+              variant="money"
+              isBroken={moneyStreak.isBroken}
+            />
             <div>
               <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
                 Money streak
@@ -430,10 +425,13 @@ export function DashboardPage({
           </div>
 
           {moneyStreak.isBroken ? (
-            <button
+            <motion.button
               type="button"
+              initial={motionLevel !== 'off' ? { scale: 1 } : false}
+              animate={motionLevel !== 'off' ? { scale: [1, 1.04, 1] } : undefined}
+              transition={{ duration: 0.45, ease: MOTION_EASINGS.out }}
               onClick={() => onCloseDay(today)}
-              className="rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
+              className="btn-tactile rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
               style={{
                 backgroundColor: 'var(--accent-soft)',
                 borderColor: 'var(--accent-solid)',
@@ -441,7 +439,7 @@ export function DashboardPage({
               }}
             >
               Get back on track
-            </button>
+            </motion.button>
           ) : (
             <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
               {todayMoney?.closed ? 'Today closed' : 'Close today to grow'}
@@ -451,16 +449,11 @@ export function DashboardPage({
 
         <Card interactive className="flex items-center justify-between gap-3 py-3.5">
           <div className="flex items-center gap-3">
-            <motion.div
-              key={`career-flame-${careerStreak.current}`}
-              initial={careerStreak.current > 0 ? { scale: 0.85 } : false}
-              animate={{ scale: 1 }}
-              transition={{ type: 'spring', stiffness: 420, damping: 18 }}
-              className="flex h-9 w-9 items-center justify-center rounded-lg"
-              style={{ backgroundColor: 'var(--emerald-soft)', color: 'var(--emerald-text)' }}
-            >
-              <Flame className="h-4 w-4" aria-hidden="true" />
-            </motion.div>
+            <StreakFlame
+              streak={careerStreak.current}
+              variant="career"
+              isBroken={careerStreak.isBroken}
+            />
             <div>
               <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
                 Career streak
@@ -472,10 +465,13 @@ export function DashboardPage({
           </div>
 
           {careerStreak.isBroken ? (
-            <button
+            <motion.button
               type="button"
+              initial={motionLevel !== 'off' ? { scale: 1 } : false}
+              animate={motionLevel !== 'off' ? { scale: [1, 1.04, 1] } : undefined}
+              transition={{ duration: 0.45, ease: MOTION_EASINGS.out }}
               onClick={() => onLogCareer(today)}
-              className="rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
+              className="btn-tactile rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
               style={{
                 backgroundColor: 'var(--emerald-soft)',
                 borderColor: 'var(--emerald-solid)',
@@ -483,7 +479,7 @@ export function DashboardPage({
               }}
             >
               Get back on track
-            </button>
+            </motion.button>
           ) : (
             <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
               {todayCareer

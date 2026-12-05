@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { CheckCircle2, Scale, ShieldCheck } from 'lucide-react';
 import { Dialog } from '../ui/Dialog';
-import { CoachNoteCard } from '../advice/CoachNoteCard';
 import { db } from '../../db/database';
 import { closeMoneyDay } from '../../db/money-actions';
 import type { ProgressionSyncResult } from '../../db/progression-actions';
@@ -27,6 +26,8 @@ interface CloseDayModalProps {
     progression: ProgressionSyncResult
   ) => void;
 }
+
+const CloseDayRitual = lazy(() => import('./CloseDayRitual'));
 
 export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalProps) {
   const settings = useLiveQuery(() => db.settings.get('default'));
@@ -143,24 +144,15 @@ export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalPr
       maxWidthClass="max-w-[540px]"
     >
       {closedResult ? (
-        <div className="space-y-4">
-          {closedResult.day.advice && (
-            <CoachNoteCard note={closedResult.day.advice} label="Coach note" />
-          )}
-          <div className="flex justify-end pt-1">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg px-4 py-2 text-sm font-medium"
-              style={{
-                backgroundColor: 'var(--accent-solid)',
-                color: 'var(--accent-solid-fg)',
-              }}
-            >
-              Done
-            </button>
-          </div>
-        </div>
+        <Suspense
+          fallback={
+            <div className="py-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+              Day sealed.
+            </div>
+          }
+        >
+          <CloseDayRitual day={closedResult.day} onDone={onClose} />
+        </Suspense>
       ) : (
       <form onSubmit={handleSubmit} className="space-y-5">
         {/* Summary Grid */}
