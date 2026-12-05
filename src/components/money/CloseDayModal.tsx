@@ -1,0 +1,391 @@
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { CheckCircle2, Scale, ShieldCheck } from 'lucide-react';
+import { Dialog } from '../ui/Dialog';
+import { db } from '../../db/database';
+import { closeMoneyDay } from '../../db/money-actions';
+import { CURRENCY_MAP, formatMoney } from '../../domain/currencies';
+import { formatDateWithYear, getLocalToday } from '../../domain/dates';
+import {
+  computeDayTotalsForCurrency,
+  computeWalletCheck,
+  getPreviousClosingBalance,
+  type WalletCheckResult,
+} from '../../domain/money';
+import type { CurrencyCode, MoneyDay } from '../../domain/types';
+
+interface CloseDayModalProps {
+  open: boolean;
+  date: string;
+  onClose: () => void;
+  onClosed?: (day: MoneyDay, walletCheck: WalletCheckResult | null) => void;
+}
+
+export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalProps) {
+  const settings = useLiveQuery(() => db.settings.get('default'));
+  const allDays = useLiveQuery(() => db.moneyDays.toArray());
+  const day = useLiveQuery(() => db.moneyDays.get(date), [date]);
+
+  const currency: CurrencyCode = day?.currency ?? settings?.currency ?? 'GHS';
+  const currencySymbol = CURRENCY_MAP[currency].symbol;
+
+  const [actualInput, setActualInput] = useState('');
+  const [surplusMode, setSurplusMode] = useState<'log_income' | 'accept_only'>('log_income');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setActualInput(day?.closingBalance !== null && day?.closingBalance !== undefined ? String(day.closingBalance) : '');
+    setSurplusMode('log_income');
+    setError(null);
+  }, [open, date, day?.closingBalance]);
+
+  // Exclude prior auto-generated wallet reconciliation entries from live preview
+  const baseIncomes = useMemo(
+    () => (day?.incomes ?? []).filter((i) => i.source !== 'Unrecorded income'),
+    [day]
+  );
+  const baseExpenses = useMemo(
+    () => (day?.expenses ?? []).filter((e) => !e.isUnknown),
+    [day]
+  );
+
+  const totals = useMemo(
+    () => computeDayTotalsForCurrency(baseIncomes, baseExpenses, currency),
+    [baseIncomes, baseExpenses, currency]
+  );
+
+  const prevBalance = useMemo(() => {
+    if (!allDays) return null;
+    return getPreviousClosingBalance(allDays, date, currency);
+  }, [allDays, date, currency]);
+
+  const parsedActual = actualInput.trim() === '' ? null : Number(actualInput);
+
+  const walletPreview = useMemo(() => {
+    if (parsedActual === null || !Number.isFinite(parsedActual) || parsedActual < 0) {
+      return null;
+    }
+    return computeWalletCheck({
+      previousClosingBalance: prevBalance?.closingBalance ?? null,
+      incomesTotal: totals.income,
+      allExpensesIncludingSavingsTotal: totals.allOutflows,
+      actualBalance: parsedActual,
+    });
+  }, [parsedActual, prevBalance, totals.income, totals.allOutflows]);
+
+  const isEmptySpending = baseExpenses.length === 0;
+  const isToday = date === getLocalToday();
+
+  const submitClose = async (isNoSpend: boolean) => {
+    setError(null);
+    if (actualInput.trim() !== '') {
+      if (parsedActual === null || !Number.isFinite(parsedActual) || parsedActual < 0) {
+        setError('Enter a valid non-negative wallet balance, or leave blank to skip Wallet Check.');
+        return;
+      }
+    }
+
+    setSaving(true);
+    try {
+      const result = await closeMoneyDay({
+        date,
+        currency,
+        isNoSpend,
+        actualBalance: parsedActual,
+        previousClosingBalance: prevBalance?.closingBalance ?? null,
+        surplusMode,
+      });
+      onClosed?.(result.day, result.walletCheck);
+      onClose();
+    } catch {
+      setError('Could not close the day. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void submitClose(false);
+  };
+
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={isToday ? 'Close today' : `Close ${formatDateWithYear(date)}`}
+      subtitle="Review your Day Result and optionally reconcile with your Wallet Check."
+      maxWidthClass="max-w-[540px]"
+    >
+      <form onSubmit={handleSubmit} className="space-y-5">
+        {/* Summary Grid */}
+        <div
+          className="rounded-lg border p-4 space-y-3"
+          style={{
+            backgroundColor: 'var(--bg-canvas)',
+            borderColor: 'var(--border-subtle)',
+          }}
+        >
+          <div className="grid grid-cols-3 gap-3 text-xs">
+            <div>
+              <div style={{ color: 'var(--text-muted)' }}>Income</div>
+              <div className="font-mono-num text-sm font-semibold mt-0.5">
+                {formatMoney(totals.income, currency)}
+              </div>
+            </div>
+            <div>
+              <div style={{ color: 'var(--text-muted)' }}>Need + Want</div>
+              <div className="font-mono-num text-sm font-semibold mt-0.5">
+                {formatMoney(totals.spent, currency)}
+              </div>
+            </div>
+            <div>
+              <div style={{ color: 'var(--text-muted)' }}>Savings</div>
+              <div
+                className="font-mono-num text-sm font-semibold mt-0.5"
+                style={{ color: 'var(--emerald-text)' }}
+              >
+                {formatMoney(totals.savings, currency)}
+              </div>
+            </div>
+          </div>
+
+          <div
+            className="flex items-center justify-between border-t pt-3"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <div>
+              <div className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                Day Result
+              </div>
+              <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                Income − (Need + Want). Savings is not counted as loss.
+              </div>
+            </div>
+            <div
+              className="font-mono-num text-lg font-semibold"
+              style={{
+                color: totals.net >= 0 ? 'var(--emerald-text)' : 'var(--crimson-text)',
+              }}
+            >
+              {totals.net > 0 ? '+' : ''}
+              {formatMoney(totals.net, currency)}
+            </div>
+          </div>
+        </div>
+
+        {/* No-spend quick close when empty */}
+        {isEmptySpending && (
+          <div
+            className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-lg border px-4 py-3"
+            style={{
+              backgroundColor: 'var(--emerald-soft)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <div className="text-xs">
+              <div className="font-medium" style={{ color: 'var(--emerald-text)' }}>
+                No expenses logged for this day
+              </div>
+              <div style={{ color: 'var(--text-secondary)' }}>
+                Close immediately as a no-spend day.
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void submitClose(true)}
+              className="shrink-0 rounded-lg px-3.5 py-2 text-xs font-semibold transition-opacity hover:opacity-90"
+              style={{
+                backgroundColor: 'var(--emerald-solid)',
+                color: '#ffffff',
+              }}
+            >
+              I spent nothing today
+            </button>
+          </div>
+        )}
+
+        {/* Optional Wallet Check */}
+        <div className="space-y-3">
+          <div className="flex items-center gap-2">
+            <Scale className="h-4 w-4" style={{ color: 'var(--accent-text)' }} aria-hidden="true" />
+            <h2 className="text-sm font-semibold">Optional Wallet Check</h2>
+          </div>
+
+          <div>
+            <label htmlFor="wallet-actual" className="block text-xs font-medium mb-1">
+              Money actually left (cash + mobile money combined)
+            </label>
+            <p id="wallet-hint" className="text-xs mb-2" style={{ color: 'var(--text-muted)' }}>
+              {prevBalance
+                ? `Last closing balance (${formatDateWithYear(prevBalance.date)}): ${formatMoney(prevBalance.closingBalance, currency)}`
+                : 'Your first Wallet Check sets your starting balance baseline.'}
+            </p>
+            <div className="relative">
+              <span
+                className="font-mono-num pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                {currencySymbol}
+              </span>
+              <input
+                id="wallet-actual"
+                type="number"
+                min="0"
+                step="0.01"
+                inputMode="decimal"
+                aria-describedby="wallet-hint"
+                placeholder="Leave blank to skip Wallet Check"
+                value={actualInput}
+                onChange={(e) => setActualInput(e.target.value)}
+                className="font-mono-num w-full rounded-lg border py-2 pr-3 pl-10 text-sm font-medium"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  borderColor: 'var(--border-strong)',
+                }}
+              />
+            </div>
+          </div>
+
+          {walletPreview && (
+            <div
+              className="rounded-lg border p-3.5 text-xs space-y-2"
+              style={{
+                backgroundColor:
+                  walletPreview.status === 'reconciled' || walletPreview.status === 'baseline'
+                    ? 'var(--emerald-soft)'
+                    : 'var(--amber-soft)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              {walletPreview.status === 'baseline' && (
+                <div className="flex items-center gap-2 font-medium" style={{ color: 'var(--emerald-text)' }}>
+                  <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    Baseline set at{' '}
+                    <strong className="font-mono-num">
+                      {formatMoney(walletPreview.actualBalance, currency)}
+                    </strong>
+                    . Future closes will reconcile from this balance.
+                  </span>
+                </div>
+              )}
+
+              {walletPreview.status === 'reconciled' && (
+                <div className="flex items-center gap-2 font-medium" style={{ color: 'var(--emerald-text)' }}>
+                  <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>
+                    Exact match — expected{' '}
+                    <strong className="font-mono-num">
+                      {formatMoney(walletPreview.expectedBalance, currency)}
+                    </strong>
+                    .
+                  </span>
+                </div>
+              )}
+
+              {walletPreview.status === 'shortfall' && (
+                <div className="space-y-1">
+                  <div className="font-medium" style={{ color: 'var(--amber-text)' }}>
+                    Expected{' '}
+                    <span className="font-mono-num">
+                      {formatMoney(walletPreview.expectedBalance, currency)}
+                    </span>{' '}
+                    vs actual{' '}
+                    <span className="font-mono-num">
+                      {formatMoney(walletPreview.actualBalance, currency)}
+                    </span>
+                  </div>
+                  <p style={{ color: 'var(--text-secondary)' }}>
+                    Closing will add an <strong>Unknown</strong> expense of{' '}
+                    <strong className="font-mono-num">
+                      {formatMoney(walletPreview.unknownExpenseAmount, currency)}
+                    </strong>{' '}
+                    so your balance reconciles cleanly.
+                  </p>
+                </div>
+              )}
+
+              {walletPreview.status === 'surplus' && (
+                <div className="space-y-2">
+                  <div className="font-medium" style={{ color: 'var(--amber-text)' }}>
+                    You have{' '}
+                    <span className="font-mono-num">
+                      {formatMoney(walletPreview.unrecordedIncomeAmount, currency)}
+                    </span>{' '}
+                    more than expected (expected{' '}
+                    <span className="font-mono-num">
+                      {formatMoney(walletPreview.expectedBalance, currency)}
+                    </span>
+                    ).
+                  </div>
+                  <fieldset className="space-y-1.5">
+                    <legend className="visually-hidden">How to handle surplus balance</legend>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="surplusMode"
+                        checked={surplusMode === 'log_income'}
+                        onChange={() => setSurplusMode('log_income')}
+                      />
+                      <span>
+                        Log <strong>&ldquo;Unrecorded income&rdquo;</strong> (+
+                        <span className="font-mono-num">
+                          {formatMoney(walletPreview.unrecordedIncomeAmount, currency)}
+                        </span>
+                        ) so the day reconciles <span style={{ color: 'var(--text-muted)' }}>(recommended)</span>
+                      </span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="surplusMode"
+                        checked={surplusMode === 'accept_only'}
+                        onChange={() => setSurplusMode('accept_only')}
+                      />
+                      <span>Accept new closing balance without logging income</span>
+                    </label>
+                  </fieldset>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {error && (
+          <p role="alert" className="text-xs font-medium" style={{ color: 'var(--crimson-text)' }}>
+            {error}
+          </p>
+        )}
+
+        <div className="flex items-center justify-end gap-2 pt-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg border px-3.5 py-2 text-sm font-medium"
+            style={{
+              backgroundColor: 'var(--bg-subtle)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            disabled={saving}
+            className="rounded-lg px-4 py-2 text-sm font-medium transition-opacity hover:opacity-90 disabled:opacity-60"
+            style={{
+              backgroundColor: 'var(--accent-solid)',
+              color: 'var(--accent-solid-fg)',
+            }}
+          >
+            {saving ? 'Closing…' : 'Close day'}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
