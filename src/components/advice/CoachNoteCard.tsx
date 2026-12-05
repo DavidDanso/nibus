@@ -103,17 +103,9 @@ export function CoachNoteCard({ note, label = 'Coach note' }: CoachNoteCardProps
           borderColor: 'var(--border-subtle)',
         }}
       >
-        <motion.span
+        <span
           aria-hidden="true"
-          initial={animate ? { scaleY: 0 } : false}
-          animate={{ scaleY: 1 }}
-          transition={{
-            duration: MOTION_DURATIONS.medium,
-            delay: animate ? 0.18 : 0,
-            ease: MOTION_EASINGS.out,
-          }}
           style={{
-            transformOrigin: 'top center',
             backgroundColor: leftBorder,
           }}
           className="absolute inset-y-1.5 left-1.5 w-[2.5px] rounded-full"

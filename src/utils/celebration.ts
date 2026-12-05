@@ -2,6 +2,17 @@ import type { MilestoneMomentId, MotionLevel } from '../domain/types';
 import { normalizeConfettiOrigin } from '../motion/motion-logic';
 import { MOTION_LIMITS } from '../motion/tokens';
 
+export const CONFETTI_MILESTONE_IDS = [
+  'first_green',
+  'seven_greens',
+  'first_profit_week',
+  'goal_completion',
+] as const satisfies readonly MilestoneMomentId[];
+
+export function isConfettiEligibleMilestone(id: string): id is MilestoneMomentId {
+  return (CONFETTI_MILESTONE_IDS as readonly string[]).includes(id);
+}
+
 export const MILESTONE_LABELS: Record<
   MilestoneMomentId,
   { title: string; subtitle: string }

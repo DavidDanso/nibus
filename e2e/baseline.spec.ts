@@ -1,4 +1,24 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+
+const REQUIRED_SECURITY_HEADERS: Record<string, RegExp> = {
+  'x-content-type-options': /^nosniff$/i,
+  'referrer-policy': /^no-referrer$/i,
+  'x-frame-options': /^DENY$/i,
+  'permissions-policy': /camera=\(\).*microphone=\(\).*geolocation=\(\).*payment=\(\)/i,
+  'content-security-policy': /default-src 'self'.*script-src 'self'.*font-src 'self'.*frame-ancestors 'none'/i,
+};
+
+async function assertRouteSecurityHeaders(
+  request: APIRequestContext,
+  route: string
+): Promise<void> {
+  const response = await request.get(route);
+  expect(response.status(), `${route}: expected HTTP 200`).toBe(200);
+  const headers = response.headers();
+  for (const [name, pattern] of Object.entries(REQUIRED_SECURITY_HEADERS)) {
+    expect(headers[name], `${route}: missing/invalid ${name} header`).toMatch(pattern);
+  }
+}
 
 interface Telemetry {
   consoleErrors: string[];
@@ -74,6 +94,8 @@ test.describe('Nimbus Stage A Baseline E2E (production preview + CSP)', () => {
   for (const theme of ['light', 'dark'] as const) {
     test(`all 6 routes load cleanly in ${theme} theme with zero console errors/warnings, zero CSP violations, and zero overflow at 1280/820/390 widths`, async ({
       page,
+      request,
+      browserName,
     }) => {
       test.setTimeout(90_000);
       const telemetry = await attachTelemetry(page);
@@ -83,6 +105,9 @@ test.describe('Nimbus Stage A Baseline E2E (production preview + CSP)', () => {
       await page.emulateMedia({ colorScheme: theme });
       for (const width of widths) {
         await page.setViewportSize({ width, height: 860 });
+        if (width === 1280) {
+          await assertRouteSecurityHeaders(request, '/onboarding');
+        }
         await page.goto('/onboarding');
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
         const overflow = await page.evaluate(
@@ -108,6 +133,9 @@ test.describe('Nimbus Stage A Baseline E2E (production preview + CSP)', () => {
       for (const width of widths) {
         await page.setViewportSize({ width, height: 860 });
         for (const route of postOnboardingRoutes) {
+          if (width === 1280) {
+            await assertRouteSecurityHeaders(request, route);
+          }
           await page.goto(route);
           await expect(page.locator('#main-content')).toBeVisible();
           await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -117,14 +145,15 @@ test.describe('Nimbus Stage A Baseline E2E (production preview + CSP)', () => {
           );
           expect(overflow, `${route} ${theme} ${width}px overflow`).toBeLessThanOrEqual(1);
 
-          // Save representative screenshots for visual review
+          // Save representative screenshots for visual review (Chromium canonical set)
           if (
-            (route === '/' && width === 1280) ||
-            (route === '/' && theme === 'dark' && width === 390) ||
-            (route === '/money' && theme === 'dark' && width === 1280) ||
-            (route === '/career' && theme === 'dark' && width === 1280) ||
-            (route === '/history' && theme === 'dark' && width === 1280) ||
-            (route === '/settings' && theme === 'light' && width === 820)
+            browserName === 'chromium' &&
+            ((route === '/' && width === 1280) ||
+              (route === '/' && theme === 'dark' && width === 390) ||
+              (route === '/money' && theme === 'dark' && width === 1280) ||
+              (route === '/career' && theme === 'dark' && width === 1280) ||
+              (route === '/history' && theme === 'dark' && width === 1280) ||
+              (route === '/settings' && theme === 'light' && width === 820))
           ) {
             const slug = route === '/' ? 'dashboard' : route.slice(1);
             await page.screenshot({
@@ -142,6 +171,7 @@ test.describe('Nimbus Stage A Baseline E2E (production preview + CSP)', () => {
 
   test('keyboard flows (E expense, C close day, L career log, Ctrl+K palette) and refresh persistence', async ({
     page,
+    browserName,
   }) => {
     const telemetry = await attachTelemetry(page);
     await page.setViewportSize({ width: 1280, height: 860 });
@@ -184,9 +214,11 @@ test.describe('Nimbus Stage A Baseline E2E (production preview + CSP)', () => {
     await page.keyboard.press('Control+k');
     const palette = page.getByRole('dialog', { name: 'Command palette' });
     await expect(palette).toBeVisible();
-    await page.screenshot({
-      path: 'e2e/screenshots/command-palette-1280.png',
-    });
+    if (browserName === 'chromium') {
+      await page.screenshot({
+        path: 'e2e/screenshots/command-palette-1280.png',
+      });
+    }
     await page.keyboard.press('Escape');
     await expect(palette).toBeHidden();
 

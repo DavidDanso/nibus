@@ -22,6 +22,7 @@ interface GoalCompleteModalProps {
   totalDaysLogged?: number;
   avgScore: number;
   totalHours?: number;
+  shouldFireConfetti?: boolean;
   onClose: () => void;
   onNextGoalCreated?: (newGoal: Goal) => void;
 }
@@ -34,6 +35,7 @@ export function GoalCompleteModal({
   totalDaysLogged = greensCount,
   avgScore,
   totalHours = 0,
+  shouldFireConfetti = false,
   onClose,
   onNextGoalCreated,
 }: GoalCompleteModalProps) {
@@ -132,6 +134,7 @@ export function GoalCompleteModal({
             totalDaysLogged={totalDaysLogged}
             avgScore={avgScore}
             totalHours={totalHours}
+            shouldFireConfetti={shouldFireConfetti}
             onStay={onClose}
             onSetNextGoal={() => setShowNextForm(true)}
           />

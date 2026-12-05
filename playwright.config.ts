@@ -14,14 +14,35 @@ export default defineConfig({
     baseURL: 'http://localhost:4173',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
-    launchOptions: {
-      args: ['--no-proxy-server'],
-    },
   },
   projects: [
     {
       name: 'chromium',
-      use: { ...devices['Desktop Chrome'] },
+      use: {
+        ...devices['Desktop Chrome'],
+        launchOptions: {
+          args: ['--no-proxy-server'],
+        },
+      },
+    },
+    {
+      name: 'firefox',
+      testMatch: /baseline\.spec\.ts/,
+      use: {
+        ...devices['Desktop Firefox'],
+        launchOptions: {
+          firefoxUserPrefs: {
+            'network.proxy.type': 0,
+          },
+        },
+      },
+    },
+    {
+      name: 'webkit',
+      testMatch: /baseline\.spec\.ts/,
+      use: {
+        ...devices['Desktop Safari'],
+      },
     },
   ],
   webServer: {

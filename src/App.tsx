@@ -104,6 +104,7 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
   } | null>(null);
 
   const [completionModalOpen, setCompletionModalOpen] = useState(false);
+  const [completionConfettiEligible, setCompletionConfettiEligible] = useState(false);
 
   const activeGoal = useLiveQuery(
     () => db.goals.where('status').equals('active').first(),
@@ -155,17 +156,29 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
   );
 
   const celebrateMilestones = useCallback(
-    (milestones: readonly MilestoneMomentId[], originSelector?: string) => {
+    (
+      milestones: readonly MilestoneMomentId[],
+      originSelector?: string,
+      options?: { deferGoalConfettiToModal?: boolean }
+    ) => {
       if (milestones.length === 0) return;
       const primary = milestones[0];
-      const originElement = originSelector
-        ? document.querySelector<HTMLElement>(originSelector)
-        : document.querySelector<HTMLElement>('[data-confetti-origin="journey"], [data-confetti-origin="money"], [data-confetti-origin="badge"]');
-      void triggerMilestoneConfetti({
-        motionLevel,
-        originElement,
-        dualEnds: primary === 'goal_completion',
-      });
+      const shouldDeferToModal =
+        Boolean(options?.deferGoalConfettiToModal) &&
+        milestones.includes('goal_completion');
+
+      if (!shouldDeferToModal) {
+        const originElement = originSelector
+          ? document.querySelector<HTMLElement>(originSelector)
+          : document.querySelector<HTMLElement>(
+              '[data-confetti-origin="journey"], [data-confetti-origin="money"], [data-confetti-origin="badge"]'
+            );
+        void triggerMilestoneConfetti({
+          motionLevel,
+          originElement,
+          dualEnds: primary === 'goal_completion',
+        });
+      }
       playSubtleSound(soundEnabled, 'milestone');
       setMilestoneBanner(MILESTONE_LABELS[primary]);
     },
@@ -173,9 +186,13 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
   );
 
   const celebrateProgression = useCallback(
-    (progression: ProgressionSyncResult, originSelector?: string) => {
+    (
+      progression: ProgressionSyncResult,
+      originSelector?: string,
+      options?: { deferGoalConfettiToModal?: boolean }
+    ) => {
       if (progression.newMilestones.length > 0) {
-        celebrateMilestones(progression.newMilestones, originSelector);
+        celebrateMilestones(progression.newMilestones, originSelector, options);
         return true;
       }
       if (progression.leveledUp) {
@@ -369,8 +386,15 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
                   onOpenLog={(date) => openCareerLog(date)}
                   lastSavedDay={lastSavedCareerDay}
                   completionModalOpen={completionModalOpen}
-                  onOpenCompletionModal={() => setCompletionModalOpen(true)}
-                  onCloseCompletionModal={() => setCompletionModalOpen(false)}
+                  completionConfettiEligible={completionConfettiEligible}
+                  onOpenCompletionModal={() => {
+                    setCompletionConfettiEligible(false);
+                    setCompletionModalOpen(true);
+                  }}
+                  onCloseCompletionModal={() => {
+                    setCompletionConfettiEligible(false);
+                    setCompletionModalOpen(false);
+                  }}
                   onToast={showToast}
                 />
               }
@@ -451,7 +475,9 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
             }
 
             const celebrated = progression
-              ? celebrateProgression(progression, '[data-confetti-origin="journey"]')
+              ? celebrateProgression(progression, '[data-confetti-origin="journey"]', {
+                  deferGoalConfettiToModal: justCompletedGoal,
+                })
               : false;
             if (!celebrated) {
               if (goalDay.result === 'green') {
@@ -462,6 +488,9 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
             }
 
             if (justCompletedGoal) {
+              setCompletionConfettiEligible(
+                Boolean(progression?.newMilestones.includes('goal_completion'))
+              );
               setCompletionModalOpen(true);
               showToast(`Goal complete! You reached ${activeGoal.greensNeeded} emerald days.`);
             } else if (goalDay.result === 'rest') {

@@ -15,6 +15,7 @@ export interface GoalCompleteShowcaseProps {
   totalDaysLogged: number;
   avgScore: number;
   totalHours: number;
+  shouldFireConfetti?: boolean;
   onStay: () => void;
   onSetNextGoal: () => void;
 }
@@ -32,6 +33,7 @@ export function GoalCompleteShowcase({
   totalDaysLogged,
   avgScore,
   totalHours,
+  shouldFireConfetti = false,
   onStay,
   onSetNextGoal,
 }: GoalCompleteShowcaseProps) {
@@ -99,7 +101,7 @@ export function GoalCompleteShowcase({
       );
       tl.call(
         () => {
-          if (!firedConfettiRef.current) {
+          if (shouldFireConfetti && !firedConfettiRef.current) {
             firedConfettiRef.current = true;
             void triggerMilestoneConfetti({
               motionLevel: level,
@@ -138,7 +140,7 @@ export function GoalCompleteShowcase({
         1.65
       );
     },
-    [goal.id, shouldPlay]
+    [goal.id, shouldPlay, shouldFireConfetti]
   );
 
   const stats = [

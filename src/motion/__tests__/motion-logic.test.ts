@@ -9,7 +9,13 @@ import {
   resolveEffectiveMotionLevel,
 } from '../motion-logic';
 import { buildBackupPayload, validateBackupJson } from '../../domain/backup-schema';
+import { selectNewMilestoneMoments } from '../../domain/progression';
 import { createDefaultSettings, DEFAULT_CATEGORIES } from '../../db/database';
+import {
+  CONFETTI_MILESTONE_IDS,
+  isConfettiEligibleMilestone,
+  MILESTONE_LABELS,
+} from '../../utils/celebration';
 
 describe('motion/motion-logic', () => {
   describe('resolveEffectiveMotionLevel', () => {
@@ -55,7 +61,8 @@ describe('motion/motion-logic', () => {
   });
 
   describe('getStreakFlameTier', () => {
-    it('maps streak counts to the exact required visual tiers', () => {
+    it('maps streak counts to the exact 4 spec tiers (1-2 small, 3-6 medium, 7-13 large+glow, 14+ largest+inner highlight) with no extra 30/60/100 tiers', () => {
+      expect(getStreakFlameTier(-3)).toMatchObject({ tier: 'none', hasGlow: false, hasInnerHighlight: false });
       expect(getStreakFlameTier(0)).toMatchObject({ tier: 'none', hasGlow: false, hasInnerHighlight: false });
       expect(getStreakFlameTier(1)).toMatchObject({ tier: 'small', hasGlow: false, hasInnerHighlight: false });
       expect(getStreakFlameTier(2)).toMatchObject({ tier: 'small', hasGlow: false, hasInnerHighlight: false });
@@ -63,8 +70,96 @@ describe('motion/motion-logic', () => {
       expect(getStreakFlameTier(6)).toMatchObject({ tier: 'medium', hasGlow: false, hasInnerHighlight: false });
       expect(getStreakFlameTier(7)).toMatchObject({ tier: 'large', hasGlow: true, hasInnerHighlight: false });
       expect(getStreakFlameTier(13)).toMatchObject({ tier: 'large', hasGlow: true, hasInnerHighlight: false });
-      expect(getStreakFlameTier(14)).toMatchObject({ tier: 'blaze', hasGlow: true, hasInnerHighlight: true });
-      expect(getStreakFlameTier(42)).toMatchObject({ tier: 'blaze', hasGlow: true, hasInnerHighlight: true });
+
+      const fourteen = getStreakFlameTier(14);
+      expect(fourteen).toMatchObject({ tier: 'blaze', hasGlow: true, hasInnerHighlight: true });
+      // Strictly increasing visual scale across the 4 active tiers
+      expect(getStreakFlameTier(1).scale).toBeLessThan(getStreakFlameTier(3).scale);
+      expect(getStreakFlameTier(3).scale).toBeLessThan(getStreakFlameTier(7).scale);
+      expect(getStreakFlameTier(7).scale).toBeLessThan(fourteen.scale);
+      // 30, 60, and 100 share the exact 14+ tier with no separate higher tiers
+      expect(getStreakFlameTier(30)).toEqual(fourteen);
+      expect(getStreakFlameTier(60)).toEqual(fourteen);
+      expect(getStreakFlameTier(100)).toEqual(fourteen);
+    });
+  });
+
+  describe('confetti milestone eligibility and once-ever gating', () => {
+    it('allows confetti ONLY for the exact 4 spec milestones and never for streak or other badges', () => {
+      const expected = [
+        'first_green',
+        'seven_greens',
+        'first_profit_week',
+        'goal_completion',
+      ] as const;
+
+      expect([...CONFETTI_MILESTONE_IDS]).toEqual([...expected]);
+      expect(Object.keys(MILESTONE_LABELS).sort()).toEqual([...expected].sort());
+
+      for (const id of expected) {
+        expect(isConfettiEligibleMilestone(id)).toBe(true);
+      }
+      for (const nonConfetti of [
+        'seven_day_streak',
+        'thirty_day_streak',
+        'first_day_closed',
+        'comeback',
+      ]) {
+        expect(isConfettiEligibleMilestone(nonConfetti)).toBe(false);
+      }
+
+      // Even when every badge (including seven_day_streak) + goal completion are earned,
+      // only the exact 4 milestone IDs are returned.
+      const selected = selectNewMilestoneMoments({
+        newlyEarnedBadges: [
+          'first_day_closed',
+          'seven_day_streak',
+          'first_profit_week',
+          'first_green',
+          'seven_greens',
+          'comeback',
+        ],
+        justCompletedGoal: true,
+        celebratedMilestones: [],
+      });
+      expect(selected.sort()).toEqual([...expected].sort());
+
+      // Streak-only badges never trigger a confetti milestone
+      expect(
+        selectNewMilestoneMoments({
+          newlyEarnedBadges: ['seven_day_streak', 'first_day_closed', 'comeback'],
+          justCompletedGoal: false,
+          celebratedMilestones: [],
+        })
+      ).toEqual([]);
+    });
+
+    it('enforces once-ever gating for each of the 4 confetti milestones individually', () => {
+      const allFour = [...CONFETTI_MILESTONE_IDS];
+      for (const milestone of allFour) {
+        const firstPass = selectNewMilestoneMoments({
+          newlyEarnedBadges: ['first_green', 'seven_greens', 'first_profit_week'],
+          justCompletedGoal: true,
+          celebratedMilestones: [],
+        });
+        expect(firstPass).toContain(milestone);
+
+        const secondPass = selectNewMilestoneMoments({
+          newlyEarnedBadges: ['first_green', 'seven_greens', 'first_profit_week'],
+          justCompletedGoal: true,
+          celebratedMilestones: [milestone],
+        });
+        expect(secondPass).not.toContain(milestone);
+      }
+
+      // Once all 4 have been celebrated, none can ever fire again
+      expect(
+        selectNewMilestoneMoments({
+          newlyEarnedBadges: ['first_green', 'seven_greens', 'first_profit_week'],
+          justCompletedGoal: true,
+          celebratedMilestones: allFour,
+        })
+      ).toEqual([]);
     });
   });
 

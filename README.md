@@ -32,6 +32,9 @@ npm run preview
 
 # Run headless Chromium E2E & CSP tests (Playwright against preview)
 npm run test:e2e
+
+# Run cross-browser baseline + delight E2E across Chromium, Firefox, and WebKit
+npm run test:e2e:all
 ```
 
 ---
@@ -143,8 +146,13 @@ Controlled in **Settings → Appearance → Motion** (`settings.motionLevel`, op
 - **OS `prefers-reduced-motion: reduce`:** Automatically resolves to `off`; the user may opt up to at most `subtle` in Settings (`Full` stays disabled).
 - **Tab visibility:** Ambient loops (aurora, flame flicker, bar sheen) pause automatically whenever `document.hidden` is true.
 
-### GSAP License Note
-GSAP (`3.15.1`) and `@gsap/react` (`2.1.2`), including `Flip` and `DrawSVGPlugin`, are free including commercial use under the **GSAP Standard License** (now owned by Webflow). Versions are pinned in `package.json` so upgrades are deliberate.
+### Third-party licenses
+Dependencies added in the Delight Pass (`v1.1.0`):
+- **`gsap`** (`3.15.1`, pinned) — GSAP Standard "no charge" license (free including commercial use; see https://gsap.com/standard-license)
+- **`@gsap/react`** (`2.1.2`, pinned) — GSAP Standard License (see https://gsap.com/standard-license)
+- **`@number-flow/react`** (`^0.6.2`) — MIT
+- **`cmdk`** (`^1.1.1`) — MIT
+- **`@playwright/test` / `playwright`** (`^1.65.2`, devDependency) — Apache-2.0
 
 ### Adding a New Animation Correctly
 1. Reuse timings/easings from `src/motion/tokens.ts` instead of introducing magic numbers.
@@ -188,4 +196,16 @@ Nimbus is a client-side SPA built with Vite. Any static host must serve `dist/in
    - HTTP `403` → Customize error response → Response page path `/index.html` → HTTP Response code `200`
    - HTTP `404` → Customize error response → Response page path `/index.html` → HTTP Response code `200`
 5. Attach a CloudFront **Response Headers Policy** matching the headers in `public/_headers` (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`, and `Content-Security-Policy`).
+
+### Go-live checklist
+- **Build command:** `npm run build` (runs `tsc --noEmit && vite build`)
+- **Output directory:** `dist` (automatically includes `dist/_headers` and `dist/_redirects` copied from `public/`)
+- **Node version verified:** Node.js `v26.13.1` / npm `11.20.0` (compatible with Node.js 20+)
+- **Verify production headers after deploy:**
+  ```bash
+  curl -I https://<your-permanent-domain>/
+  ```
+  Confirm the response includes `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Permissions-Policy`, and `Content-Security-Policy` (with `script-src 'self'` and `font-src 'self'`).
+- **Verify deep-link refresh:** Open `https://<your-permanent-domain>/history` directly (or hard-refresh on `/history`) and confirm HTTP `200` with the History view rendered rather than a host `404`. Open DevTools Console and confirm zero CSP violations or errors.
+- **Permanent URL = your data origin:** IndexedDB storage is isolated per browser profile and exact origin (scheme + host + port). Treat preview URLs (`localhost:4173`, `localhost:5173`, or temporary preview deployments) as disposable, start real tracking only on your permanent URL, and export a JSON backup weekly.
 

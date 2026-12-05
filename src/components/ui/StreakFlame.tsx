@@ -29,7 +29,7 @@ export function StreakFlame({ streak, variant, isBroken = false }: StreakFlamePr
   return (
     <motion.div
       key={`flame-${variant}-${streak}`}
-      initial={level !== 'off' && streak > 0 ? { scale: 0.84 } : false}
+      initial={level !== 'off' && streak > 0 && !isBroken ? { scale: 0.84 } : false}
       animate={{ scale: 1 }}
       transition={MOTION_SPRINGS.pop}
       data-flame-tier={tier.tier}
@@ -39,8 +39,8 @@ export function StreakFlame({ streak, variant, isBroken = false }: StreakFlamePr
         opacity: dim ? 0.55 : 1,
       }}
     >
-      {/* Ambient soft glow for tiers >= 7 days at Full motion */}
-      {!dim && tier.hasGlow && level === 'full' && (
+      {/* Ambient soft glow for tiers >= 7 days (static CSS box-shadow, no animation) */}
+      {!dim && tier.hasGlow && (
         <span
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 rounded-lg"

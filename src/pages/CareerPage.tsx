@@ -37,6 +37,7 @@ interface CareerPageProps {
   onOpenLog: (date: string) => void;
   lastSavedDay: { date: string; timestamp: number; isGreen: boolean } | null;
   completionModalOpen: boolean;
+  completionConfettiEligible?: boolean;
   onOpenCompletionModal: () => void;
   onCloseCompletionModal: () => void;
   onToast: (message: string) => void;
@@ -46,6 +47,7 @@ export function CareerPage({
   onOpenLog,
   lastSavedDay,
   completionModalOpen,
+  completionConfettiEligible = false,
   onOpenCompletionModal,
   onCloseCompletionModal,
   onToast,
@@ -611,6 +613,7 @@ export function CareerPage({
         totalDaysLogged={goalStats.totalDaysLogged}
         avgScore={goalStats.avgScore}
         totalHours={goalStats.totalHours}
+        shouldFireConfetti={completionConfettiEligible}
         onClose={onCloseCompletionModal}
         onNextGoalCreated={(next) => {
           onToast(`Started new goal: ${next.jobTitle} (${next.greensNeeded} greens).`);
