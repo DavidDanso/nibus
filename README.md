@@ -200,7 +200,7 @@ Nimbus is a client-side SPA built with Vite. Any static host must serve `dist/in
 ### Go-live checklist
 - **Build command:** `npm run build` (runs `tsc --noEmit && vite build`)
 - **Output directory:** `dist` (automatically includes `dist/_headers` and `dist/_redirects` copied from `public/`)
-- **Node version verified:** Node.js `v26.13.1` / npm `11.20.0` (compatible with Node.js 20+)
+- **Node version pinned:** Node.js `26.13.1` (pinned in `.nvmrc` and `package.json` `"engines"`, npm `11.20.0`). On **Cloudflare Pages**, set the `NODE_VERSION` environment variable to `26.13.1` (Pages → Settings → Environment variables) so the host builds with the exact tested version.
 - **Verify production headers after deploy:**
   ```bash
   curl -I https://<your-permanent-domain>/
@@ -208,4 +208,7 @@ Nimbus is a client-side SPA built with Vite. Any static host must serve `dist/in
   Confirm the response includes `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Permissions-Policy`, and `Content-Security-Policy` (with `script-src 'self'` and `font-src 'self'`).
 - **Verify deep-link refresh:** Open `https://<your-permanent-domain>/history` directly (or hard-refresh on `/history`) and confirm HTTP `200` with the History view rendered rather than a host `404`. Open DevTools Console and confirm zero CSP violations or errors.
 - **Permanent URL = your data origin:** IndexedDB storage is isolated per browser profile and exact origin (scheme + host + port). Treat preview URLs (`localhost:4173`, `localhost:5173`, or temporary preview deployments) as disposable, start real tracking only on your permanent URL, and export a JSON backup weekly.
+
+### Releasing
+To cut a new release, bump `"version"` in `package.json` (and sync `package-lock.json`), add the release entry to [CHANGELOG.md](CHANGELOG.md), commit the changes on `main`, create an annotated git tag (`git tag -a vX.Y.Z -m "Nimbus vX.Y.Z"`), and push the branch and tag (`git push origin main --follow-tags`).
 
