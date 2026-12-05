@@ -1,7 +1,9 @@
+import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Flame, Plus, Target, Wallet } from 'lucide-react';
+import { CheckCircle2, Flame, Plus, Target, Wallet } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Card } from '../components/ui/Card';
+import { DailyCapRing } from '../components/money/DailyCapRing';
 import { db } from '../db/database';
 import { formatMoney } from '../domain/currencies';
 import {
@@ -12,24 +14,63 @@ import {
   getLastNDays,
   getLocalToday,
 } from '../domain/dates';
+import {
+  computeDailyCapStatus,
+  computeDayTotals,
+  computeMoneyStreak,
+  getMoneyDayVisualStatus,
+} from '../domain/money';
 
 interface DashboardPageProps {
   onNewExpense: () => void;
   onNewIncome: () => void;
+  onCloseDay: (date: string) => void;
 }
 
-export function DashboardPage({ onNewExpense, onNewIncome }: DashboardPageProps) {
+export function DashboardPage({
+  onNewExpense,
+  onNewIncome,
+  onCloseDay,
+}: DashboardPageProps) {
   const settings = useLiveQuery(() => db.settings.get('default'));
   const activeGoal = useLiveQuery(() =>
     db.goals.where('status').equals('active').first()
   );
+  const allMoneyDays = useLiveQuery(() => db.moneyDays.toArray());
+
+  const [welcomeDismissed, setWelcomeDismissed] = useState(false);
 
   const today = getLocalToday();
   const last7 = getLastNDays(today, 7);
 
+  const moneyDayMap = useMemo(
+    () => new Map((allMoneyDays ?? []).map((d) => [d.date, d])),
+    [allMoneyDays]
+  );
+
+  const todayMoney = moneyDayMap.get(today);
+  const moneyStreak = useMemo(
+    () => computeMoneyStreak(allMoneyDays ?? [], today),
+    [allMoneyDays, today]
+  );
+
   if (!settings) return null;
 
   const daysLeft = activeGoal ? Math.max(0, diffDays(today, activeGoal.deadline)) : 0;
+  const todayTotals = todayMoney ? computeDayTotals(todayMoney) : null;
+  const todayVisualStatus = getMoneyDayVisualStatus(todayMoney);
+  const capStatus =
+    settings.dailyCap !== null
+      ? computeDailyCapStatus(todayTotals?.spent ?? 0, settings.dailyCap)
+      : null;
+
+  const showWelcomeBack =
+    !welcomeDismissed &&
+    moneyStreak.daysSinceLastClosed !== null &&
+    moneyStreak.daysSinceLastClosed >= 2 &&
+    !todayMoney?.closed;
+
+  const showUnclosedBanner = !todayMoney?.closed && !showWelcomeBack;
 
   return (
     <div className="space-y-6">
@@ -86,9 +127,74 @@ export function DashboardPage({ onNewExpense, onNewIncome }: DashboardPageProps)
         </div>
       </div>
 
+      {/* Gentle Welcome-Back Banner after absence */}
+      {showWelcomeBack && (
+        <div
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border px-4 py-3.5 text-sm"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-strong)',
+          }}
+        >
+          <div>
+            <div className="font-medium">Welcome back</div>
+            <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+              You can catch up on recent days in Money (up to 14 days back) or start fresh today — no backfill required.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <Link
+              to="/money"
+              className="rounded-lg border px-3 py-1.5 text-xs font-medium"
+              style={{
+                backgroundColor: 'var(--bg-subtle)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              Catch up
+            </Link>
+            <button
+              type="button"
+              onClick={() => setWelcomeDismissed(true)}
+              className="rounded-lg px-3 py-1.5 text-xs font-medium"
+              style={{
+                backgroundColor: 'var(--accent-solid)',
+                color: 'var(--accent-solid-fg)',
+              }}
+            >
+              Start fresh today
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Subtle Today Unclosed Reminder */}
+      {showUnclosedBanner && (
+        <div
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-subtle)',
+          }}
+        >
+          <span style={{ color: 'var(--text-secondary)' }}>
+            Today&apos;s money log is open. Close the day in the evening to record your result and keep your streak moving.
+          </span>
+          <button
+            type="button"
+            onClick={() => onCloseDay(today)}
+            className="inline-flex items-center gap-1.5 font-medium"
+            style={{ color: 'var(--accent-text)' }}
+          >
+            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+            Close day (C)
+          </button>
+        </div>
+      )}
+
       {/* Streaks strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <Card className="flex items-center justify-between py-3.5">
+        <Card className="flex items-center justify-between gap-3 py-3.5">
           <div className="flex items-center gap-3">
             <div
               className="flex h-9 w-9 items-center justify-center rounded-lg"
@@ -100,15 +206,33 @@ export function DashboardPage({ onNewExpense, onNewIncome }: DashboardPageProps)
               <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
                 Money streak
               </div>
-              <div className="font-mono-num text-base font-semibold">0 closed days</div>
+              <div className="font-mono-num text-base font-semibold">
+                {moneyStreak.current} closed {moneyStreak.current === 1 ? 'day' : 'days'}
+              </div>
             </div>
           </div>
-          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            Close today to start
-          </span>
+
+          {moneyStreak.isBroken ? (
+            <button
+              type="button"
+              onClick={() => onCloseDay(today)}
+              className="rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
+              style={{
+                backgroundColor: 'var(--accent-soft)',
+                borderColor: 'var(--accent-solid)',
+                color: 'var(--accent-text)',
+              }}
+            >
+              Get back on track
+            </button>
+          ) : (
+            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              {todayMoney?.closed ? 'Today closed' : 'Close today to grow'}
+            </span>
+          )}
         </Card>
 
-        <Card className="flex items-center justify-between py-3.5">
+        <Card className="flex items-center justify-between gap-3 py-3.5">
           <div className="flex items-center gap-3">
             <div
               className="flex h-9 w-9 items-center justify-center rounded-lg"
@@ -140,63 +264,137 @@ export function DashboardPage({ onNewExpense, onNewIncome }: DashboardPageProps)
             <span
               className="rounded-full px-2.5 py-0.5 text-xs font-medium"
               style={{
-                backgroundColor: 'var(--bg-subtle)',
-                color: 'var(--text-secondary)',
+                backgroundColor:
+                  todayVisualStatus === 'profit' || todayVisualStatus === 'no-spend'
+                    ? 'var(--emerald-soft)'
+                    : todayVisualStatus === 'loss'
+                      ? 'var(--crimson-soft)'
+                      : 'var(--bg-subtle)',
+                color:
+                  todayVisualStatus === 'profit' || todayVisualStatus === 'no-spend'
+                    ? 'var(--emerald-text)'
+                    : todayVisualStatus === 'loss'
+                      ? 'var(--crimson-text)'
+                      : 'var(--text-secondary)',
               }}
             >
-              Open
+              {todayVisualStatus === 'open'
+                ? 'Open'
+                : todayVisualStatus === 'no-spend'
+                  ? 'Closed · No-spend'
+                  : todayVisualStatus === 'profit'
+                    ? 'Closed · Profit'
+                    : 'Closed · Loss'}
             </span>
           </div>
 
-          <div>
-            <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-              No entries logged yet today. Open days are never treated as zero.
-            </p>
-            <div className="mt-3 flex flex-wrap gap-4 text-xs" style={{ color: 'var(--text-muted)' }}>
-              <span>
-                Currency:{' '}
-                <strong className="font-mono-num" style={{ color: 'var(--text-primary)' }}>
-                  {settings.currency}
-                </strong>
-              </span>
-              <span>
-                Daily cap:{' '}
-                <strong className="font-mono-num" style={{ color: 'var(--text-primary)' }}>
-                  {settings.dailyCap
-                    ? formatMoney(settings.dailyCap, settings.currency)
-                    : 'Not set'}
-                </strong>
-              </span>
-            </div>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            {!todayMoney || (!todayMoney.closed && (todayTotals?.entryCount ?? 0) === 0) ? (
+              <div>
+                <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
+                  No entries logged yet today. Open days are never treated as zero.
+                </p>
+                <div className="mt-2.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                  Currency:{' '}
+                  <strong className="font-mono-num" style={{ color: 'var(--text-primary)' }}>
+                    {settings.currency}
+                  </strong>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                  {todayMoney.closed ? 'Day Result' : 'Running net'}
+                </div>
+                <div
+                  className="font-mono-num text-2xl font-semibold"
+                  style={{
+                    color:
+                      (todayTotals?.net ?? 0) >= 0
+                        ? 'var(--emerald-text)'
+                        : 'var(--crimson-text)',
+                  }}
+                >
+                  {(todayTotals?.net ?? 0) > 0 ? '+' : ''}
+                  {formatMoney(todayTotals?.net ?? 0, todayMoney.currency)}
+                </div>
+                <div className="flex flex-wrap gap-3 text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <span>
+                    In:{' '}
+                    <strong className="font-mono-num" style={{ color: 'var(--text-primary)' }}>
+                      {formatMoney(todayTotals?.income ?? 0, todayMoney.currency)}
+                    </strong>
+                  </span>
+                  <span>
+                    Out:{' '}
+                    <strong className="font-mono-num" style={{ color: 'var(--text-primary)' }}>
+                      {formatMoney(todayTotals?.spent ?? 0, todayMoney.currency)}
+                    </strong>
+                  </span>
+                  {(todayTotals?.savings ?? 0) > 0 && (
+                    <span>
+                      Saved:{' '}
+                      <strong className="font-mono-num" style={{ color: 'var(--emerald-text)' }}>
+                        {formatMoney(todayTotals?.savings ?? 0, todayMoney.currency)}
+                      </strong>
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {capStatus && <DailyCapRing status={capStatus} currency={settings.currency} size={58} />}
           </div>
 
-          {/* 7-day strip */}
+          {/* 7-day Money strip */}
           <div>
             <div className="mb-2 flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
               <span>Last 7 days</span>
-              <Link to="/money" className="font-medium" style={{ color: 'var(--accent-text)' }}>
-                Open Money →
-              </Link>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => onCloseDay(today)}
+                  className="font-medium"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  {todayMoney?.closed ? 'Update close' : 'Close day'}
+                </button>
+                <Link to="/money" className="font-medium" style={{ color: 'var(--accent-text)' }}>
+                  Open Money →
+                </Link>
+              </div>
             </div>
             <div className="grid grid-cols-7 gap-1.5">
-              {last7.map((d) => (
-                <div
-                  key={d}
-                  className="flex flex-col items-center rounded-md border py-1.5"
-                  style={{
-                    backgroundColor: 'var(--bg-canvas)',
-                    borderColor: d === today ? 'var(--accent-solid)' : 'var(--border-subtle)',
-                  }}
-                >
-                  <span className="font-mono-num text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                    {d.slice(8)}
-                  </span>
-                  <span
-                    className="mt-1 h-2 w-2 rounded-full"
-                    style={{ backgroundColor: 'var(--border-strong)' }}
-                  />
-                </div>
-              ))}
+              {last7.map((d) => {
+                const status = getMoneyDayVisualStatus(moneyDayMap.get(d));
+                const dotColor =
+                  status === 'profit'
+                    ? 'var(--emerald-solid)'
+                    : status === 'loss'
+                      ? 'var(--crimson-solid)'
+                      : status === 'no-spend'
+                        ? 'var(--accent-solid)'
+                        : 'var(--border-strong)';
+                return (
+                  <div
+                    key={d}
+                    title={`${formatDateWithYear(d)}: ${status}`}
+                    className="flex flex-col items-center rounded-md border py-1.5"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      borderColor: d === today ? 'var(--accent-solid)' : 'var(--border-subtle)',
+                    }}
+                  >
+                    <span className="font-mono-num text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                      {d.slice(8)}
+                    </span>
+                    <span
+                      className="mt-1 h-2 w-2 rounded-full"
+                      style={{ backgroundColor: dotColor }}
+                    />
+                  </div>
+                );
+              })}
             </div>
           </div>
         </Card>

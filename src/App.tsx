@@ -10,10 +10,15 @@ import {
 import { MotionConfig } from 'framer-motion';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, ensureDatabaseSeeded } from './db/database';
+import { formatMoney } from './domain/currencies';
+import { getLocalToday } from './domain/dates';
+import { computeDayTotals } from './domain/money';
 import { useTheme } from './hooks/useTheme';
 import { useShortcuts } from './hooks/useShortcuts';
 import { AppShell } from './components/layout/AppShell';
 import { ShortcutsModal } from './components/layout/ShortcutsModal';
+import { QuickAddModal, type QuickAddMode } from './components/money/QuickAddModal';
+import { CloseDayModal } from './components/money/CloseDayModal';
 import { OnboardingPage } from './pages/OnboardingPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { MoneyPage } from './pages/MoneyPage';
@@ -37,6 +42,17 @@ function NimbusRoutes() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
 
+  const [quickAddState, setQuickAddState] = useState<{
+    open: boolean;
+    mode: QuickAddMode;
+    date?: string;
+  }>({ open: false, mode: 'expense' });
+
+  const [closeDayState, setCloseDayState] = useState<{
+    open: boolean;
+    date: string;
+  }>({ open: false, date: getLocalToday() });
+
   useEffect(() => {
     void ensureDatabaseSeeded().then(() => setSeeded(true));
   }, []);
@@ -49,35 +65,32 @@ function NimbusRoutes() {
     document.title = ROUTE_TITLES[location.pathname] ?? 'Nimbus';
   }, [location.pathname]);
 
-  const showMilestoneHint = useCallback((msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setStatusBanner(msg);
   }, []);
 
-  const handleNewExpense = useCallback(() => {
-    navigate('/money');
-    showMilestoneHint('Quick-add expense modal (E) activates in Milestone 2.');
-  }, [navigate, showMilestoneHint]);
+  const openQuickExpense = useCallback((date?: string) => {
+    setQuickAddState({ open: true, mode: 'expense', date });
+  }, []);
 
-  const handleNewIncome = useCallback(() => {
-    navigate('/money');
-    showMilestoneHint('Quick-add income modal (I) activates in Milestone 2.');
-  }, [navigate, showMilestoneHint]);
+  const openQuickIncome = useCallback((date?: string) => {
+    setQuickAddState({ open: true, mode: 'income', date });
+  }, []);
 
-  const handleCloseDay = useCallback(() => {
-    navigate('/money');
-    showMilestoneHint('Close-the-day ritual (C) activates in Milestone 2.');
-  }, [navigate, showMilestoneHint]);
+  const openCloseDay = useCallback((date?: string) => {
+    setCloseDayState({ open: true, date: date ?? getLocalToday() });
+  }, []);
 
   const handleLogCareer = useCallback(() => {
     navigate('/career');
-    showMilestoneHint('Career daily log (L) activates in Milestone 3.');
-  }, [navigate, showMilestoneHint]);
+    showToast('Career daily log (L) activates in Milestone 3.');
+  }, [navigate, showToast]);
 
   const shortcutHandlers = useMemo(
     () => ({
-      onNewExpense: handleNewExpense,
-      onNewIncome: handleNewIncome,
-      onCloseDay: handleCloseDay,
+      onNewExpense: () => openQuickExpense(),
+      onNewIncome: () => openQuickIncome(),
+      onCloseDay: () => openCloseDay(),
       onLogCareer: handleLogCareer,
       onGoCareer: () => {
         setStatusBanner(null);
@@ -89,7 +102,7 @@ function NimbusRoutes() {
       },
       onToggleHelp: () => setShortcutsOpen((open) => !open),
     }),
-    [handleCloseDay, handleLogCareer, handleNewExpense, handleNewIncome, navigate]
+    [handleLogCareer, navigate, openCloseDay, openQuickExpense, openQuickIncome]
   );
 
   const isOnboarded = Boolean(settings?.onboardingCompleted);
@@ -127,12 +140,22 @@ function NimbusRoutes() {
             path="/"
             element={
               <DashboardPage
-                onNewExpense={handleNewExpense}
-                onNewIncome={handleNewIncome}
+                onNewExpense={() => openQuickExpense()}
+                onNewIncome={() => openQuickIncome()}
+                onCloseDay={(date) => openCloseDay(date)}
               />
             }
           />
-          <Route path="/money" element={<MoneyPage />} />
+          <Route
+            path="/money"
+            element={
+              <MoneyPage
+                onNewExpense={(date) => openQuickExpense(date)}
+                onNewIncome={(date) => openQuickIncome(date)}
+                onCloseDay={(date) => openCloseDay(date)}
+              />
+            }
+          />
           <Route path="/career" element={<CareerPage />} />
           <Route path="/history" element={<HistoryPage />} />
           <Route path="/settings" element={<SettingsPage />} />
@@ -140,6 +163,40 @@ function NimbusRoutes() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AppShell>
+
+      <QuickAddModal
+        open={quickAddState.open}
+        mode={quickAddState.mode}
+        targetDate={quickAddState.date}
+        onClose={() => setQuickAddState((s) => ({ ...s, open: false }))}
+        onSaved={(msg) => showToast(msg)}
+      />
+
+      <CloseDayModal
+        open={closeDayState.open}
+        date={closeDayState.date}
+        onClose={() => setCloseDayState((s) => ({ ...s, open: false }))}
+        onClosed={(closedDay, walletCheck) => {
+          const totals = computeDayTotals(closedDay);
+          if (closedDay.isNoSpend) {
+            showToast(`Closed ${closedDay.date} as a no-spend day.`);
+            return;
+          }
+          const resultStr = `${totals.net >= 0 ? '+' : ''}${formatMoney(totals.net, closedDay.currency)}`;
+          if (walletCheck?.status === 'shortfall') {
+            showToast(
+              `Closed ${closedDay.date} (${resultStr}). Logged ${formatMoney(walletCheck.unknownExpenseAmount, closedDay.currency)} as Unknown so your balance reconciles.`
+            );
+          } else if (walletCheck?.status === 'surplus') {
+            showToast(
+              `Closed ${closedDay.date} (${resultStr}). Reconciled ${formatMoney(walletCheck.unrecordedIncomeAmount, closedDay.currency)} surplus.`
+            );
+          } else {
+            showToast(`Closed ${closedDay.date} · Day Result ${resultStr}.`);
+          }
+        }}
+      />
+
       <ShortcutsModal
         open={shortcutsOpen}
         onClose={() => setShortcutsOpen(false)}

@@ -54,6 +54,8 @@ export function QuickAddModal({
   const [saving, setSaving] = useState(false);
 
   const amountRef = useRef<HTMLInputElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const chipRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   useEffect(() => {
     if (!open) return;
@@ -144,53 +146,31 @@ export function QuickAddModal({
       }
       maxWidthClass="max-w-[500px]"
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        {/* Amount + Date row */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="sm:col-span-2">
-            <label htmlFor="quick-amount" className="block text-xs font-medium mb-1">
-              Amount ({currency})
-            </label>
-            <div className="relative">
-              <span
-                className="font-mono-num pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                {currencySymbol}
-              </span>
-              <input
-                ref={amountRef}
-                id="quick-amount"
-                type="number"
-                min="0.01"
-                step="0.01"
-                inputMode="decimal"
-                required
-                placeholder="0.00"
-                value={amountInput}
-                onChange={(e) => setAmountInput(e.target.value)}
-                className="font-mono-num w-full rounded-lg border py-2.5 pr-3 pl-10 text-lg font-semibold"
-                style={{
-                  backgroundColor: 'var(--bg-canvas)',
-                  borderColor: 'var(--border-strong)',
-                  color: 'var(--text-primary)',
-                }}
-              />
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="quick-date" className="block text-xs font-medium mb-1">
-              Date {isLate && <span style={{ color: 'var(--amber-text)' }}>(late)</span>}
-            </label>
+      <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
+        {/* Amount (immediate focus, first in tab order) */}
+        <div>
+          <label htmlFor="quick-amount" className="block text-xs font-medium mb-1">
+            Amount ({currency})
+          </label>
+          <div className="relative">
+            <span
+              className="font-mono-num pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm font-medium"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              {currencySymbol}
+            </span>
             <input
-              id="quick-date"
-              type="date"
-              min={minDate}
-              max={today}
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              className="font-mono-num w-full rounded-lg border px-2.5 py-2.5 text-xs h-[46px]"
+              ref={amountRef}
+              id="quick-amount"
+              type="number"
+              min="0.01"
+              step="0.01"
+              inputMode="decimal"
+              required
+              placeholder="0.00"
+              value={amountInput}
+              onChange={(e) => setAmountInput(e.target.value)}
+              className="font-mono-num w-full rounded-lg border py-2.5 pr-3 pl-10 text-lg font-semibold"
               style={{
                 backgroundColor: 'var(--bg-canvas)',
                 borderColor: 'var(--border-strong)',
@@ -202,18 +182,52 @@ export function QuickAddModal({
 
         {mode === 'expense' ? (
           <>
-            {/* Category chips */}
+            {/* Category chips (roving radiogroup: Arrow keys select, Enter submits) */}
             <div>
-              <span className="block text-xs font-medium mb-2">Category</span>
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Expense category">
-                {categories?.map((cat) => {
+              <div className="flex items-baseline justify-between mb-2">
+                <span id="quick-category-label" className="text-xs font-medium">
+                  Category
+                </span>
+                <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  Arrows to pick · Enter to save
+                </span>
+              </div>
+              <div
+                className="flex flex-wrap gap-1.5"
+                role="radiogroup"
+                aria-labelledby="quick-category-label"
+              >
+                {categories?.map((cat, idx) => {
                   const selected = categoryId === cat.id;
                   return (
                     <button
                       key={cat.id}
+                      ref={(el) => {
+                        chipRefs.current[idx] = el;
+                      }}
                       type="button"
-                      aria-pressed={selected}
+                      role="radio"
+                      aria-checked={selected}
+                      tabIndex={selected ? 0 : -1}
                       onClick={() => handleSelectCategory(cat.id)}
+                      onKeyDown={(e) => {
+                        if (!categories || categories.length === 0) return;
+                        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+                          e.preventDefault();
+                          const nextIdx = (idx + 1) % categories.length;
+                          handleSelectCategory(categories[nextIdx].id);
+                          chipRefs.current[nextIdx]?.focus();
+                        } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+                          e.preventDefault();
+                          const prevIdx =
+                            (idx - 1 + categories.length) % categories.length;
+                          handleSelectCategory(categories[prevIdx].id);
+                          chipRefs.current[prevIdx]?.focus();
+                        } else if (e.key === 'Enter') {
+                          e.preventDefault();
+                          formRef.current?.requestSubmit();
+                        }
+                      }}
                       className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors"
                       style={{
                         backgroundColor: selected ? 'var(--accent-soft)' : 'var(--bg-canvas)',
@@ -324,6 +338,27 @@ export function QuickAddModal({
             />
           </div>
         )}
+
+        {/* Entry date (defaults to today; allows up to 14 days back) */}
+        <div className="flex items-center justify-between gap-3 pt-1">
+          <label htmlFor="quick-date" className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+            Entry date {isLate && <span style={{ color: 'var(--amber-text)' }}>(late entry)</span>}
+          </label>
+          <input
+            id="quick-date"
+            type="date"
+            min={minDate}
+            max={today}
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            className="font-mono-num rounded-lg border px-2.5 py-1.5 text-xs"
+            style={{
+              backgroundColor: 'var(--bg-canvas)',
+              borderColor: 'var(--border-strong)',
+              color: 'var(--text-primary)',
+            }}
+          />
+        </div>
 
         {isLate && (
           <p className="text-xs" style={{ color: 'var(--amber-text)' }}>
