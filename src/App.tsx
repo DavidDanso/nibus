@@ -10,6 +10,7 @@ import {
 import { MotionConfig } from 'framer-motion';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, ensureDatabaseSeeded } from './db/database';
+import { syncEndedPeriodAdvice } from './db/advice-actions';
 import { formatMoney } from './domain/currencies';
 import { getLocalToday } from './domain/dates';
 import { computeDayTotals } from './domain/money';
@@ -133,6 +134,11 @@ function NimbusRoutes() {
 
   const isOnboarded = Boolean(settings?.onboardingCompleted);
   useShortcuts(shortcutHandlers, isOnboarded);
+
+  useEffect(() => {
+    if (!seeded || !isOnboarded) return;
+    void syncEndedPeriodAdvice(getLocalToday());
+  }, [seeded, isOnboarded]);
 
   if (!seeded || !settings) {
     return (

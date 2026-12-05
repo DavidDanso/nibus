@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Lock, Monitor, Moon, Plus, Sun, Trash2, Volume2, VolumeX, X } from 'lucide-react';
+import { Lock, Monitor, Moon, Plus, Sun, Trash2, Volume2, VolumeX, X, FlaskConical } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { CategoryIcon } from '../components/money/CategoryIcon';
 import { APP_CONFIG } from '../config/app-config';
 import { CLOUD_ENGINEER_SKILLS, db } from '../db/database';
 import { updateGoalSkillTags } from '../db/career-actions';
+import { loadDemoData, removeDemoData } from '../db/demo-actions';
 import {
   SUPPORTED_CURRENCIES,
   formatMoney,
@@ -26,8 +27,20 @@ export function SettingsPage() {
   const categories = useLiveQuery(() =>
     db.categories.filter((c) => !c.isSystem).toArray()
   );
+  const demoCounts = useLiveQuery(async () => {
+    if (!import.meta.env.DEV) return null;
+    const [money, career, advice] = await Promise.all([
+      db.moneyDays.filter((d) => d.demo === true).count(),
+      db.goalDays.filter((d) => d.demo === true).count(),
+      db.periodAdvice.filter((p) => p.demo === true).count(),
+    ]);
+    return { money, career, advice };
+  });
 
   const { theme, systemScheme, setTheme } = useTheme(settings?.theme ?? 'system');
+
+  const [demoBusy, setDemoBusy] = useState(false);
+  const [demoMessage, setDemoMessage] = useState<string | null>(null);
 
   const [capInput, setCapInput] = useState('');
   const [capSaved, setCapSaved] = useState(false);
@@ -152,6 +165,34 @@ export function SettingsPage() {
 
   const toggleSound = async () => {
     await db.settings.update('default', { sound: !settings.sound });
+  };
+
+  const handleLoadDemo = async () => {
+    setDemoBusy(true);
+    setDemoMessage(null);
+    try {
+      const res = await loadDemoData();
+      setDemoMessage(
+        `Loaded ${res.moneyAdded} money days, ${res.careerAdded} career days, and ${res.periodAdviceAdded} period coach notes (all tagged demo: true).`
+      );
+    } catch (err) {
+      setDemoMessage(err instanceof Error ? err.message : 'Could not load demo data.');
+    } finally {
+      setDemoBusy(false);
+    }
+  };
+
+  const handleRemoveDemo = async () => {
+    setDemoBusy(true);
+    setDemoMessage(null);
+    try {
+      const res = await removeDemoData();
+      setDemoMessage(
+        `Removed ${res.moneyRemoved} demo money days, ${res.careerRemoved} demo career days, and ${res.periodAdviceRemoved} demo period notes. Real data untouched.`
+      );
+    } finally {
+      setDemoBusy(false);
+    }
   };
 
   return (
@@ -649,6 +690,70 @@ export function SettingsPage() {
           ))}
         </div>
       </Card>
+
+      {/* Dev-Only Demo Data Loader (absent from production builds) */}
+      {import.meta.env.DEV && (
+        <Card className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <FlaskConical
+                className="h-4 w-4"
+                style={{ color: 'var(--amber-text)' }}
+                aria-hidden="true"
+              />
+              <h2 className="text-base font-semibold">Developer demo data</h2>
+            </div>
+            <span
+              className="rounded-full px-2 py-0.5 text-[11px] font-medium"
+              style={{
+                backgroundColor: 'var(--amber-soft)',
+                color: 'var(--amber-text)',
+              }}
+            >
+              DEV ONLY
+            </span>
+          </div>
+          <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+            Generates 45 days of tagged demo history ending yesterday (mixed profit/loss, no-spend, wallet-check shortfall, repeated small Food leaks, 3 &amp; 7 green streaks, red after streak, two reds in a row, rest day, and 3-day no-pipeline run). Real records are never overwritten or deleted.
+          </p>
+          {demoCounts && (
+            <div className="font-mono-num text-xs" style={{ color: 'var(--text-muted)' }}>
+              Tagged demo records in IndexedDB: {demoCounts.money} money · {demoCounts.career} career · {demoCounts.advice} period notes
+            </div>
+          )}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              disabled={demoBusy}
+              onClick={() => void handleLoadDemo()}
+              className="rounded-lg px-3.5 py-2 text-xs font-medium disabled:opacity-60"
+              style={{
+                backgroundColor: 'var(--accent-solid)',
+                color: 'var(--accent-solid-fg)',
+              }}
+            >
+              {demoBusy ? 'Working…' : 'Load demo data'}
+            </button>
+            <button
+              type="button"
+              disabled={demoBusy || ((demoCounts?.money ?? 0) === 0 && (demoCounts?.career ?? 0) === 0 && (demoCounts?.advice ?? 0) === 0)}
+              onClick={() => void handleRemoveDemo()}
+              className="rounded-lg border px-3.5 py-2 text-xs font-medium disabled:opacity-45"
+              style={{
+                backgroundColor: 'var(--bg-subtle)',
+                borderColor: 'var(--border-strong)',
+              }}
+            >
+              Remove demo data
+            </button>
+          </div>
+          {demoMessage && (
+            <p role="status" className="text-xs font-medium" style={{ color: 'var(--accent-text)' }}>
+              {demoMessage}
+            </p>
+          )}
+        </Card>
+      )}
     </div>
   );
 }

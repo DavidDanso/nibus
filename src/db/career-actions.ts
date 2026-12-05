@@ -1,4 +1,5 @@
 import { db } from './database';
+import { generateCareerDayAdvice } from './advice-actions';
 import { getLocalToday, isLateEntryDate } from '../domain/dates';
 import { evaluateCareerDay } from '../domain/scoring';
 import type {
@@ -120,6 +121,9 @@ export async function saveCareerDay(params: {
     }
   );
 
+  const advice = await generateCareerDayAdvice(savedDay, params.goal);
+  savedDay = { ...savedDay, advice };
+
   return { goalDay: savedDay, justCompletedGoal };
 }
 
@@ -173,7 +177,8 @@ export async function logRestDay(params: {
     await db.careerDrafts.delete(params.date);
   });
 
-  return restDay;
+  const advice = await generateCareerDayAdvice(restDay, params.goal);
+  return { ...restDay, advice };
 }
 
 export async function extendGoalDeadline(

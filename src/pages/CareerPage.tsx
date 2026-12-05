@@ -12,6 +12,7 @@ import {
   Target,
 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
+import { CoachNoteCard } from '../components/advice/CoachNoteCard';
 import { JourneyBar } from '../components/career/JourneyBar';
 import { ScoreRevealMeter } from '../components/career/ScoreRevealMeter';
 import { GoalAtRiskCard } from '../components/career/GoalAtRiskCard';
@@ -54,6 +55,10 @@ export function CareerPage({
   const settings = useLiveQuery(() => db.settings.get('default'));
   const goals = useLiveQuery(() => db.goals.toArray());
   const allGoalDays = useLiveQuery(() => db.goalDays.toArray());
+  const careerPeriodAdvices = useLiveQuery(() =>
+    db.periodAdvice.where('feature').equals('career').toArray()
+  );
+  const [periodTab, setPeriodTab] = useState<'week' | 'month' | 'year'>('week');
 
   // Prefer active goal; otherwise show latest completed goal so user can inspect or start next
   const currentGoal = useMemo(() => {
@@ -113,6 +118,13 @@ export function CareerPage({
       scored.reduce((sum, d) => sum + d.score, 0) / scored.length
     );
   }, [currentGoal, allGoalDays]);
+
+  const latestCareerPeriodAdvice = useMemo(() => {
+    const filtered = (careerPeriodAdvices ?? [])
+      .filter((p) => p.type === periodTab)
+      .sort((a, b) => (a.periodKey < b.periodKey ? 1 : -1));
+    return filtered[0] ?? null;
+  }, [careerPeriodAdvices, periodTab]);
 
   if (!currentGoal || !progress) {
     return (
@@ -307,6 +319,10 @@ export function CareerPage({
             animate={shouldAnimateReveal}
           />
 
+          {selectedDay.advice && (
+            <CoachNoteCard note={selectedDay.advice} label="Day coach note" />
+          )}
+
           {selectedDay.result !== 'rest' && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               <Card className="space-y-3">
@@ -491,6 +507,56 @@ export function CareerPage({
             </div>
           )}
         </Card>
+      )}
+
+      {/* Period Coach Notes (Week / Month / Year) */}
+      {(careerPeriodAdvices?.length ?? 0) > 0 && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold">Period coach notes</h2>
+            <div
+              className="inline-flex rounded-lg border p-0.5"
+              style={{
+                backgroundColor: 'var(--bg-subtle)',
+                borderColor: 'var(--border-subtle)',
+              }}
+              role="tablist"
+              aria-label="Career period advice"
+            >
+              {(['week', 'month', 'year'] as const).map((tab) => {
+                const active = periodTab === tab;
+                return (
+                  <button
+                    key={tab}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => setPeriodTab(tab)}
+                    className="rounded-md px-2.5 py-1 text-xs font-medium capitalize"
+                    style={{
+                      backgroundColor: active ? 'var(--bg-surface)' : 'transparent',
+                      color: active ? 'var(--text-primary)' : 'var(--text-muted)',
+                    }}
+                  >
+                    {tab}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          {latestCareerPeriodAdvice ? (
+            <CoachNoteCard
+              note={latestCareerPeriodAdvice.advice}
+              label={`${periodTab} coach note · ${latestCareerPeriodAdvice.periodKey}`}
+            />
+          ) : (
+            <Card className="py-5 text-center text-xs">
+              <p style={{ color: 'var(--text-muted)' }}>
+                No completed {periodTab} summary stored yet.
+              </p>
+            </Card>
+          )}
+        </div>
       )}
 
       {/* Goal Extensions Audit Log */}

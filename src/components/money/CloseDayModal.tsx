@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { CheckCircle2, Scale, ShieldCheck } from 'lucide-react';
 import { Dialog } from '../ui/Dialog';
+import { CoachNoteCard } from '../advice/CoachNoteCard';
 import { db } from '../../db/database';
 import { closeMoneyDay } from '../../db/money-actions';
 import { CURRENCY_MAP, formatMoney } from '../../domain/currencies';
@@ -33,12 +34,17 @@ export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalPr
   const [surplusMode, setSurplusMode] = useState<'log_income' | 'accept_only'>('log_income');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [closedResult, setClosedResult] = useState<{
+    day: MoneyDay;
+    walletCheck: WalletCheckResult | null;
+  } | null>(null);
 
   useEffect(() => {
     if (!open) return;
     setActualInput(day?.closingBalance !== null && day?.closingBalance !== undefined ? String(day.closingBalance) : '');
     setSurplusMode('log_income');
     setError(null);
+    setClosedResult(null);
   }, [open, date, day?.closingBalance]);
 
   // Exclude prior auto-generated wallet reconciliation entries from live preview
@@ -98,7 +104,7 @@ export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalPr
         surplusMode,
       });
       onClosed?.(result.day, result.walletCheck);
-      onClose();
+      setClosedResult(result);
     } catch {
       setError('Could not close the day. Please try again.');
     } finally {
@@ -115,10 +121,40 @@ export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalPr
     <Dialog
       open={open}
       onClose={onClose}
-      title={isToday ? 'Close today' : `Close ${formatDateWithYear(date)}`}
-      subtitle="Review your Day Result and optionally reconcile with your Wallet Check."
+      title={
+        closedResult
+          ? `${isToday ? 'Today' : formatDateWithYear(date)} closed`
+          : isToday
+            ? 'Close today'
+            : `Close ${formatDateWithYear(date)}`
+      }
+      subtitle={
+        closedResult
+          ? 'Your day result and Coach note have been saved.'
+          : 'Review your Day Result and optionally reconcile with your Wallet Check.'
+      }
       maxWidthClass="max-w-[540px]"
     >
+      {closedResult ? (
+        <div className="space-y-4">
+          {closedResult.day.advice && (
+            <CoachNoteCard note={closedResult.day.advice} label="Coach note" />
+          )}
+          <div className="flex justify-end pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg px-4 py-2 text-sm font-medium"
+              style={{
+                backgroundColor: 'var(--accent-solid)',
+                color: 'var(--accent-solid-fg)',
+              }}
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      ) : (
       <form onSubmit={handleSubmit} className="space-y-5">
         {/* Summary Grid */}
         <div
@@ -386,6 +422,7 @@ export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalPr
           </button>
         </div>
       </form>
+      )}
     </Dialog>
   );
 }

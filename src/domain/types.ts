@@ -113,6 +113,7 @@ export interface MoneyDay {
   unknownAmount: number | null;
   lateEntry: boolean;
   advice: AdviceNote | null;
+  demo?: boolean;
 }
 
 export interface GoalExtension {
@@ -182,6 +183,7 @@ export interface GoalDay {
   result: 'green' | 'red' | 'rest';
   lateEntry: boolean;
   advice: AdviceNote | null;
+  demo?: boolean;
 }
 
 export interface PeriodAdvice {
@@ -191,6 +193,7 @@ export interface PeriodAdvice {
   periodKey: string;
   advice: AdviceNote;
   createdAt: string;
+  demo?: boolean;
 }
 
 export interface Badge {

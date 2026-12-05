@@ -1,4 +1,5 @@
 import { db } from './database';
+import { generateMoneyDayAdvice } from './advice-actions';
 import { getLocalToday, isLateEntryDate } from '../domain/dates';
 import {
   computeDayTotalsForCurrency,
@@ -208,6 +209,9 @@ export async function closeMoneyDay(params: {
       });
     }
   });
+
+  const advice = await generateMoneyDayAdvice(savedDay);
+  savedDay = { ...savedDay, advice };
 
   return { day: savedDay, walletCheck: walletCheckResult };
 }

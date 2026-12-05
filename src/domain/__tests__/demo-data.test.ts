@@ -1,0 +1,66 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_CATEGORIES } from '../../db/database';
+import { generateDemoDataset } from '../demo-data';
+import { computePeriodAggregates } from '../money';
+import type { Goal } from '../types';
+
+const DEMO_GOAL: Goal = {
+  id: 'demo-goal',
+  jobTitle: 'Cloud Engineer',
+  startDate: '2026-10-01',
+  deadline: '2027-03-01',
+  dailyTargetHours: 4,
+  greensNeeded: 60,
+  skillTags: [
+    'AWS',
+    'Linux',
+    'Networking',
+    'Terraform/IaC',
+    'Docker/Containers',
+    'CI/CD',
+    'Scripting (Python/Bash)',
+    'Cloud Security',
+  ],
+  status: 'active',
+  completedAt: null,
+  extensions: [],
+};
+
+describe('domain/demo-data — 45-day dev-only generator', () => {
+  it('generates 45 tagged days ending yesterday covering all key Money and Career advice scenarios', () => {
+    const today = '2026-12-05';
+    const { moneyDays, goalDays } = generateDemoDataset({
+      today,
+      currency: 'GHS',
+      dailyCap: 150,
+      goal: DEMO_GOAL,
+      restTokensPerWeek: 1,
+    });
+
+    expect(moneyDays).toHaveLength(45);
+    expect(goalDays).toHaveLength(45);
+    expect(moneyDays[moneyDays.length - 1].date).toBe('2026-12-04'); // ends yesterday
+    expect(goalDays[goalDays.length - 1].date).toBe('2026-12-04');
+
+    // Every single record tagged demo: true
+    expect(moneyDays.every((d) => d.demo === true)).toBe(true);
+    expect(goalDays.every((d) => d.demo === true)).toBe(true);
+
+    // Money scenarios present
+    expect(moneyDays.some((d) => d.isNoSpend)).toBe(true);
+    expect(moneyDays.some((d) => d.advice?.ruleId === 'money_wallet_unknown')).toBe(true);
+    const agg = computePeriodAggregates(moneyDays, DEFAULT_CATEGORIES).byCurrency[0];
+    expect(agg.moneyLeaks.some((l) => l.categoryId === 'food')).toBe(true);
+
+    // Career scenarios present
+    const careerRuleIds = new Set(goalDays.map((d) => d.advice?.ruleId));
+    expect(careerRuleIds.has('career_green_streak_milestone')).toBe(true);
+    expect(careerRuleIds.has('career_first_red_after_streak')).toBe(true);
+    expect(careerRuleIds.has('career_two_reds')).toBe(true);
+    expect(careerRuleIds.has('career_no_pipeline_3_days')).toBe(true);
+    expect(goalDays.some((d) => d.result === 'rest')).toBe(true);
+
+    // Yesterday has a tomorrowTask so today's Career log shows Yesterday's Committed Task
+    expect(goalDays[goalDays.length - 1].tomorrowTask.length).toBeGreaterThan(10);
+  });
+});

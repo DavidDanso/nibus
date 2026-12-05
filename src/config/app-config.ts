@@ -66,6 +66,52 @@ export const APP_CONFIG = {
     wantSharePercent: 35,
     savingsMinPercentOfIncome: 10,
     noPipelineActionDays: 3,
+    careerHighHoursRatio: 0.75,
+    careerLowOutputMax: 6,
+    greenStreakMilestones: [14, 7, 3] as readonly number[],
+    consecutiveRedsAlert: 2,
+    minStreakBeforeFirstRed: 2,
+  },
+
+  /** Priority ranks (lower number = higher priority) when multiple advice rules fire. */
+  advicePriority: {
+    moneyDay: [
+      'money_wallet_unknown',
+      'money_over_cap',
+      'money_loss_day',
+      'money_want_high',
+      'money_no_income_day',
+      'money_savings_low',
+      'money_no_spend_day',
+      'money_profit_day',
+    ] as const,
+    moneyWeek: [
+      'money_leaks_week',
+      'money_week_vs_last_week',
+    ] as const,
+    moneyMonth: ['money_month_biggest_category'] as const,
+    moneyYear: ['money_year_summary'] as const,
+    careerDay: [
+      'career_at_risk',
+      'career_two_reds',
+      'career_first_red_after_streak',
+      'career_high_hours_low_output',
+      'career_no_pipeline_3_days',
+      'career_green_streak_milestone',
+      'career_weakest_pillar',
+      'career_pace_behind',
+      'career_pace_on_track',
+    ] as const,
+    careerWeek: ['career_week_summary'] as const,
+    careerMonth: ['career_month_summary'] as const,
+    careerYear: ['career_year_summary'] as const,
+  },
+
+  /** Maximum number of ended periods to backfill advice for after a long absence. */
+  adviceCatchUpCaps: {
+    maxWeeks: 8,
+    maxMonths: 3,
+    maxYears: 1,
   },
 
   /** XP awards (idempotent per day) and 5-level thresholds. */

@@ -9,6 +9,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
+import { CoachNoteCard } from '../components/advice/CoachNoteCard';
 import { CategoryIcon } from '../components/money/CategoryIcon';
 import { DailyCapRing } from '../components/money/DailyCapRing';
 import { MoneyInsights } from '../components/money/MoneyInsights';
@@ -20,6 +21,7 @@ import {
   addDays,
   formatDateWithYear,
   formatDisplayDate,
+  getIsoWeekKey,
   getLocalToday,
   getMonthKey,
   getWeekDateRange,
@@ -56,6 +58,23 @@ export function MoneyPage({
   const settings = useLiveQuery(() => db.settings.get('default'));
   const categories = useLiveQuery(() => db.categories.toArray());
   const allDays = useLiveQuery(() => db.moneyDays.toArray());
+
+  const activePeriodKey =
+    period === 'week'
+      ? getIsoWeekKey(anchorDate)
+      : period === 'month'
+        ? getMonthKey(anchorDate)
+        : period === 'year'
+          ? getYearKey(anchorDate)
+          : null;
+
+  const activePeriodAdvice = useLiveQuery(
+    () =>
+      activePeriodKey
+        ? db.periodAdvice.get(`money:${period}:${activePeriodKey}`)
+        : undefined,
+    [period, activePeriodKey]
+  );
 
   const categoryMap = useMemo(
     () => new Map((categories ?? []).map((c) => [c.id, c])),
@@ -407,6 +426,10 @@ export function MoneyPage({
             )}
           </Card>
 
+          {activeDay?.advice && (
+            <CoachNoteCard note={activeDay.advice} label="Day coach note" />
+          )}
+
           {/* Entries Lists */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             {/* Expenses */}
@@ -575,11 +598,19 @@ export function MoneyPage({
           </div>
         </div>
       ) : (
-        <MoneyInsights
-          summary={periodSummary}
-          noSpendStreak={noSpendStreak}
-          periodLabel={periodFilter.label}
-        />
+        <div className="space-y-5">
+          {activePeriodAdvice && (
+            <CoachNoteCard
+              note={activePeriodAdvice.advice}
+              label={`${period} coach note · ${activePeriodAdvice.periodKey}`}
+            />
+          )}
+          <MoneyInsights
+            summary={periodSummary}
+            noSpendStreak={noSpendStreak}
+            periodLabel={periodFilter.label}
+          />
+        </div>
       )}
     </div>
   );
