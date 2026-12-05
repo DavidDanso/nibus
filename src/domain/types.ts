@@ -1,0 +1,197 @@
+export type CurrencyCode =
+  | 'GHS'
+  | 'USD'
+  | 'EUR'
+  | 'GBP'
+  | 'NGN'
+  | 'KES'
+  | 'ZAR'
+  | 'CAD';
+
+export type ThemePreference = 'light' | 'dark' | 'system';
+
+export type ExpenseType = 'need' | 'want' | 'savings';
+
+export type ActivityMode = 'build' | 'practice' | 'study';
+
+export type ArtifactType =
+  | 'repo_commit'
+  | 'deployed_resource'
+  | 'lab_completed'
+  | 'written_document'
+  | 'screenshot'
+  | 'application_sent';
+
+export type AdviceTone = 'positive' | 'neutral' | 'caution';
+
+export interface AdviceNote {
+  ruleId: string;
+  variantIndex: number;
+  headline: string;
+  message: string;
+  nextAction: string;
+  tone: AdviceTone;
+}
+
+export type BadgeId =
+  | 'first_day_closed'
+  | 'seven_day_streak'
+  | 'first_profit_week'
+  | 'first_green'
+  | 'seven_greens'
+  | 'comeback';
+
+export interface StarterChecklist {
+  firstExpense: boolean;
+  firstDayClosed: boolean;
+  goalSet: boolean;
+  firstCareerDay: boolean;
+  usedTomorrowTask: boolean;
+  viewedHistory: boolean;
+  exportedBackup: boolean;
+}
+
+export interface Settings {
+  id: 'default';
+  onboardingCompleted: boolean;
+  createdAt: string; // YYYY-MM-DD local date
+  currency: CurrencyCode;
+  currencyFirstSetAt: string; // YYYY-MM-DD
+  currencyLastChangedAt: string | null; // YYYY-MM-DD
+  dailyCap: number | null;
+  restTokensPerWeek: number; // default 1, 0 = strict mode
+  theme: ThemePreference;
+  sound: boolean; // off by default
+  xp: number;
+  level: 1 | 2 | 3 | 4 | 5;
+  lastBackupAt: string | null; // YYYY-MM-DD
+  starterChecklist: StarterChecklist;
+  lastAdviceVariantByRule: Record<string, number>;
+  xpAwardedMoneyDates: string[];
+  xpAwardedCareerDates: string[];
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  icon: string;
+  color: string;
+  defaultType: ExpenseType;
+  isCustom: boolean;
+  isSystem?: boolean;
+}
+
+export interface IncomeEntry {
+  id: string;
+  amount: number;
+  source?: string;
+  currency: CurrencyCode;
+  createdAt: string;
+}
+
+export interface ExpenseEntry {
+  id: string;
+  amount: number;
+  categoryId: string;
+  type: ExpenseType;
+  note?: string;
+  currency: CurrencyCode;
+  isUnknown?: boolean;
+  createdAt: string;
+}
+
+export interface MoneyDay {
+  date: string; // YYYY-MM-DD
+  currency: CurrencyCode;
+  incomes: IncomeEntry[];
+  expenses: ExpenseEntry[];
+  closed: boolean;
+  isNoSpend: boolean;
+  closingBalance: number | null;
+  unknownAmount: number | null;
+  lateEntry: boolean;
+  advice: AdviceNote | null;
+}
+
+export interface GoalExtension {
+  date: string; // YYYY-MM-DD
+  type: 'deadline_extended' | 'target_raised';
+  previousValue: string | number;
+  newValue: string | number;
+}
+
+export interface Goal {
+  id: string;
+  jobTitle: string;
+  startDate: string; // YYYY-MM-DD
+  deadline: string; // YYYY-MM-DD
+  dailyTargetHours: number;
+  greensNeeded: number;
+  skillTags: string[];
+  status: 'active' | 'completed' | 'archived';
+  completedAt: string | null;
+  extensions: GoalExtension[];
+}
+
+export interface CareerActivity {
+  id: string;
+  skillTag: string;
+  mode: ActivityMode;
+  minutes: number;
+  description: string;
+}
+
+export interface PipelineActions {
+  applications: number;
+  cvUpdate: boolean;
+  githubPublish: boolean;
+  outreach: number;
+  interviewPrep: boolean;
+  contentPost: boolean;
+}
+
+export interface ScoreBreakdown {
+  execution: number;
+  skillDepth: number;
+  pipeline: number;
+  specificity: number;
+  reasons: {
+    execution: string;
+    skillDepth: string;
+    pipeline: string;
+    specificity: string;
+  };
+  missedPoints: string[];
+}
+
+export interface GoalDay {
+  date: string; // YYYY-MM-DD
+  goalId: string;
+  activities: CareerActivity[];
+  pipelineActions: PipelineActions;
+  committedTaskText: string | null;
+  committedTaskDone: 'yes' | 'partly' | 'no' | null;
+  proofLinks: string[];
+  proofNote: string;
+  artifactTypes: ArtifactType[];
+  tomorrowTask: string;
+  score: number;
+  breakdown: ScoreBreakdown;
+  result: 'green' | 'red' | 'rest';
+  lateEntry: boolean;
+  advice: AdviceNote | null;
+}
+
+export interface PeriodAdvice {
+  id: string; // `${feature}:${type}:${periodKey}`
+  feature: 'money' | 'career';
+  type: 'week' | 'month' | 'year';
+  periodKey: string;
+  advice: AdviceNote;
+  createdAt: string;
+}
+
+export interface Badge {
+  id: BadgeId;
+  earnedAt: string;
+}

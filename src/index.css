@@ -1,0 +1,141 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  --bg-canvas: light-dark(#f8f9fa, #0b0d11);
+  --bg-surface: light-dark(#ffffff, #13161c);
+  --bg-subtle: light-dark(#f1f3f5, #1b1f28);
+  --bg-sidebar: light-dark(#f3f4f6, #0e1015);
+  --bg-elevated: light-dark(#ffffff, #181c24);
+
+  --border-subtle: light-dark(#e2e6ec, #232834);
+  --border-strong: light-dark(#cbd5e1, #343c4e);
+
+  --text-primary: light-dark(#0f172a, #f1f5f9);
+  --text-secondary: light-dark(#475569, #cbd5e1);
+  --text-muted: light-dark(#64748b, #94a3b8);
+
+  --accent-text: light-dark(#0f766e, #2dd4bf);
+  --accent-solid: light-dark(#0f766e, #0f766e);
+  --accent-solid-hover: light-dark(#115e59, #14b8a6);
+  --accent-solid-fg: #ffffff;
+  --accent-soft: light-dark(rgba(15, 118, 110, 0.1), rgba(45, 212, 191, 0.12));
+  --focus-ring: light-dark(#0f766e, #2dd4bf);
+
+  --emerald-text: light-dark(#047857, #34d399);
+  --emerald-solid: light-dark(#059669, #059669);
+  --emerald-soft: light-dark(rgba(5, 150, 105, 0.11), rgba(52, 211, 153, 0.13));
+
+  --crimson-text: light-dark(#be123c, #fb7185);
+  --crimson-solid: light-dark(#be123c, #e11d48);
+  --crimson-soft: light-dark(rgba(190, 18, 60, 0.09), rgba(251, 113, 133, 0.13));
+
+  --amber-text: light-dark(#b45309, #fbbf24);
+  --amber-solid: light-dark(#d97706, #d97706);
+  --amber-soft: light-dark(rgba(180, 83, 9, 0.1), rgba(251, 191, 36, 0.13));
+
+  --shadow-card: light-dark(
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 1px 2px rgba(0, 0, 0, 0.35)
+  );
+  --shadow-modal: light-dark(
+    0 20px 50px rgba(15, 23, 42, 0.16),
+    0 24px 60px rgba(0, 0, 0, 0.6)
+  );
+
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Fallback for environments without :has() meta matching */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    margin: 0;
+    min-height: 100%;
+  }
+
+  * {
+    border-color: var(--border-subtle);
+  }
+
+  :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  button {
+    cursor: pointer;
+  }
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Visually hidden utility (accessible to screen readers; reveals on focus for skip links) */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Native <dialog> modal rules (prevent background scroll chaining, top-layer styling) */
+dialog {
+  color: var(--text-primary);
+  background: transparent;
+  border: 0;
+  padding: 0;
+  max-width: min(560px, calc(100vw - 2rem));
+  width: 100%;
+  margin: auto;
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background: rgba(11, 13, 17, 0.56);
+  backdrop-filter: blur(3px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

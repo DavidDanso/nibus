@@ -1,0 +1,71 @@
+import { useEffect, useState } from 'react';
+import { db } from '../db/database';
+import type { ThemePreference } from '../domain/types';
+
+const STORAGE_KEY = 'nimbus-color-scheme';
+
+function getSystemScheme(): 'light' | 'dark' {
+  if (typeof window === 'undefined') return 'light';
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+
+export function applyThemeToDocument(theme: ThemePreference): void {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
+  if (theme === 'system') {
+    if (meta) meta.content = 'light dark';
+    delete document.documentElement.dataset.theme;
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      // Ignore storage errors when site data is restricted
+    }
+  } else {
+    if (meta) meta.content = theme;
+    document.documentElement.dataset.theme = theme;
+    try {
+      localStorage.setItem(STORAGE_KEY, theme);
+    } catch {
+      // Ignore storage errors
+    }
+  }
+}
+
+export function useTheme(theme: ThemePreference = 'system') {
+  const [systemScheme, setSystemScheme] = useState<'light' | 'dark'>(getSystemScheme);
+
+  useEffect(() => {
+    applyThemeToDocument(theme);
+  }, [theme]);
+
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => {
+      setSystemScheme(e.matches ? 'dark' : 'light');
+    };
+    mq.addEventListener('change', onChange);
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY) {
+        const next: ThemePreference =
+          e.newValue === 'light' || e.newValue === 'dark' ? e.newValue : 'system';
+        applyThemeToDocument(next);
+        void db.settings.update('default', { theme: next });
+      }
+    };
+    window.addEventListener('storage', onStorage);
+
+    return () => {
+      mq.removeEventListener('change', onChange);
+      window.removeEventListener('storage', onStorage);
+    };
+  }, []);
+
+  const setTheme = async (next: ThemePreference) => {
+    applyThemeToDocument(next);
+    await db.settings.update('default', { theme: next });
+  };
+
+  const resolvedTheme: 'light' | 'dark' = theme === 'system' ? systemScheme : theme;
+
+  return { theme, resolvedTheme, systemScheme, setTheme };
+}
