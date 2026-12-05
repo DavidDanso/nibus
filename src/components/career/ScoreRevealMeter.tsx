@@ -41,12 +41,15 @@ export function ScoreRevealMeter({
   return (
     <Suspense
       fallback={
-        <Card className="space-y-4">
-          <Skeleton className="h-32 w-full" />
+        <Card className="min-h-[500px] space-y-5">
+          <Skeleton className="h-[156px] w-full" />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <Skeleton className="h-24 w-full" />
             <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-24 w-full" />
           </div>
+          <Skeleton className="h-20 w-full" />
         </Card>
       }
     >

@@ -1,4 +1,3 @@
-import { useEffect, useState } from 'react';
 import {
   Bar,
   BarChart,
@@ -23,18 +22,8 @@ import type {
 } from '../../domain/history';
 import type { CategoryAggregate } from '../../domain/money';
 import type { CurrencyCode, GoalDay } from '../../domain/types';
-
-function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    setReduced(mq.matches);
-    const onChange = (e: MediaQueryListEvent) => setReduced(e.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-  return reduced;
-}
+import { useMotionLevel } from '../../motion/MotionProvider';
+import { MOTION_DURATIONS } from '../../motion/tokens';
 
 const TOOLTIP_STYLE = {
   backgroundColor: 'var(--bg-surface)',
@@ -51,7 +40,8 @@ export function MoneyDayCategoryChart({
   categories: readonly CategoryAggregate[];
   currency: CurrencyCode;
 }) {
-  const reduced = usePrefersReducedMotion();
+  const { level } = useMotionLevel();
+  const animate = level !== 'off';
   if (categories.length === 0) return null;
 
   const top = categories[0];
@@ -85,7 +75,13 @@ export function MoneyDayCategoryChart({
               formatter={(v) => formatMoney(Number(v ?? 0), currency)}
               contentStyle={TOOLTIP_STYLE}
             />
-            <Bar dataKey="amount" radius={[0, 4, 4, 0]} isAnimationActive={!reduced}>
+            <Bar
+              dataKey="amount"
+              radius={[0, 4, 4, 0]}
+              isAnimationActive={animate}
+              animationDuration={MOTION_DURATIONS.chartMs}
+              animationEasing="ease-out"
+            >
               {categories.map((entry) => (
                 <Cell key={entry.categoryId} fill={entry.color} />
               ))}
@@ -108,7 +104,8 @@ export function MoneyNetBarChart({
   title: string;
   summaryText: string;
 }) {
-  const reduced = usePrefersReducedMotion();
+  const { level } = useMotionLevel();
+  const animate = level !== 'off';
 
   return (
     <Card className="space-y-3">
@@ -141,7 +138,13 @@ export function MoneyNetBarChart({
               }}
               contentStyle={TOOLTIP_STYLE}
             />
-            <Bar dataKey="net" radius={[4, 4, 0, 0]} isAnimationActive={!reduced}>
+            <Bar
+              dataKey="net"
+              radius={[4, 4, 0, 0]}
+              isAnimationActive={animate}
+              animationDuration={MOTION_DURATIONS.chartMs}
+              animationEasing="ease-out"
+            >
               {data.map((entry, idx) => (
                 <Cell
                   key={idx}
@@ -157,7 +160,8 @@ export function MoneyNetBarChart({
 }
 
 export function CareerDayPillarsChart({ day }: { day: GoalDay }) {
-  const reduced = usePrefersReducedMotion();
+  const { level } = useMotionLevel();
+  const animate = level !== 'off';
   if (day.result === 'rest') return null;
 
   const data = [
@@ -201,14 +205,20 @@ export function CareerDayPillarsChart({ day }: { day: GoalDay }) {
               name="Max possible"
               fill="var(--bg-subtle)"
               radius={[4, 4, 0, 0]}
-              isAnimationActive={!reduced}
+              isAnimationActive={animate}
+              animationBegin={0}
+              animationDuration={MOTION_DURATIONS.chartMs}
+              animationEasing="ease-out"
             />
             <Bar
               dataKey="score"
               name="Earned"
               fill={barColor}
               radius={[4, 4, 0, 0]}
-              isAnimationActive={!reduced}
+              isAnimationActive={animate}
+              animationBegin={animate ? 90 : 0}
+              animationDuration={MOTION_DURATIONS.chartMs}
+              animationEasing="ease-out"
             />
           </BarChart>
         </ResponsiveContainer>
@@ -224,7 +234,8 @@ export function CareerDailyScoreLineChart({
   data: readonly CareerDailyChartPoint[];
   summaryText: string;
 }) {
-  const reduced = usePrefersReducedMotion();
+  const { level } = useMotionLevel();
+  const animate = level !== 'off';
 
   return (
     <Card className="space-y-3">
@@ -234,7 +245,7 @@ export function CareerDailyScoreLineChart({
           {summaryText}
         </p>
       </div>
-      <div className="h-[240px] w-full">
+      <div className={`h-[240px] w-full ${animate ? 'chart-ref-line-draw' : ''}`}>
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={[...data]} margin={{ left: 4, right: 16, top: 10, bottom: 4 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" vertical={false} />
@@ -273,7 +284,9 @@ export function CareerDailyScoreLineChart({
               connectNulls
               dot={{ r: 3.5, fill: 'var(--accent-solid)' }}
               activeDot={{ r: 5 }}
-              isAnimationActive={!reduced}
+              isAnimationActive={animate}
+              animationDuration={MOTION_DURATIONS.chartMs}
+              animationEasing="ease-out"
             />
           </LineChart>
         </ResponsiveContainer>
@@ -289,7 +302,8 @@ export function CareerMonthlyAvgChart({
   data: readonly CareerMonthlyChartPoint[];
   summaryText: string;
 }) {
-  const reduced = usePrefersReducedMotion();
+  const { level } = useMotionLevel();
+  const animate = level !== 'off';
 
   return (
     <Card className="space-y-3">
@@ -299,7 +313,7 @@ export function CareerMonthlyAvgChart({
           {summaryText}
         </p>
       </div>
-      <div className="h-[240px] w-full">
+      <div className={`h-[240px] w-full ${animate ? 'chart-ref-line-draw' : ''}`}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={[...data]} margin={{ left: 4, right: 12, top: 10, bottom: 4 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" vertical={false} />
@@ -325,7 +339,13 @@ export function CareerMonthlyAvgChart({
               }
               contentStyle={TOOLTIP_STYLE}
             />
-            <Bar dataKey="avgScore" radius={[4, 4, 0, 0]} isAnimationActive={!reduced}>
+            <Bar
+              dataKey="avgScore"
+              radius={[4, 4, 0, 0]}
+              isAnimationActive={animate}
+              animationDuration={MOTION_DURATIONS.chartMs}
+              animationEasing="ease-out"
+            >
               {data.map((entry) => (
                 <Cell
                   key={entry.monthKey}

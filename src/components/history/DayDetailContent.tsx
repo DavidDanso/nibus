@@ -6,10 +6,10 @@ import {
   PenLine,
   Plus,
   Target,
-  Wallet,
 } from 'lucide-react';
 import { CoachNoteCard } from '../advice/CoachNoteCard';
 import { CategoryIcon } from '../money/CategoryIcon';
+import { EmptyStateIllustration } from '../ui/EmptyStateIllustration';
 import { formatMoney } from '../../domain/currencies';
 import { formatDateWithYear } from '../../domain/dates';
 import {
@@ -167,7 +167,9 @@ export function DayDetailContent({
             className="rounded-lg border py-8 px-4 text-center space-y-2.5"
             style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
           >
-            <Wallet className="h-6 w-6 mx-auto" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+            <div className="flex justify-center">
+              <EmptyStateIllustration kind="calendar" />
+            </div>
             <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
               No money entries were recorded on {formatDateWithYear(date)}.
             </p>

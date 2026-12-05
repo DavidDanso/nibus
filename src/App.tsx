@@ -179,6 +179,7 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
         return true;
       }
       if (progression.leveledUp) {
+        playSubtleSound(soundEnabled, 'levelUp');
         setMilestoneBanner({
           title: `Level ${progression.level} reached: ${progression.levelName}`,
           subtitle: `You now have ${progression.xp} XP across your logged days.`,
@@ -397,8 +398,8 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
         mode={quickAddState.mode}
         targetDate={quickAddState.date}
         onClose={() => setQuickAddState((s) => ({ ...s, open: false }))}
-        onSaved={(msg) => {
-          playSubtleSound(soundEnabled, 'save');
+        onSaved={(msg, savedMode) => {
+          playSubtleSound(soundEnabled, savedMode === 'income' ? 'coin' : 'save');
           showToast(msg);
         }}
       />

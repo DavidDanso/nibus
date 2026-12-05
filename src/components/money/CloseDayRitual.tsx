@@ -40,6 +40,7 @@ export function CloseDayRitual({ day, onDone }: CloseDayRitualProps) {
   useEffect(() => {
     if (!animating) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (!scopeRef.current?.closest('dialog[open]')) return;
       if (e.key === 'Escape' || e.key === 'Enter') {
         e.preventDefault();
         e.stopPropagation();

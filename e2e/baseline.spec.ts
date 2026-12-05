@@ -71,14 +71,15 @@ async function completeOnboarding(page: Page): Promise<void> {
 }
 
 test.describe('Nimbus Stage A Baseline E2E (production preview + CSP)', () => {
-  test('all 6 routes load cleanly with zero console errors/warnings, zero CSP violations, and zero overflow across light/dark and 1280/820/390 widths', async ({
-    page,
-  }) => {
-    const telemetry = await attachTelemetry(page);
-    const widths = [1280, 820, 390] as const;
+  for (const theme of ['light', 'dark'] as const) {
+    test(`all 6 routes load cleanly in ${theme} theme with zero console errors/warnings, zero CSP violations, and zero overflow at 1280/820/390 widths`, async ({
+      page,
+    }) => {
+      test.setTimeout(90_000);
+      const telemetry = await attachTelemetry(page);
+      const widths = [1280, 820, 390] as const;
 
-    // 1. Check /onboarding first before onboarding completes
-    for (const theme of ['light', 'dark'] as const) {
+      // 1. Check /onboarding before completing setup
       await page.emulateMedia({ colorScheme: theme });
       for (const width of widths) {
         await page.setViewportSize({ width, height: 860 });
@@ -89,21 +90,20 @@ test.describe('Nimbus Stage A Baseline E2E (production preview + CSP)', () => {
         );
         expect(overflow, `/onboarding ${theme} ${width}px overflow`).toBeLessThanOrEqual(1);
       }
-    }
 
-    // Complete onboarding cleanly
-    await page.setViewportSize({ width: 1280, height: 860 });
-    await completeOnboarding(page);
+      // Complete onboarding cleanly
+      await page.setViewportSize({ width: 1280, height: 860 });
+      await completeOnboarding(page);
 
-    const postOnboardingRoutes = ['/', '/money', '/career', '/history', '/settings'] as const;
-
-    for (const theme of ['light', 'dark'] as const) {
+      // Explicitly switch theme via Settings
       await page.goto('/settings');
       await page
         .getByRole('group', { name: 'Theme' })
         .getByRole('button', { name: new RegExp(`^${theme}$`, 'i') })
         .click();
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+
+      const postOnboardingRoutes = ['/', '/money', '/career', '/history', '/settings'] as const;
 
       for (const width of widths) {
         await page.setViewportSize({ width, height: 860 });
@@ -134,11 +134,11 @@ test.describe('Nimbus Stage A Baseline E2E (production preview + CSP)', () => {
           }
         }
       }
-    }
 
-    await collectCspViolations(page, telemetry);
-    assertCleanTelemetry(telemetry, '6 routes x 2 themes x 3 widths');
-  });
+      await collectCspViolations(page, telemetry);
+      assertCleanTelemetry(telemetry, `6 routes (${theme}) x 3 widths`);
+    });
+  }
 
   test('keyboard flows (E expense, C close day, L career log, Ctrl+K palette) and refresh persistence', async ({
     page,

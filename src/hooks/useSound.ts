@@ -22,7 +22,13 @@ function getAudioContext(): AudioContext | null {
 }
 
 function playToneSequence(
-  notes: Array<{ freq: number; delaySec: number; durationSec: number; gain: number }>
+  notes: Array<{
+    freq: number;
+    delaySec: number;
+    durationSec: number;
+    gain: number;
+    type?: OscillatorType;
+  }>
 ): void {
   const ctx = getAudioContext();
   if (!ctx) return;
@@ -31,11 +37,11 @@ function playToneSequence(
   for (const n of notes) {
     const osc = ctx.createOscillator();
     const gainNode = ctx.createGain();
-    osc.type = 'sine';
+    osc.type = n.type ?? 'sine';
     osc.frequency.setValueAtTime(n.freq, base + n.delaySec);
 
     gainNode.gain.setValueAtTime(0.0001, base + n.delaySec);
-    gainNode.gain.exponentialRampToValueAtTime(n.gain, base + n.delaySec + 0.015);
+    gainNode.gain.exponentialRampToValueAtTime(n.gain, base + n.delaySec + 0.012);
     gainNode.gain.exponentialRampToValueAtTime(
       0.0001,
       base + n.delaySec + n.durationSec
@@ -48,18 +54,33 @@ function playToneSequence(
   }
 }
 
+export type SubtleSoundKind = 'save' | 'coin' | 'green' | 'levelUp' | 'milestone';
+
 export function playSubtleSound(
   enabled: boolean,
-  kind: 'save' | 'green' | 'milestone'
+  kind: SubtleSoundKind
 ): void {
   if (!enabled) return;
   try {
     if (kind === 'save') {
       playToneSequence([{ freq: 520, delaySec: 0, durationSec: 0.08, gain: 0.03 }]);
+    } else if (kind === 'coin') {
+      // Soft metallic two-partial coin tick for income saves
+      playToneSequence([
+        { freq: 987.77, delaySec: 0, durationSec: 0.07, gain: 0.024, type: 'triangle' },
+        { freq: 1318.51, delaySec: 0.045, durationSec: 0.12, gain: 0.028, type: 'sine' },
+      ]);
     } else if (kind === 'green') {
       playToneSequence([
         { freq: 523.25, delaySec: 0, durationSec: 0.1, gain: 0.035 },
         { freq: 659.25, delaySec: 0.08, durationSec: 0.14, gain: 0.035 },
+      ]);
+    } else if (kind === 'levelUp') {
+      // Short ascending chime on level-up
+      playToneSequence([
+        { freq: 587.33, delaySec: 0, durationSec: 0.09, gain: 0.03 },
+        { freq: 739.99, delaySec: 0.075, durationSec: 0.09, gain: 0.032 },
+        { freq: 880.0, delaySec: 0.15, durationSec: 0.18, gain: 0.036 },
       ]);
     } else {
       playToneSequence([

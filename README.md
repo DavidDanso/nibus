@@ -29,6 +29,9 @@ npm run build
 
 # Preview production build locally
 npm run preview
+
+# Run headless Chromium E2E & CSP tests (Playwright against preview)
+npm run test:e2e
 ```
 
 ---
@@ -104,12 +107,51 @@ Every logged career day is scored deterministically from **0 to 100** with zero 
 ## Keyboard Shortcuts
 
 Press **`?`** anywhere in the app to open the shortcut reference:
+- **`Ctrl/Cmd + K`** — Open command palette (navigate, log entries, jump to History date, toggle theme/motion, export backup)
 - **`E`** — Log new expense (~5 seconds: amount → Tab → arrows to pick category → Enter)
 - **`I`** — Log new income
 - **`C`** — Close the day (with optional Wallet Check & no-spend option)
 - **`L`** — Log career day
 - **`G`** — Go to Career
 - **`H`** — Go to History
+
+---
+
+## Motion and Design System
+
+Nimbus is tuned to feel calm, tactile, and alive without blocking keyboard workflows or adding heavy runtime dependencies.
+
+### Libraries & Why No Three.js
+- **Framer Motion** (`framer-motion`): Component-level enter/exit, layout glides (`layoutId` on sidebar active pill, command palette highlight, heatmap selection ring), hover, press, and tiny particle sparkles (capped at ≤ 12 particles).
+- **GSAP + `@gsap/react`** (`gsap` `3.15.1` and `@gsap/react` `2.1.2`, pinned exact versions): Sequenced timelines (`CloseDayRitual`, `ScoreRevealGsap`, `GoalCompleteShowcase`), `Flip` amount flight from Quick-Add into Money Today, and `DrawSVGPlugin` stroke drawing. Loaded **lazily** in its own async chunk (`vendor-gsap`) on first use or browser idle so it never blocks initial paint.
+- **NumberFlow** (`@number-flow/react`, MIT): Digit-by-digit tabular monospace rolling for money amounts, scores, percentages, and counts. Money stays in integer minor units and converts only at the final `Intl` formatting step; falls back to plain text at Motion `off`.
+- **Command Palette** (`cmdk`): Lazy-loaded (`vendor-cmdk`) glassy `Ctrl/Cmd + K` palette.
+- **Confetti** (`canvas-confetti`): Lazy-loaded (`vendor-confetti`), restricted to the 4 once-ever milestones, normalized to the earning element's bounding rect, capped at ≤ 80 particles with low gravity, and disabled outside Motion `full`.
+- **View Transitions API**: Used with progressive enhancement for route cross-fade + 8 px slide and circular theme-switch reveals from the toggle button (with graceful fallback when unsupported or Motion `off`).
+- **Why no Three.js / React Three Fiber / Lottie / Rive / tsparticles:** A 3D scene or heavy canvas particle engine would add hundreds of KB gzipped, drain laptop battery, require WebGL fallbacks, and make a daily utility app slower rather than better. If a 3D celebration is ever wanted later, it should be a single lazy-loaded scene reserved strictly for Goal Completion.
+
+### Shared Tokens & Ownership Rule
+- **Single source of truth:** All durations, easing curves, spring presets, particle caps, and celebration palette values live in **[src/motion/tokens.ts](src/motion/tokens.ts)** (`MOTION_DURATIONS`, `MOTION_EASINGS`, `MOTION_SPRINGS`, `MOTION_LIMITS`). Surface, elevation (`--shadow-xs` → `--shadow-lg`), and subtle gradient tokens live in **[src/index.css](src/index.css)** and are contrast-audited by `src/domain/__tests__/contrast.test.ts`.
+- **Strict ownership rule:** Framer Motion owns component enter/exit, layout transitions, hover, and press. GSAP owns sequenced timelines, Flip flights, and DrawSVG drawing. **Never animate the same CSS property on the same DOM element with both libraries.**
+- **Compositor-only & zero CLS:** Animate only `transform`, `opacity`, and `filter` (never layout properties like `width`, `height`, `top`, `left`). Use `will-change` only during active pointer interaction and clear it immediately on leave.
+
+### Motion Levels (`full`, `subtle`, `off`)
+Controlled in **Settings → Appearance → Motion** (`settings.motionLevel`, optional in backups, defaults to `full`) and resolved via `resolveEffectiveMotionLevel(userSetting, osPrefersReduced)` in **[src/motion/motion-logic.ts](src/motion/motion-logic.ts)**:
+- **`full`:** Everything enabled — ambient aurora (emerald/neutral/amber, never crimson), card spotlight + ≤ 3° tilt (fine pointers only), Flip save flight, timeline sequences, placed milestone confetti.
+- **`subtle`:** Feedback, transitions, and rolling numbers only — no aurora, no card tilt/spotlight, no sparkles or confetti (milestones show the static card).
+- **`off`:** Instant state changes everywhere, static cards, plain numerals, and zero running CSS/WAAPI animations.
+- **OS `prefers-reduced-motion: reduce`:** Automatically resolves to `off`; the user may opt up to at most `subtle` in Settings (`Full` stays disabled).
+- **Tab visibility:** Ambient loops (aurora, flame flicker, bar sheen) pause automatically whenever `document.hidden` is true.
+
+### GSAP License Note
+GSAP (`3.15.1`) and `@gsap/react` (`2.1.2`), including `Flip` and `DrawSVGPlugin`, are free including commercial use under the **GSAP Standard License** (now owned by Webflow). Versions are pinned in `package.json` so upgrades are deliberate.
+
+### Adding a New Animation Correctly
+1. Reuse timings/easings from `src/motion/tokens.ts` instead of introducing magic numbers.
+2. Read `const { level } = useMotionLevel()` and define explicit behavior for `full`, `subtle`, and `off`.
+3. Persist data to IndexedDB **before** starting any celebration or reveal sequence, and provide a visible **Skip** control (also bound to `Esc` and `Enter`) for anything longer than 600 ms.
+4. Keep any new GSAP usage inside a `React.lazy()` component importing `src/motion/gsap-setup.ts` (`useMatchedGsap` wraps `useGSAP` + `gsap.matchMedia()` for automatic cleanup).
+5. Run `npm test`, `npm run build`, and `npm run test:e2e` to confirm zero CSP violations, zero console warnings, clean reduced-motion behavior, and initial bundle budget compliance.
 
 ---
 

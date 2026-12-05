@@ -1,10 +1,13 @@
+import { useState } from 'react';
 import { AlertTriangle, PiggyBank, TrendingDown, TrendingUp } from 'lucide-react';
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
+import { Cell, Pie, PieChart, ResponsiveContainer, Sector, Tooltip } from 'recharts';
 import { Card } from '../ui/Card';
 import { AnimatedMoney } from '../ui/AnimatedNumber';
 import { formatMoney } from '../../domain/currencies';
 import { formatDateWithYear } from '../../domain/dates';
 import type { MoneyPeriodSummary } from '../../domain/money';
+import { useMotionLevel } from '../../motion/MotionProvider';
+import { MOTION_DURATIONS } from '../../motion/tokens';
 
 interface MoneyInsightsProps {
   summary: MoneyPeriodSummary;
@@ -17,6 +20,12 @@ export function MoneyInsights({
   noSpendStreak,
   periodLabel,
 }: MoneyInsightsProps) {
+  const { level } = useMotionLevel();
+  const [hoveredSlice, setHoveredSlice] = useState<{
+    currency: string;
+    index: number;
+  } | null>(null);
+  const animateCharts = level !== 'off';
   if (summary.byCurrency.length === 0) {
     return (
       <Card className="flex flex-col items-center justify-center py-12 text-center">
@@ -236,7 +245,7 @@ export function MoneyInsights({
               <div className="text-sm font-semibold">Spending by category</div>
               {agg.categoryBreakdown.length > 0 ? (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
-                  <div className="h-[200px] w-full">
+                  <div className="relative h-[200px] w-full">
                     <ResponsiveContainer width="100%" height="100%">
                       <PieChart>
                         <Pie
@@ -245,9 +254,42 @@ export function MoneyInsights({
                           nameKey="name"
                           cx="50%"
                           cy="50%"
-                          innerRadius={52}
-                          outerRadius={82}
+                          innerRadius={56}
+                          outerRadius={80}
                           paddingAngle={2}
+                          isAnimationActive={animateCharts}
+                          animationDuration={MOTION_DURATIONS.chartMs}
+                          animationEasing="ease-out"
+                          onMouseEnter={(_, idx) =>
+                            setHoveredSlice({ currency: agg.currency, index: idx })
+                          }
+                          onMouseLeave={() => setHoveredSlice(null)}
+                          shape={(props: {
+                            cx?: number;
+                            cy?: number;
+                            innerRadius?: number;
+                            outerRadius?: number;
+                            startAngle?: number;
+                            endAngle?: number;
+                            fill?: string;
+                            index?: number;
+                          }) => {
+                            const isActive =
+                              animateCharts &&
+                              hoveredSlice?.currency === agg.currency &&
+                              hoveredSlice.index === props.index;
+                            return (
+                              <Sector
+                                cx={props.cx}
+                                cy={props.cy}
+                                innerRadius={props.innerRadius}
+                                outerRadius={(props.outerRadius ?? 80) + (isActive ? 6 : 0)}
+                                startAngle={props.startAngle}
+                                endAngle={props.endAngle}
+                                fill={props.fill}
+                              />
+                            );
+                          }}
                         >
                           {agg.categoryBreakdown.map((entry) => (
                             <Cell key={entry.categoryId} fill={entry.color} stroke="none" />
@@ -267,6 +309,32 @@ export function MoneyInsights({
                         />
                       </PieChart>
                     </ResponsiveContainer>
+
+                    {/* Donut center total / hovered slice amount with NumberFlow */}
+                    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-2">
+                      {(() => {
+                        const activeItem =
+                          hoveredSlice?.currency === agg.currency
+                            ? agg.categoryBreakdown[hoveredSlice.index]
+                            : null;
+                        return (
+                          <>
+                            <span
+                              className="max-w-[92px] truncate text-[10px] font-medium"
+                              style={{ color: 'var(--text-muted)' }}
+                            >
+                              {activeItem ? activeItem.name : 'Total spent'}
+                            </span>
+                            <span className="font-mono-num text-xs font-semibold mt-0.5">
+                              <AnimatedMoney
+                                amount={activeItem ? activeItem.amount : agg.spent}
+                                currency={agg.currency}
+                              />
+                            </span>
+                          </>
+                        );
+                      })()}
+                    </div>
                   </div>
 
                   <ul className="space-y-2 text-xs">

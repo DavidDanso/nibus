@@ -118,7 +118,8 @@ export function ScoreRevealGsap({
     if (!revealing) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' || e.key === 'Enter') {
-        // Don't hijack typing in an input
+        // Never intercept Esc/Enter when a modal or Command Palette is open, or while typing in an input
+        if (document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
         const target = e.target as HTMLElement | null;
         if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
         e.preventDefault();

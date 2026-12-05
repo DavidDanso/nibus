@@ -117,7 +117,7 @@ export function GoalCompleteModal({
       subtitle="Full history for this goal is preserved permanently."
       maxWidthClass="max-w-[560px]"
     >
-      {!showNextForm ? (
+      {open && !showNextForm ? (
         <Suspense
           fallback={
             <div className="py-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>

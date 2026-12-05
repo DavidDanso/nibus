@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { AnimatedMoney } from '../components/ui/AnimatedNumber';
+import { EmptyStateIllustration } from '../components/ui/EmptyStateIllustration';
 import { CoachNoteCard } from '../components/advice/CoachNoteCard';
 import { CategoryIcon } from '../components/money/CategoryIcon';
 import { DailyCapRing } from '../components/money/DailyCapRing';
@@ -375,11 +376,14 @@ export function MoneyPage({
 
             {!activeDay || (!activeDay.closed && dayTotals.entryCount === 0) ? (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-2">
-                <div className="space-y-1">
-                  <div className="text-sm font-medium">No entries logged yet</div>
-                  <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                    Open days are never displayed as zero. Add an entry as you spend, or close as a no-spend day in the evening.
-                  </p>
+                <div className="flex items-center gap-4">
+                  <EmptyStateIllustration kind="wallet" />
+                  <div className="space-y-1">
+                    <div className="text-sm font-medium">No entries logged yet</div>
+                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                      Open days are never displayed as zero. Add an entry as you spend, or close as a no-spend day in the evening.
+                    </p>
+                  </div>
                 </div>
                 {capStatus && <DailyCapRing status={capStatus} currency={currency} />}
               </div>

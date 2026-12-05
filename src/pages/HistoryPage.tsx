@@ -84,6 +84,7 @@ export function HistoryPage({
   const [period, setPeriod] = useState<HistoryPeriod>(sessionPeriod);
   const [anchorDate, setAnchorDate] = useState(today);
   const [drawerDate, setDrawerDate] = useState<string | null>(null);
+  const [slideDirection, setSlideDirection] = useState<-1 | 0 | 1>(0);
 
   // Support Command Palette "Jump to date in History" via /history?date=YYYY-MM-DD
   useEffect(() => {
@@ -354,11 +355,12 @@ export function HistoryPage({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() =>
-              setAnchorDate((d) => stepHistoryAnchor(period, d, -1, today))
-            }
+            onClick={() => {
+              setSlideDirection(-1);
+              setAnchorDate((d) => stepHistoryAnchor(period, d, -1, today));
+            }}
             aria-label={`Previous ${period}`}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border"
+            className="btn-tactile inline-flex h-8 w-8 items-center justify-center rounded-lg border"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-subtle)',
@@ -372,11 +374,12 @@ export function HistoryPage({
           <button
             type="button"
             disabled={isAtCurrentPeriod}
-            onClick={() =>
-              setAnchorDate((d) => stepHistoryAnchor(period, d, 1, today))
-            }
+            onClick={() => {
+              setSlideDirection(1);
+              setAnchorDate((d) => stepHistoryAnchor(period, d, 1, today));
+            }}
             aria-label={`Next ${period}`}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border disabled:opacity-40"
+            className="btn-tactile inline-flex h-8 w-8 items-center justify-center rounded-lg border disabled:opacity-40"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-subtle)',
@@ -387,8 +390,11 @@ export function HistoryPage({
           {(!isAtCurrentPeriod || anchorDate !== today) && (
             <button
               type="button"
-              onClick={() => setAnchorDate(today)}
-              className="rounded-lg border px-2.5 py-1 text-xs font-medium"
+              onClick={() => {
+                setSlideDirection(1);
+                setAnchorDate(today);
+              }}
+              className="btn-tactile rounded-lg border px-2.5 py-1 text-xs font-medium"
               style={{
                 backgroundColor: 'var(--bg-subtle)',
                 borderColor: 'var(--border-subtle)',
@@ -418,6 +424,7 @@ export function HistoryPage({
               selectedDate={anchorDate}
               today={today}
               onSelectDate={handleSelectHeatmapDate}
+              slideDirection={slideDirection}
             />
           </Card>
 
@@ -502,6 +509,7 @@ export function HistoryPage({
                 selectedDate={drawerDate}
                 today={today}
                 onSelectDate={handleSelectHeatmapDate}
+                slideDirection={slideDirection}
               />
             )}
 

@@ -47,7 +47,10 @@ export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalPr
   } | null>(null);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setClosedResult(null);
+      return;
+    }
     setActualInput(day?.closingBalance !== null && day?.closingBalance !== undefined ? String(day.closingBalance) : '');
     setSurplusMode('log_income');
     setError(null);
@@ -143,7 +146,7 @@ export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalPr
       }
       maxWidthClass="max-w-[540px]"
     >
-      {closedResult ? (
+      {open && closedResult ? (
         <Suspense
           fallback={
             <div className="py-6 text-center text-xs" style={{ color: 'var(--text-muted)' }}>

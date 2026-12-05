@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Command } from 'cmdk';
+import { Command, useCommandState } from 'cmdk';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   CalendarClock,
@@ -42,37 +42,35 @@ export interface CommandPaletteProps {
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 interface PaletteRowProps {
-  id: string;
   value: string;
+  keywords?: string[];
   label: string;
   hint?: string;
   shortcut?: string;
   icon: typeof LayoutDashboard;
-  activeId: string;
-  onHighlight: (id: string) => void;
   onSelect: () => void;
   animateHighlight: boolean;
 }
 
 function PaletteRow({
-  id,
   value,
+  keywords,
   label,
   hint,
   shortcut,
   icon: Icon,
-  activeId,
-  onHighlight,
   onSelect,
   animateHighlight,
 }: PaletteRowProps) {
-  const isActive = activeId === id;
+  const selectedValue = useCommandState((state) => state.value);
+  const isActive =
+    Boolean(selectedValue) && selectedValue.toLowerCase() === value.toLowerCase();
 
   return (
     <Command.Item
       value={value}
+      keywords={keywords}
       onSelect={onSelect}
-      onMouseEnter={() => onHighlight(id)}
       className="relative flex cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm outline-none select-none"
       style={{
         color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
@@ -142,14 +140,12 @@ export function CommandPalette({
   const { level, osPrefersReduced } = useMotionLevel();
   const [search, setSearch] = useState('');
   const [dateJump, setDateJump] = useState(today);
-  const [activeId, setActiveId] = useState('nav-dashboard');
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (open) {
       setSearch('');
       setDateJump(today);
-      setActiveId('nav-dashboard');
       window.setTimeout(() => inputRef.current?.focus(), 10);
     }
   }, [open, today]);
@@ -159,11 +155,12 @@ export function CommandPalette({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        e.stopPropagation();
         onClose();
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [open, onClose]);
 
   const run = (fn: () => void) => {
@@ -211,8 +208,6 @@ export function CommandPalette({
           >
             <Command
               label="Command palette"
-              value={activeId}
-              onValueChange={setActiveId}
               className="flex flex-col"
             >
               <div
@@ -224,6 +219,18 @@ export function CommandPalette({
                   ref={inputRef}
                   value={search}
                   onValueChange={setSearch}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                      const selected = document.querySelector<HTMLElement>(
+                        '[cmdk-item][aria-selected="true"]'
+                      );
+                      if (selected) {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        selected.click();
+                      }
+                    }
+                  }}
                   placeholder="Jump to page, log an entry, or enter YYYY-MM-DD…"
                   aria-label="Search commands"
                   className="w-full bg-transparent text-sm outline-none placeholder:opacity-60"
@@ -249,13 +256,11 @@ export function CommandPalette({
                 {typedDate && (
                   <Command.Group heading="History date">
                     <PaletteRow
-                      id="jump-typed-date"
-                      value={`jump-typed-date ${typedDate}`}
+                      value={`Jump to ${typedDate} in History`}
+                      keywords={['history', 'date', typedDate]}
                       label={`Jump to ${typedDate} in History`}
                       icon={CalendarSearch}
-                      activeId={activeId}
-                      onHighlight={setActiveId}
-                      onSelect={() => run(() => onJumpToHistoryDate(typedDate))}
+                        onSelect={() => run(() => onJumpToHistoryDate(typedDate))}
                       animateHighlight={animateUi}
                     />
                   </Command.Group>
@@ -263,56 +268,46 @@ export function CommandPalette({
 
                 <Command.Group heading="Quick actions">
                   <PaletteRow
-                    id="act-expense"
-                    value="act-expense add new expense money log"
+                    value="Add expense"
+                    keywords={['new', 'money', 'spend', 'log']}
                     label="Add expense"
                     shortcut="E"
                     icon={Plus}
-                    activeId={activeId}
-                    onHighlight={setActiveId}
                     onSelect={() => run(onNewExpense)}
                     animateHighlight={animateUi}
                   />
                   <PaletteRow
-                    id="act-income"
-                    value="act-income add new income money log"
+                    value="Add income"
+                    keywords={['new', 'money', 'earn', 'log']}
                     label="Add income"
                     shortcut="I"
                     icon={Plus}
-                    activeId={activeId}
-                    onHighlight={setActiveId}
                     onSelect={() => run(onNewIncome)}
                     animateHighlight={animateUi}
                   />
                   <PaletteRow
-                    id="act-close"
-                    value="act-close close the day seal wallet check"
+                    value="Close the day"
+                    keywords={['seal', 'wallet', 'check', 'money']}
                     label="Close the day"
                     shortcut="C"
                     icon={CheckCircle2}
-                    activeId={activeId}
-                    onHighlight={setActiveId}
                     onSelect={() => run(onCloseDay)}
                     animateHighlight={animateUi}
                   />
                   <PaletteRow
-                    id="act-career"
-                    value="act-career log career day score activity"
+                    value="Log career day"
+                    keywords={['score', 'activity', 'goal']}
                     label="Log career day"
                     shortcut="L"
                     icon={PenLine}
-                    activeId={activeId}
-                    onHighlight={setActiveId}
                     onSelect={() => run(onLogCareer)}
                     animateHighlight={animateUi}
                   />
                   <PaletteRow
-                    id="act-backup"
-                    value="act-backup export json backup download"
+                    value="Export JSON backup"
+                    keywords={['download', 'save', 'data']}
                     label="Export JSON backup"
                     icon={Download}
-                    activeId={activeId}
-                    onHighlight={setActiveId}
                     onSelect={() => run(onExportBackup)}
                     animateHighlight={animateUi}
                   />
@@ -320,54 +315,44 @@ export function CommandPalette({
 
                 <Command.Group heading="Navigation">
                   <PaletteRow
-                    id="nav-dashboard"
-                    value="nav-dashboard go to dashboard home today"
+                    value="Go to Dashboard"
+                    keywords={['home', 'today', 'overview']}
                     label="Go to Dashboard"
                     icon={LayoutDashboard}
-                    activeId={activeId}
-                    onHighlight={setActiveId}
                     onSelect={() => run(() => onNavigate('/'))}
                     animateHighlight={animateUi}
                   />
                   <PaletteRow
-                    id="nav-money"
-                    value="nav-money go to money tracker expenses income"
+                    value="Go to Money"
+                    keywords={['expenses', 'income', 'budget']}
                     label="Go to Money"
                     icon={Wallet}
-                    activeId={activeId}
-                    onHighlight={setActiveId}
                     onSelect={() => run(() => onNavigate('/money'))}
                     animateHighlight={animateUi}
                   />
                   <PaletteRow
-                    id="nav-career"
-                    value="nav-career go to career goal tracker journey"
+                    value="Go to Career"
+                    keywords={['goal', 'journey', 'tracker']}
                     label="Go to Career"
                     shortcut="G"
                     icon={Target}
-                    activeId={activeId}
-                    onHighlight={setActiveId}
                     onSelect={() => run(() => onNavigate('/career'))}
                     animateHighlight={animateUi}
                   />
                   <PaletteRow
-                    id="nav-history"
-                    value="nav-history go to history calendar heatmap"
+                    value="Go to History"
+                    keywords={['calendar', 'heatmap', 'charts']}
                     label="Go to History"
                     shortcut="H"
                     icon={CalendarClock}
-                    activeId={activeId}
-                    onHighlight={setActiveId}
                     onSelect={() => run(() => onNavigate('/history'))}
                     animateHighlight={animateUi}
                   />
                   <PaletteRow
-                    id="nav-settings"
-                    value="nav-settings go to settings preferences"
+                    value="Go to Settings"
+                    keywords={['preferences', 'currency', 'backup']}
                     label="Go to Settings"
                     icon={Settings}
-                    activeId={activeId}
-                    onHighlight={setActiveId}
                     onSelect={() => run(() => onNavigate('/settings'))}
                     animateHighlight={animateUi}
                   />
@@ -375,47 +360,39 @@ export function CommandPalette({
 
                 <Command.Group heading="Preferences">
                   <PaletteRow
-                    id="pref-theme"
-                    value="pref-theme toggle theme light dark mode appearance"
+                    value={resolvedTheme === 'dark' ? 'Switch to Light theme' : 'Switch to Dark theme'}
+                    keywords={['theme', 'mode', 'appearance', 'toggle']}
                     label={resolvedTheme === 'dark' ? 'Switch to Light theme' : 'Switch to Dark theme'}
                     icon={resolvedTheme === 'dark' ? Sun : Moon}
-                    activeId={activeId}
-                    onHighlight={setActiveId}
                     onSelect={() => run(() => onToggleTheme(resolvedTheme === 'dark' ? 'light' : 'dark'))}
                     animateHighlight={animateUi}
                   />
                   {!osPrefersReduced && (
                     <PaletteRow
-                      id="pref-motion-full"
-                      value="pref-motion-full motion level full animations"
+                      value="Motion level: Full"
+                      keywords={['animations', 'motion', 'full']}
                       label="Motion level: Full"
                       hint={currentMotionLevel === 'full' ? 'Active' : undefined}
                       icon={SlidersHorizontal}
-                      activeId={activeId}
-                      onHighlight={setActiveId}
-                      onSelect={() => run(() => onChangeMotionLevel('full'))}
+                        onSelect={() => run(() => onChangeMotionLevel('full'))}
                       animateHighlight={animateUi}
                     />
                   )}
                   <PaletteRow
-                    id="pref-motion-subtle"
-                    value="pref-motion-subtle motion level subtle animations"
+                    value="Motion level: Subtle"
+                    keywords={['animations', 'motion', 'subtle']}
                     label="Motion level: Subtle"
                     hint={currentMotionLevel === 'subtle' ? 'Active' : undefined}
                     icon={SlidersHorizontal}
-                    activeId={activeId}
-                    onHighlight={setActiveId}
                     onSelect={() => run(() => onChangeMotionLevel('subtle'))}
                     animateHighlight={animateUi}
                   />
                   <PaletteRow
-                    id="pref-motion-off"
-                    value="pref-motion-off motion level off instant reduced"
+                    value="Motion level: Off"
+                    keywords={['animations', 'motion', 'off', 'instant', 'reduced']}
                     label="Motion level: Off"
                     hint={currentMotionLevel === 'off' ? 'Active' : undefined}
                     icon={SlidersHorizontal}
-                    activeId={activeId}
-                    onHighlight={setActiveId}
                     onSelect={() => run(() => onChangeMotionLevel('off'))}
                     animateHighlight={animateUi}
                   />

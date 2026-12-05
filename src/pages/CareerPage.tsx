@@ -12,6 +12,7 @@ import {
   Target,
 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
+import { EmptyStateIllustration } from '../components/ui/EmptyStateIllustration';
 import { CoachNoteCard } from '../components/advice/CoachNoteCard';
 import { JourneyBar } from '../components/career/JourneyBar';
 import { ScoreRevealMeter } from '../components/career/ScoreRevealMeter';
@@ -486,11 +487,9 @@ export function CareerPage({
         </div>
       ) : (
         <Card className="space-y-3 py-8 text-center">
-          <Target
-            className="h-7 w-7 mx-auto"
-            style={{ color: 'var(--text-muted)' }}
-            aria-hidden="true"
-          />
+          <div className="flex justify-center">
+            <EmptyStateIllustration kind="target" />
+          </div>
           <div className="space-y-1">
             <div className="text-sm font-medium">
               Not logged yet for {formatDateWithYear(selectedDate)}

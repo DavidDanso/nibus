@@ -389,93 +389,96 @@ export function AppShell({
         </div>
       </header>
 
+      {/* Floating non-layout-shifting toast stack (zero CLS) */}
+      <div className="pointer-events-none fixed right-4 top-4 z-40 flex w-[min(420px,calc(100vw-2rem))] flex-col gap-2.5 lg:right-6 lg:top-6">
+        <AnimatePresence initial={false}>
+          {milestoneBanner && (
+            <motion.div
+              key={`milestone-${milestoneBanner.title}`}
+              role="status"
+              aria-live="polite"
+              data-testid="milestone-card"
+              initial={level !== 'off' ? { opacity: 0, y: -8, scale: 0.98 } : false}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={level !== 'off' ? { opacity: 0, y: -6 } : undefined}
+              transition={{ duration: MOTION_DURATIONS.normal, ease: MOTION_EASINGS.out }}
+              className={`pointer-events-auto relative flex items-center justify-between gap-3 overflow-hidden rounded-xl border px-4 py-3 text-sm ${
+                milestoneBanner.isBadge && level === 'full' ? 'bar-sheen-sweep' : ''
+              }`}
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                backgroundImage: 'var(--gradient-emerald-subtle)',
+                borderColor: 'var(--emerald-solid)',
+                boxShadow: 'var(--shadow-md)',
+              }}
+            >
+              <div className="flex items-start gap-2.5">
+                <Award
+                  className="h-4 w-4 shrink-0 mt-0.5"
+                  style={{ color: 'var(--emerald-text)' }}
+                  aria-hidden="true"
+                />
+                <div>
+                  <div className="font-semibold" style={{ color: 'var(--emerald-text)' }}>
+                    {milestoneBanner.title}
+                  </div>
+                  <div className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                    {milestoneBanner.subtitle}
+                  </div>
+                </div>
+              </div>
+              {onDismissMilestone && (
+                <button
+                  type="button"
+                  onClick={onDismissMilestone}
+                  className="compact-target text-xs font-medium underline underline-offset-2 shrink-0"
+                  style={{ color: 'var(--emerald-text)' }}
+                >
+                  Dismiss
+                </button>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        <AnimatePresence initial={false}>
+          {statusBanner && (
+            <motion.div
+              key={`status-${statusBanner}`}
+              role="status"
+              aria-live="polite"
+              initial={level !== 'off' ? { opacity: 0, y: -6 } : false}
+              animate={{ opacity: 1, y: 0 }}
+              exit={level !== 'off' ? { opacity: 0, y: -4 } : undefined}
+              transition={{ duration: MOTION_DURATIONS.fast, ease: MOTION_EASINGS.out }}
+              className="pointer-events-auto flex items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-sm"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                backgroundImage: 'var(--gradient-accent-subtle)',
+                borderColor: 'var(--border-strong)',
+                color: 'var(--text-primary)',
+                boxShadow: 'var(--shadow-md)',
+              }}
+            >
+              <span>{statusBanner}</span>
+              {onDismissBanner && (
+                <button
+                  type="button"
+                  onClick={onDismissBanner}
+                  className="compact-target text-xs font-medium underline underline-offset-2 shrink-0"
+                  style={{ color: 'var(--accent-text)' }}
+                >
+                  Dismiss
+                </button>
+              )}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
       {/* Main Content */}
       <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 pb-20 lg:pb-10 outline-none">
         <div className="mx-auto w-full max-w-[1160px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-          <AnimatePresence initial={false}>
-            {milestoneBanner && (
-              <motion.div
-                key={`milestone-${milestoneBanner.title}`}
-                role="status"
-                aria-live="polite"
-                data-testid="milestone-card"
-                initial={level !== 'off' ? { opacity: 0, y: -8, scale: 0.98 } : false}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={level !== 'off' ? { opacity: 0, y: -6 } : undefined}
-                transition={{ duration: MOTION_DURATIONS.normal, ease: MOTION_EASINGS.out }}
-                className={`relative mb-5 flex items-center justify-between gap-3 overflow-hidden rounded-xl border px-4 py-3 text-sm ${
-                  milestoneBanner.isBadge && level === 'full' ? 'bar-sheen-sweep' : ''
-                }`}
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  backgroundImage: 'var(--gradient-emerald-subtle)',
-                  borderColor: 'var(--emerald-solid)',
-                  boxShadow: 'var(--shadow-sm)',
-                }}
-              >
-                <div className="flex items-start gap-2.5">
-                  <Award
-                    className="h-4 w-4 shrink-0 mt-0.5"
-                    style={{ color: 'var(--emerald-text)' }}
-                    aria-hidden="true"
-                  />
-                  <div>
-                    <div className="font-semibold" style={{ color: 'var(--emerald-text)' }}>
-                      {milestoneBanner.title}
-                    </div>
-                    <div className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                      {milestoneBanner.subtitle}
-                    </div>
-                  </div>
-                </div>
-                {onDismissMilestone && (
-                  <button
-                    type="button"
-                    onClick={onDismissMilestone}
-                    className="text-xs font-medium underline underline-offset-2 shrink-0"
-                    style={{ color: 'var(--emerald-text)' }}
-                  >
-                    Dismiss
-                  </button>
-                )}
-              </motion.div>
-            )}
-          </AnimatePresence>
-
-          <AnimatePresence initial={false}>
-            {statusBanner && (
-              <motion.div
-                key={`status-${statusBanner}`}
-                role="status"
-                aria-live="polite"
-                initial={level !== 'off' ? { opacity: 0, y: -6 } : false}
-                animate={{ opacity: 1, y: 0 }}
-                exit={level !== 'off' ? { opacity: 0, y: -4 } : undefined}
-                transition={{ duration: MOTION_DURATIONS.fast, ease: MOTION_EASINGS.out }}
-                className="mb-5 flex items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-sm"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  backgroundImage: 'var(--gradient-accent-subtle)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-primary)',
-                  boxShadow: 'var(--shadow-xs)',
-                }}
-              >
-                <span>{statusBanner}</span>
-                {onDismissBanner && (
-                  <button
-                    type="button"
-                    onClick={onDismissBanner}
-                    className="text-xs font-medium underline underline-offset-2 shrink-0"
-                    style={{ color: 'var(--accent-text)' }}
-                  >
-                    Dismiss
-                  </button>
-                )}
-              </motion.div>
-            )}
-          </AnimatePresence>
-
           {useFallbackRouteMotion ? (
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
