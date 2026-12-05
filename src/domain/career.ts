@@ -1,0 +1,263 @@
+import { APP_CONFIG } from '../config/app-config';
+import {
+  addDays,
+  diffDays,
+  formatDateWithYear,
+  getIsoWeekKey,
+  isWithinEditWindow,
+} from './dates';
+import type { Goal, GoalDay } from './types';
+
+export interface JourneyDayMarker {
+  date: string;
+  status: 'green' | 'red' | 'rest' | 'unlogged';
+  score: number | null;
+}
+
+export interface JourneyProgress {
+  greensCount: number;
+  redsCount: number;
+  restCount: number;
+  greensNeeded: number;
+  greensRemaining: number;
+  completionPercent: number;
+  isCompleted: boolean;
+  daysLeft: number;
+  remainingLoggableDays: number;
+  isAtRisk: boolean;
+  projectedFinishDate: string | null;
+  projectionText: string;
+  timeline: JourneyDayMarker[];
+}
+
+export interface CareerStreakStatus {
+  current: number;
+  isBroken: boolean;
+  lastLoggedDate: string | null;
+  daysSinceLastLogged: number | null;
+}
+
+export interface RestTokenStatus {
+  weekKey: string;
+  quota: number;
+  used: number;
+  remaining: number;
+  canUseRest: boolean;
+  isStrictMode: boolean;
+}
+
+export function canEditCareerDate(targetDate: string, today: string): boolean {
+  return isWithinEditWindow(targetDate, today, APP_CONFIG.lateEntryWindows.careerDays);
+}
+
+/**
+ * Computes weekly rest token quota for the ISO week containing `targetDate`.
+ * Setting `restTokensPerWeek = 0` enforces strict mode (no rest tokens allowed).
+ */
+export function getRestTokenStatus(
+  goalDays: readonly GoalDay[],
+  targetDate: string,
+  restTokensPerWeek: number
+): RestTokenStatus {
+  const weekKey = getIsoWeekKey(targetDate);
+  const quota = Math.max(0, Math.floor(restTokensPerWeek));
+  const used = goalDays.filter(
+    (d) => d.result === 'rest' && getIsoWeekKey(d.date) === weekKey
+  ).length;
+  const remaining = Math.max(0, quota - used);
+
+  return {
+    weekKey,
+    quota,
+    used,
+    remaining,
+    canUseRest: quota > 0 && remaining > 0,
+    isStrictMode: quota === 0,
+  };
+}
+
+/**
+ * Returns yesterday's committed tomorrowTask if one exists and is non-empty.
+ */
+export function getYesterdayCommittedTask(
+  goalDays: readonly GoalDay[],
+  targetDate: string
+): string | null {
+  const yesterday = addDays(targetDate, -1);
+  const prev = goalDays.find((d) => d.date === yesterday);
+  const text = prev?.tomorrowTask?.trim() ?? '';
+  return text.length > 0 ? text : null;
+}
+
+/**
+ * Computes Career Journey Bar progress, red-day timeline, pace projection, and at-risk status.
+ * Rules:
+ * - A red day NEVER fills a green segment and NEVER removes an existing green.
+ * - A rest day is neither green nor red, and projection accounts for planned rest tokens.
+ * - An unlogged day is neither green nor red (stays 'unlogged' / grey) and simply reduces remaining days.
+ */
+export function computeJourneyProgress(
+  goal: Goal,
+  allGoalDays: readonly GoalDay[],
+  today: string,
+  restTokensPerWeek: number
+): JourneyProgress {
+  const goalDays = allGoalDays.filter((d) => d.goalId === goal.id);
+  const byDate = new Map(goalDays.map((d) => [d.date, d]));
+
+  const greensCount = goalDays.filter((d) => d.result === 'green').length;
+  const redsCount = goalDays.filter((d) => d.result === 'red').length;
+  const restCount = goalDays.filter((d) => d.result === 'rest').length;
+
+  const greensNeeded = Math.max(1, goal.greensNeeded);
+  const greensRemaining = Math.max(0, greensNeeded - greensCount);
+  const isCompleted = greensCount >= greensNeeded;
+  const completionPercent = Math.min(100, Math.round((greensCount / greensNeeded) * 100));
+
+  const rawDaysToDeadline = diffDays(today, goal.deadline);
+  const daysLeft = Math.max(0, rawDaysToDeadline);
+  const todayLogged = byDate.has(today);
+  const remainingLoggableDays =
+    rawDaysToDeadline >= 0 ? rawDaysToDeadline + (todayLogged ? 0 : 1) : 0;
+
+  const isAtRisk = !isCompleted && greensRemaining > remainingLoggableDays;
+
+  // Build day-by-day timeline from goal.startDate through today (clamped if today < startDate)
+  const timeline: JourneyDayMarker[] = [];
+  if (today >= goal.startDate) {
+    const span = diffDays(goal.startDate, today);
+    for (let i = 0; i <= span; i += 1) {
+      const date = addDays(goal.startDate, i);
+      const entry = byDate.get(date);
+      timeline.push({
+        date,
+        status: entry ? entry.result : 'unlogged',
+        score: entry && entry.result !== 'rest' ? entry.score : null,
+      });
+    }
+  }
+
+  // Projection math (accounting for rest tokens per week)
+  let projectedFinishDate: string | null = null;
+  let projectionText: string;
+
+  if (isCompleted) {
+    projectionText = `Goal complete — ${greensCount} of ${greensNeeded} greens earned.`;
+  } else if (isAtRisk) {
+    projectionText = `You need ${greensRemaining} greens in ${remainingLoggableDays} ${
+      remainingLoggableDays === 1 ? 'day' : 'days'
+    }`;
+  } else if (greensCount > 0) {
+    const elapsedCalendarDays =
+      today >= goal.startDate
+        ? diffDays(goal.startDate, today) + (todayLogged ? 1 : 0)
+        : 1;
+    const elapsedActiveDays = Math.max(1, elapsedCalendarDays - restCount);
+    const greenRatePerWorkDay = Math.min(1, greensCount / elapsedActiveDays);
+    const weeklyRestClamped = Math.min(Math.max(0, restTokensPerWeek), 6);
+    const workDaysPerWeekFraction = (7 - weeklyRestClamped) / 7;
+    const effectiveRatePerCalendarDay =
+      greenRatePerWorkDay * workDaysPerWeekFraction;
+
+    if (effectiveRatePerCalendarDay > 0) {
+      const daysNeeded = Math.ceil(greensRemaining / effectiveRatePerCalendarDay);
+      const finishOffset = todayLogged ? daysNeeded : Math.max(0, daysNeeded - 1);
+      projectedFinishDate = addDays(today, finishOffset);
+      if (projectedFinishDate <= goal.deadline) {
+        projectionText = `On track to finish around ${formatDateWithYear(projectedFinishDate)}`;
+      } else {
+        projectionText = `You need ${greensRemaining} greens in ${remainingLoggableDays} ${
+          remainingLoggableDays === 1 ? 'day' : 'days'
+        }`;
+      }
+    } else {
+      projectionText = `You need ${greensRemaining} greens in ${remainingLoggableDays} ${
+        remainingLoggableDays === 1 ? 'day' : 'days'
+      }`;
+    }
+  } else {
+    projectionText = `You need ${greensRemaining} greens in ${remainingLoggableDays} ${
+      remainingLoggableDays === 1 ? 'day' : 'days'
+    }`;
+  }
+
+  return {
+    greensCount,
+    redsCount,
+    restCount,
+    greensNeeded,
+    greensRemaining,
+    completionPercent,
+    isCompleted,
+    daysLeft,
+    remainingLoggableDays,
+    isAtRisk,
+    projectedFinishDate,
+    projectionText,
+    timeline,
+  };
+}
+
+/**
+ * Career streak = consecutive logged work days (green or red).
+ * Rest days preserve (do not break) the streak without inflating it.
+ * Unlogged days beyond today break the streak.
+ */
+export function computeCareerStreak(
+  goalDays: readonly GoalDay[],
+  today: string
+): CareerStreakStatus {
+  const byDate = new Map(goalDays.map((d) => [d.date, d]));
+  const workDates = goalDays
+    .filter((d) => d.result === 'green' || d.result === 'red')
+    .map((d) => d.date)
+    .sort();
+
+  const lastLoggedDate =
+    workDates.length > 0 ? workDates[workDates.length - 1] : null;
+
+  if (!lastLoggedDate) {
+    return {
+      current: 0,
+      isBroken: false,
+      lastLoggedDate: null,
+      daysSinceLastLogged: null,
+    };
+  }
+
+  const daysSinceLastLogged = diffDays(lastLoggedDate, today);
+  const yesterday = addDays(today, -1);
+
+  let cursor: string | null = null;
+  if (byDate.has(today)) {
+    cursor = today;
+  } else if (byDate.has(yesterday)) {
+    cursor = yesterday;
+  }
+
+  if (!cursor) {
+    return {
+      current: 0,
+      isBroken: daysSinceLastLogged >= 2,
+      lastLoggedDate,
+      daysSinceLastLogged,
+    };
+  }
+
+  let streak = 0;
+  while (byDate.has(cursor)) {
+    const entry = byDate.get(cursor)!;
+    if (entry.result === 'green' || entry.result === 'red') {
+      streak += 1;
+    }
+    // If entry.result === 'rest', bridge through without breaking or incrementing
+    cursor = addDays(cursor, -1);
+  }
+
+  return {
+    current: streak,
+    isBroken: streak === 0 && daysSinceLastLogged >= 2,
+    lastLoggedDate,
+    daysSinceLastLogged,
+  };
+}

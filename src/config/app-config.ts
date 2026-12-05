@@ -1,4 +1,5 @@
 import type { CurrencyCode } from '../domain/types';
+import { SCORING_CONFIG } from '../domain/scoring';
 
 /**
  * Central editable configuration for all tunable Nimbus constants.
@@ -84,4 +85,7 @@ export const APP_CONFIG = {
     ],
     starterWeekDays: 7,
   },
+
+  /** Re-export of the single authoritative Career scoring config. */
+  scoring: SCORING_CONFIG,
 } as const;

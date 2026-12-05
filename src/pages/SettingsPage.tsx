@@ -1,10 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Lock, Monitor, Moon, Plus, Sun, Trash2, Volume2, VolumeX } from 'lucide-react';
+import { Lock, Monitor, Moon, Plus, Sun, Trash2, Volume2, VolumeX, X } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { CategoryIcon } from '../components/money/CategoryIcon';
 import { APP_CONFIG } from '../config/app-config';
-import { db } from '../db/database';
+import { CLOUD_ENGINEER_SKILLS, db } from '../db/database';
+import { updateGoalSkillTags } from '../db/career-actions';
 import {
   SUPPORTED_CURRENCIES,
   formatMoney,
@@ -35,6 +36,9 @@ export function SettingsPage() {
   const [newCatType, setNewCatType] = useState<ExpenseType>('want');
   const [newCatColor, setNewCatColor] = useState(CUSTOM_COLORS[0]);
   const [catError, setCatError] = useState<string | null>(null);
+
+  const [newSkill, setNewSkill] = useState('');
+  const [skillError, setSkillError] = useState<string | null>(null);
 
   useEffect(() => {
     if (settings) {
@@ -112,6 +116,40 @@ export function SettingsPage() {
     await db.categories.delete(id);
   };
 
+  const handleRestTokensChange = async (count: number) => {
+    await db.settings.update('default', { restTokensPerWeek: count });
+  };
+
+  const handleAddSkill = async (skillValue?: string) => {
+    if (!activeGoal) return;
+    setSkillError(null);
+    const trimmed = (skillValue ?? newSkill).trim();
+    if (!trimmed) return;
+    if (activeGoal.skillTags.some((s) => s.toLowerCase() === trimmed.toLowerCase())) {
+      setSkillError('That skill tag is already in your goal.');
+      return;
+    }
+    if (activeGoal.skillTags.length >= APP_CONFIG.defaults.maxSkillTags) {
+      setSkillError(`You can have at most ${APP_CONFIG.defaults.maxSkillTags} core skill tags.`);
+      return;
+    }
+    await updateGoalSkillTags(activeGoal.id, [...activeGoal.skillTags, trimmed]);
+    if (!skillValue) setNewSkill('');
+  };
+
+  const handleRemoveSkill = async (skill: string) => {
+    if (!activeGoal) return;
+    setSkillError(null);
+    if (activeGoal.skillTags.length <= APP_CONFIG.defaults.minSkillTags) {
+      setSkillError(`Keep at least ${APP_CONFIG.defaults.minSkillTags} core skill tags.`);
+      return;
+    }
+    await updateGoalSkillTags(
+      activeGoal.id,
+      activeGoal.skillTags.filter((s) => s !== skill)
+    );
+  };
+
   const toggleSound = async () => {
     await db.settings.update('default', { sound: !settings.sound });
   };
@@ -121,7 +159,7 @@ export function SettingsPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
         <p className="mt-1 text-sm" style={{ color: 'var(--text-secondary)' }}>
-          Appearance, currency lock, spending cap, custom categories, and career preferences.
+          Appearance, currency lock, spending cap, categories, rest tokens, and career skill tags.
         </p>
       </div>
 
@@ -340,6 +378,161 @@ export function SettingsPage() {
         </Card>
       </div>
 
+      {/* Career Settings: Rest Tokens + Skill Tags Editor */}
+      <Card className="space-y-5">
+        <div>
+          <h2 className="text-base font-semibold">Career tracker</h2>
+          <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+            Configure weekly rest tokens and manage core skill tags for{' '}
+            <strong>{activeGoal?.jobTitle ?? 'your career goal'}</strong>.
+          </p>
+        </div>
+
+        {/* Rest tokens per week */}
+        <div className="space-y-2">
+          <div className="text-xs font-medium">Rest tokens per week (ISO week)</div>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            Rest days skip a day cleanly without marking it green or red and without breaking your streak. Choose 0 for strict mode.
+          </p>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Rest tokens per week">
+            {[
+              { value: 0, label: '0 (Strict mode)' },
+              { value: 1, label: '1 / week (Default)' },
+              { value: 2, label: '2 / week' },
+              { value: 3, label: '3 / week' },
+            ].map((opt) => {
+              const active = settings.restTokensPerWeek === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => void handleRestTokensChange(opt.value)}
+                  className="rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
+                  style={{
+                    backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-canvas)',
+                    borderColor: active ? 'var(--accent-solid)' : 'var(--border-subtle)',
+                    color: active ? 'var(--accent-text)' : 'var(--text-primary)',
+                  }}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Active goal skill tags editor */}
+        {activeGoal && (
+          <div
+            className="space-y-3 border-t pt-4"
+            style={{ borderColor: 'var(--border-subtle)' }}
+          >
+            <div className="flex items-baseline justify-between">
+              <div>
+                <div className="text-xs font-medium">
+                  Core skill tags ({APP_CONFIG.defaults.minSkillTags}–{APP_CONFIG.defaults.maxSkillTags})
+                </div>
+                <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                  &ldquo;Job search &amp; networking&rdquo; is always treated as on-target.
+                </p>
+              </div>
+              <span className="font-mono-num text-xs" style={{ color: 'var(--text-muted)' }}>
+                {activeGoal.skillTags.length} / {APP_CONFIG.defaults.maxSkillTags}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {activeGoal.skillTags.map((tag) => (
+                <span
+                  key={tag}
+                  className="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium"
+                  style={{
+                    backgroundColor: 'var(--accent-soft)',
+                    borderColor: 'var(--accent-solid)',
+                    color: 'var(--accent-text)',
+                  }}
+                >
+                  {tag}
+                  <button
+                    type="button"
+                    aria-label={`Remove skill ${tag}`}
+                    onClick={() => void handleRemoveSkill(tag)}
+                    className="rounded hover:opacity-75"
+                  >
+                    <X className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                </span>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <input
+                type="text"
+                aria-label="Add a new skill tag"
+                value={newSkill}
+                onChange={(e) => setNewSkill(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void handleAddSkill();
+                  }
+                }}
+                placeholder="Add skill tag (e.g. Kubernetes, Monitoring)"
+                className="flex-1 min-w-[200px] rounded-lg border px-3 py-1.5 text-xs"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  borderColor: 'var(--border-strong)',
+                }}
+              />
+              <button
+                type="button"
+                onClick={() => void handleAddSkill()}
+                className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium"
+                style={{
+                  backgroundColor: 'var(--accent-solid)',
+                  color: 'var(--accent-solid-fg)',
+                }}
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                Add skill
+              </button>
+            </div>
+
+            {CLOUD_ENGINEER_SKILLS.some((s) => !activeGoal.skillTags.includes(s)) && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  Suggestions:
+                </span>
+                {CLOUD_ENGINEER_SKILLS.filter((s) => !activeGoal.skillTags.includes(s)).map(
+                  (tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => void handleAddSkill(tag)}
+                      className="rounded-md border px-2 py-0.5 text-[11px]"
+                      style={{
+                        backgroundColor: 'var(--bg-subtle)',
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--text-secondary)',
+                      }}
+                    >
+                      + {tag}
+                    </button>
+                  )
+                )}
+              </div>
+            )}
+
+            {skillError && (
+              <p role="alert" className="text-xs font-medium" style={{ color: 'var(--crimson-text)' }}>
+                {skillError}
+              </p>
+            )}
+          </div>
+        )}
+      </Card>
+
       {/* Custom Categories Manager */}
       <Card className="space-y-4">
         <div>
@@ -455,40 +648,6 @@ export function SettingsPage() {
             </span>
           ))}
         </div>
-      </Card>
-
-      {/* Career summary (editable in Milestone 3) */}
-      <Card className="space-y-3">
-        <h2 className="text-base font-semibold">Career configuration</h2>
-        <dl className="space-y-2 text-sm">
-          <div className="flex justify-between">
-            <dt style={{ color: 'var(--text-muted)' }}>Active goal</dt>
-            <dd className="font-medium">{activeGoal?.jobTitle ?? 'None'}</dd>
-          </div>
-          <div className="flex justify-between">
-            <dt style={{ color: 'var(--text-muted)' }}>Rest tokens / week</dt>
-            <dd className="font-mono-num">{settings.restTokensPerWeek}</dd>
-          </div>
-          <div>
-            <dt className="mb-1.5" style={{ color: 'var(--text-muted)' }}>
-              Skill tags
-            </dt>
-            <dd className="flex flex-wrap gap-1.5">
-              {activeGoal?.skillTags.map((tag) => (
-                <span
-                  key={tag}
-                  className="rounded-md border px-2 py-0.5 text-xs"
-                  style={{
-                    backgroundColor: 'var(--bg-subtle)',
-                    borderColor: 'var(--border-subtle)',
-                  }}
-                >
-                  {tag}
-                </span>
-              ))}
-            </dd>
-          </div>
-        </dl>
       </Card>
     </div>
   );

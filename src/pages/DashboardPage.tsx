@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CheckCircle2, Flame, Plus, Target, Wallet } from 'lucide-react';
+import { CheckCircle2, Flame, PenLine, Plus, Target, Wallet } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Card } from '../components/ui/Card';
 import { DailyCapRing } from '../components/money/DailyCapRing';
+import { JourneyProgressRing } from '../components/career/JourneyProgressRing';
+import { APP_CONFIG } from '../config/app-config';
 import { db } from '../db/database';
 import { formatMoney } from '../domain/currencies';
 import {
-  diffDays,
   formatDateWithYear,
   formatDisplayDate,
   getGreeting,
@@ -20,43 +21,85 @@ import {
   computeMoneyStreak,
   getMoneyDayVisualStatus,
 } from '../domain/money';
+import {
+  computeCareerStreak,
+  computeJourneyProgress,
+  getYesterdayCommittedTask,
+} from '../domain/career';
 
 interface DashboardPageProps {
   onNewExpense: () => void;
   onNewIncome: () => void;
   onCloseDay: (date: string) => void;
+  onLogCareer: (date: string) => void;
 }
 
 export function DashboardPage({
   onNewExpense,
   onNewIncome,
   onCloseDay,
+  onLogCareer,
 }: DashboardPageProps) {
   const settings = useLiveQuery(() => db.settings.get('default'));
-  const activeGoal = useLiveQuery(() =>
-    db.goals.where('status').equals('active').first()
-  );
+  const goals = useLiveQuery(() => db.goals.toArray());
   const allMoneyDays = useLiveQuery(() => db.moneyDays.toArray());
+  const allGoalDays = useLiveQuery(() => db.goalDays.toArray());
 
   const [welcomeDismissed, setWelcomeDismissed] = useState(false);
 
   const today = getLocalToday();
   const last7 = getLastNDays(today, 7);
 
+  const activeGoal = useMemo(() => {
+    if (!goals || goals.length === 0) return null;
+    return goals.find((g) => g.status === 'active') ?? goals[0];
+  }, [goals]);
+
   const moneyDayMap = useMemo(
     () => new Map((allMoneyDays ?? []).map((d) => [d.date, d])),
     [allMoneyDays]
   );
 
+  const goalDayMap = useMemo(
+    () =>
+      new Map(
+        (allGoalDays ?? [])
+          .filter((d) => !activeGoal || d.goalId === activeGoal.id)
+          .map((d) => [d.date, d])
+      ),
+    [allGoalDays, activeGoal]
+  );
+
   const todayMoney = moneyDayMap.get(today);
+  const todayCareer = goalDayMap.get(today);
+
   const moneyStreak = useMemo(
     () => computeMoneyStreak(allMoneyDays ?? [], today),
     [allMoneyDays, today]
   );
 
+  const careerStreak = useMemo(
+    () => computeCareerStreak(allGoalDays ?? [], today),
+    [allGoalDays, today]
+  );
+
+  const careerProgress = useMemo(() => {
+    if (!activeGoal) return null;
+    return computeJourneyProgress(
+      activeGoal,
+      allGoalDays ?? [],
+      today,
+      settings?.restTokensPerWeek ?? APP_CONFIG.defaults.restTokensPerWeek
+    );
+  }, [activeGoal, allGoalDays, today, settings?.restTokensPerWeek]);
+
+  const committedTaskToday = useMemo(
+    () => getYesterdayCommittedTask(allGoalDays ?? [], today),
+    [allGoalDays, today]
+  );
+
   if (!settings) return null;
 
-  const daysLeft = activeGoal ? Math.max(0, diffDays(today, activeGoal.deadline)) : 0;
   const todayTotals = todayMoney ? computeDayTotals(todayMoney) : null;
   const todayVisualStatus = getMoneyDayVisualStatus(todayMoney);
   const capStatus =
@@ -70,7 +113,7 @@ export function DashboardPage({
     moneyStreak.daysSinceLastClosed >= 2 &&
     !todayMoney?.closed;
 
-  const showUnclosedBanner = !todayMoney?.closed && !showWelcomeBack;
+  const showTodayReminder = (!todayMoney?.closed || !todayCareer) && !showWelcomeBack;
 
   return (
     <div className="space-y-6">
@@ -127,6 +170,38 @@ export function DashboardPage({
         </div>
       </div>
 
+      {/* Committed Task Banner if one exists for today */}
+      {committedTaskToday && (
+        <div
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-strong)',
+          }}
+        >
+          <div className="min-w-0">
+            <div className="text-[11px] font-medium uppercase tracking-wide" style={{ color: 'var(--accent-text)' }}>
+              Today&apos;s committed task
+            </div>
+            <div className="mt-0.5 font-medium truncate">{committedTaskToday}</div>
+          </div>
+          {!todayCareer && (
+            <button
+              type="button"
+              onClick={() => onLogCareer(today)}
+              className="shrink-0 inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium"
+              style={{
+                backgroundColor: 'var(--bg-subtle)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <PenLine className="h-3.5 w-3.5" aria-hidden="true" />
+              Log career (L)
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Gentle Welcome-Back Banner after absence */}
       {showWelcomeBack && (
         <div
@@ -139,7 +214,7 @@ export function DashboardPage({
           <div>
             <div className="font-medium">Welcome back</div>
             <p className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-              You can catch up on recent days in Money (up to 14 days back) or start fresh today — no backfill required.
+              You can catch up on recent days or start fresh today — no backfill required.
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -168,8 +243,8 @@ export function DashboardPage({
         </div>
       )}
 
-      {/* Subtle Today Unclosed Reminder */}
-      {showUnclosedBanner && (
+      {/* Subtle Today Unclosed/Unlogged Reminder */}
+      {showTodayReminder && (
         <div
           className="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-xs"
           style={{
@@ -178,17 +253,36 @@ export function DashboardPage({
           }}
         >
           <span style={{ color: 'var(--text-secondary)' }}>
-            Today&apos;s money log is open. Close the day in the evening to record your result and keep your streak moving.
+            {!todayMoney?.closed && !todayCareer
+              ? "Today's money and career logs are still open."
+              : !todayMoney?.closed
+                ? "Today's money log is still open."
+                : "Today's career log hasn't been recorded yet."}
           </span>
-          <button
-            type="button"
-            onClick={() => onCloseDay(today)}
-            className="inline-flex items-center gap-1.5 font-medium"
-            style={{ color: 'var(--accent-text)' }}
-          >
-            <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-            Close day (C)
-          </button>
+          <div className="flex items-center gap-3">
+            {!todayMoney?.closed && (
+              <button
+                type="button"
+                onClick={() => onCloseDay(today)}
+                className="inline-flex items-center gap-1 font-medium"
+                style={{ color: 'var(--accent-text)' }}
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Close money (C)
+              </button>
+            )}
+            {!todayCareer && (
+              <button
+                type="button"
+                onClick={() => onLogCareer(today)}
+                className="inline-flex items-center gap-1 font-medium"
+                style={{ color: 'var(--emerald-text)' }}
+              >
+                <PenLine className="h-3.5 w-3.5" aria-hidden="true" />
+                Log career (L)
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -244,12 +338,34 @@ export function DashboardPage({
               <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
                 Career streak
               </div>
-              <div className="font-mono-num text-base font-semibold">0 logged days</div>
+              <div className="font-mono-num text-base font-semibold">
+                {careerStreak.current} logged {careerStreak.current === 1 ? 'day' : 'days'}
+              </div>
             </div>
           </div>
-          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            Log today to start
-          </span>
+
+          {careerStreak.isBroken ? (
+            <button
+              type="button"
+              onClick={() => onLogCareer(today)}
+              className="rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors"
+              style={{
+                backgroundColor: 'var(--emerald-soft)',
+                borderColor: 'var(--emerald-solid)',
+                color: 'var(--emerald-text)',
+              }}
+            >
+              Get back on track
+            </button>
+          ) : (
+            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              {todayCareer
+                ? todayCareer.result === 'rest'
+                  ? 'Rest day (streak intact)'
+                  : 'Today logged'
+                : 'Log today to grow'}
+            </span>
+          )}
         </Card>
       </div>
 
@@ -408,37 +524,78 @@ export function DashboardPage({
             <span
               className="rounded-full px-2.5 py-0.5 text-xs font-medium"
               style={{
-                backgroundColor: 'var(--bg-subtle)',
-                color: 'var(--text-secondary)',
+                backgroundColor:
+                  todayCareer?.result === 'green'
+                    ? 'var(--emerald-soft)'
+                    : todayCareer?.result === 'red'
+                      ? 'var(--crimson-soft)'
+                      : todayCareer?.result === 'rest'
+                        ? 'var(--amber-soft)'
+                        : 'var(--bg-subtle)',
+                color:
+                  todayCareer?.result === 'green'
+                    ? 'var(--emerald-text)'
+                    : todayCareer?.result === 'red'
+                      ? 'var(--crimson-text)'
+                      : todayCareer?.result === 'rest'
+                        ? 'var(--amber-text)'
+                        : 'var(--text-secondary)',
               }}
             >
-              Not logged
+              {todayCareer
+                ? todayCareer.result === 'rest'
+                  ? 'Rest day'
+                  : `${todayCareer.result === 'green' ? 'Green' : 'Red'} · ${todayCareer.score}`
+                : 'Not logged'}
             </span>
           </div>
 
-          {activeGoal ? (
-            <div>
-              <div className="text-sm font-medium">{activeGoal.jobTitle}</div>
-              <div className="mt-2 flex flex-wrap gap-4 text-xs" style={{ color: 'var(--text-muted)' }}>
-                <span>
-                  Progress:{' '}
-                  <strong className="font-mono-num" style={{ color: 'var(--text-primary)' }}>
-                    0 / {activeGoal.greensNeeded} greens
-                  </strong>
-                </span>
-                <span>
-                  Deadline:{' '}
-                  <strong className="font-mono-num" style={{ color: 'var(--text-primary)' }}>
-                    {formatDateWithYear(activeGoal.deadline)} ({daysLeft}d left)
-                  </strong>
-                </span>
-                <span>
-                  Target:{' '}
-                  <strong className="font-mono-num" style={{ color: 'var(--text-primary)' }}>
-                    {activeGoal.dailyTargetHours}h/day
-                  </strong>
-                </span>
+          {activeGoal && careerProgress ? (
+            <div className="flex items-center justify-between gap-4">
+              <div className="space-y-1.5 min-w-0">
+                <div className="text-sm font-semibold truncate">{activeGoal.jobTitle}</div>
+                {todayCareer && todayCareer.result !== 'rest' ? (
+                  <div className="flex items-baseline gap-1.5">
+                    <span
+                      className="font-mono-num text-2xl font-semibold"
+                      style={{
+                        color:
+                          todayCareer.result === 'green'
+                            ? 'var(--emerald-text)'
+                            : 'var(--crimson-text)',
+                      }}
+                    >
+                      {todayCareer.score}
+                    </span>
+                    <span className="font-mono-num text-xs" style={{ color: 'var(--text-muted)' }}>
+                      / 100 today
+                    </span>
+                  </div>
+                ) : (
+                  <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                    {careerProgress.projectionText}
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                  <span>
+                    Greens:{' '}
+                    <strong className="font-mono-num" style={{ color: 'var(--text-primary)' }}>
+                      {careerProgress.greensCount} / {careerProgress.greensNeeded}
+                    </strong>
+                  </span>
+                  <span>
+                    Deadline:{' '}
+                    <strong className="font-mono-num" style={{ color: 'var(--text-primary)' }}>
+                      {formatDateWithYear(activeGoal.deadline)} ({careerProgress.daysLeft}d)
+                    </strong>
+                  </span>
+                </div>
               </div>
+
+              <JourneyProgressRing
+                greensCount={careerProgress.greensCount}
+                greensNeeded={careerProgress.greensNeeded}
+              />
             </div>
           ) : (
             <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
@@ -446,33 +603,59 @@ export function DashboardPage({
             </p>
           )}
 
-          {/* 7-day strip */}
+          {/* 7-day Career strip */}
           <div>
             <div className="mb-2 flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
               <span>Last 7 days</span>
-              <Link to="/career" className="font-medium" style={{ color: 'var(--accent-text)' }}>
-                Open Career →
-              </Link>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => onLogCareer(today)}
+                  className="font-medium"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  {todayCareer ? 'Edit log' : 'Log day (L)'}
+                </button>
+                <Link to="/career" className="font-medium" style={{ color: 'var(--accent-text)' }}>
+                  Open Career →
+                </Link>
+              </div>
             </div>
             <div className="grid grid-cols-7 gap-1.5">
-              {last7.map((d) => (
-                <div
-                  key={d}
-                  className="flex flex-col items-center rounded-md border py-1.5"
-                  style={{
-                    backgroundColor: 'var(--bg-canvas)',
-                    borderColor: d === today ? 'var(--accent-solid)' : 'var(--border-subtle)',
-                  }}
-                >
-                  <span className="font-mono-num text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                    {d.slice(8)}
-                  </span>
-                  <span
-                    className="mt-1 h-2 w-2 rounded-full"
-                    style={{ backgroundColor: 'var(--border-strong)' }}
-                  />
-                </div>
-              ))}
+              {last7.map((d) => {
+                const entry = goalDayMap.get(d);
+                const status = entry?.result ?? 'unlogged';
+                const dotColor =
+                  status === 'green'
+                    ? 'var(--emerald-solid)'
+                    : status === 'red'
+                      ? 'var(--crimson-solid)'
+                      : status === 'rest'
+                        ? 'var(--amber-solid)'
+                        : 'var(--border-strong)';
+                return (
+                  <div
+                    key={d}
+                    title={`${formatDateWithYear(d)}: ${status}${entry && entry.result !== 'rest' ? ` (${entry.score})` : ''}`}
+                    className="flex flex-col items-center rounded-md border py-1.5"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      borderColor: d === today ? 'var(--accent-solid)' : 'var(--border-subtle)',
+                    }}
+                  >
+                    <span className="font-mono-num text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                      {d.slice(8)}
+                    </span>
+                    <span
+                      className="mt-1 h-2 w-2 rounded-full"
+                      style={{
+                        backgroundColor: status === 'rest' ? 'transparent' : dotColor,
+                        border: status === 'rest' ? `1.5px solid ${dotColor}` : 'none',
+                      }}
+                    />
+                  </div>
+                );
+              })}
             </div>
           </div>
         </Card>

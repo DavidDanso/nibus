@@ -19,6 +19,7 @@ import { AppShell } from './components/layout/AppShell';
 import { ShortcutsModal } from './components/layout/ShortcutsModal';
 import { QuickAddModal, type QuickAddMode } from './components/money/QuickAddModal';
 import { CloseDayModal } from './components/money/CloseDayModal';
+import { CareerLogModal } from './components/career/CareerLogModal';
 import { OnboardingPage } from './pages/OnboardingPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { MoneyPage } from './pages/MoneyPage';
@@ -53,11 +54,29 @@ function NimbusRoutes() {
     date: string;
   }>({ open: false, date: getLocalToday() });
 
+  const [careerLogState, setCareerLogState] = useState<{
+    open: boolean;
+    date: string;
+  }>({ open: false, date: getLocalToday() });
+
+  const [lastSavedCareerDay, setLastSavedCareerDay] = useState<{
+    date: string;
+    timestamp: number;
+    isGreen: boolean;
+  } | null>(null);
+
+  const [completionModalOpen, setCompletionModalOpen] = useState(false);
+
   useEffect(() => {
     void ensureDatabaseSeeded().then(() => setSeeded(true));
   }, []);
 
   const settings = useLiveQuery(() => db.settings.get('default'), [], undefined);
+  const activeGoal = useLiveQuery(
+    () => db.goals.where('status').equals('active').first(),
+    [],
+    undefined
+  );
 
   useTheme(settings?.theme ?? 'system');
 
@@ -81,17 +100,24 @@ function NimbusRoutes() {
     setCloseDayState({ open: true, date: date ?? getLocalToday() });
   }, []);
 
-  const handleLogCareer = useCallback(() => {
-    navigate('/career');
-    showToast('Career daily log (L) activates in Milestone 3.');
-  }, [navigate, showToast]);
+  const openCareerLog = useCallback(
+    (date?: string) => {
+      if (!activeGoal) {
+        navigate('/career');
+        showToast('Your current goal is complete. Set your next goal on the Career page.');
+        return;
+      }
+      setCareerLogState({ open: true, date: date ?? getLocalToday() });
+    },
+    [activeGoal, navigate, showToast]
+  );
 
   const shortcutHandlers = useMemo(
     () => ({
       onNewExpense: () => openQuickExpense(),
       onNewIncome: () => openQuickIncome(),
       onCloseDay: () => openCloseDay(),
-      onLogCareer: handleLogCareer,
+      onLogCareer: () => openCareerLog(),
       onGoCareer: () => {
         setStatusBanner(null);
         navigate('/career');
@@ -102,7 +128,7 @@ function NimbusRoutes() {
       },
       onToggleHelp: () => setShortcutsOpen((open) => !open),
     }),
-    [handleLogCareer, navigate, openCloseDay, openQuickExpense, openQuickIncome]
+    [navigate, openCareerLog, openCloseDay, openQuickExpense, openQuickIncome]
   );
 
   const isOnboarded = Boolean(settings?.onboardingCompleted);
@@ -143,6 +169,7 @@ function NimbusRoutes() {
                 onNewExpense={() => openQuickExpense()}
                 onNewIncome={() => openQuickIncome()}
                 onCloseDay={(date) => openCloseDay(date)}
+                onLogCareer={(date) => openCareerLog(date)}
               />
             }
           />
@@ -156,7 +183,19 @@ function NimbusRoutes() {
               />
             }
           />
-          <Route path="/career" element={<CareerPage />} />
+          <Route
+            path="/career"
+            element={
+              <CareerPage
+                onOpenLog={(date) => openCareerLog(date)}
+                lastSavedDay={lastSavedCareerDay}
+                completionModalOpen={completionModalOpen}
+                onOpenCompletionModal={() => setCompletionModalOpen(true)}
+                onCloseCompletionModal={() => setCompletionModalOpen(false)}
+                onToast={showToast}
+              />
+            }
+          />
           <Route path="/history" element={<HistoryPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/onboarding" element={<Navigate to="/" replace />} />
@@ -196,6 +235,33 @@ function NimbusRoutes() {
           }
         }}
       />
+
+      {activeGoal && (
+        <CareerLogModal
+          open={careerLogState.open}
+          date={careerLogState.date}
+          goal={activeGoal}
+          onClose={() => setCareerLogState((s) => ({ ...s, open: false }))}
+          onSaved={({ goalDay, justCompletedGoal }) => {
+            setLastSavedCareerDay({
+              date: goalDay.date,
+              timestamp: Date.now(),
+              isGreen: goalDay.result === 'green',
+            });
+            navigate('/career');
+            if (justCompletedGoal) {
+              setCompletionModalOpen(true);
+              showToast(`Goal complete! You reached ${activeGoal.greensNeeded} emerald days.`);
+            } else if (goalDay.result === 'rest') {
+              showToast(`Logged rest day for ${goalDay.date}. Your career streak remains intact.`);
+            } else {
+              showToast(
+                `Saved ${goalDay.date}: ${goalDay.score}/100 (${goalDay.result === 'green' ? 'Emerald day' : 'Crimson day'}).`
+              );
+            }
+          }}
+        />
+      )}
 
       <ShortcutsModal
         open={shortcutsOpen}

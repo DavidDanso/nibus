@@ -1,54 +1,530 @@
+import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Target } from 'lucide-react';
+import {
+  Award,
+  Calendar,
+  ChevronLeft,
+  ChevronRight,
+  Clock,
+  Coffee,
+  ExternalLink,
+  PenLine,
+  Target,
+} from 'lucide-react';
 import { Card } from '../components/ui/Card';
+import { JourneyBar } from '../components/career/JourneyBar';
+import { ScoreRevealMeter } from '../components/career/ScoreRevealMeter';
+import { GoalAtRiskCard } from '../components/career/GoalAtRiskCard';
+import { GoalCompleteModal } from '../components/career/GoalCompleteModal';
 import { db } from '../db/database';
-import { formatDateWithYear } from '../domain/dates';
+import { APP_CONFIG } from '../config/app-config';
+import {
+  canEditCareerDate,
+  computeJourneyProgress,
+  getRestTokenStatus,
+  getYesterdayCommittedTask,
+} from '../domain/career';
+import {
+  addDays,
+  formatDateWithYear,
+  formatDisplayDate,
+  getLocalToday,
+} from '../domain/dates';
 
-export function CareerPage() {
-  const activeGoal = useLiveQuery(() =>
-    db.goals.where('status').equals('active').first()
+interface CareerPageProps {
+  onOpenLog: (date: string) => void;
+  lastSavedDay: { date: string; timestamp: number; isGreen: boolean } | null;
+  completionModalOpen: boolean;
+  onOpenCompletionModal: () => void;
+  onCloseCompletionModal: () => void;
+  onToast: (message: string) => void;
+}
+
+export function CareerPage({
+  onOpenLog,
+  lastSavedDay,
+  completionModalOpen,
+  onOpenCompletionModal,
+  onCloseCompletionModal,
+  onToast,
+}: CareerPageProps) {
+  const today = getLocalToday();
+  const [selectedDate, setSelectedDate] = useState(today);
+
+  const settings = useLiveQuery(() => db.settings.get('default'));
+  const goals = useLiveQuery(() => db.goals.toArray());
+  const allGoalDays = useLiveQuery(() => db.goalDays.toArray());
+
+  // Prefer active goal; otherwise show latest completed goal so user can inspect or start next
+  const currentGoal = useMemo(() => {
+    if (!goals || goals.length === 0) return null;
+    const active = goals.find((g) => g.status === 'active');
+    if (active) return active;
+    const completed = goals
+      .filter((g) => g.status === 'completed')
+      .sort((a, b) => ((a.completedAt ?? '') < (b.completedAt ?? '') ? 1 : -1));
+    return completed[0] ?? goals[0];
+  }, [goals]);
+
+  useEffect(() => {
+    if (lastSavedDay) {
+      setSelectedDate(lastSavedDay.date);
+    }
+  }, [lastSavedDay]);
+
+  const restTokensPerWeek =
+    settings?.restTokensPerWeek ?? APP_CONFIG.defaults.restTokensPerWeek;
+
+  const progress = useMemo(() => {
+    if (!currentGoal) return null;
+    return computeJourneyProgress(
+      currentGoal,
+      allGoalDays ?? [],
+      today,
+      restTokensPerWeek
+    );
+  }, [currentGoal, allGoalDays, today, restTokensPerWeek]);
+
+  const restStatus = useMemo(
+    () => getRestTokenStatus(allGoalDays ?? [], selectedDate, restTokensPerWeek),
+    [allGoalDays, selectedDate, restTokensPerWeek]
+  );
+
+  const selectedDay = useMemo(
+    () =>
+      (allGoalDays ?? []).find(
+        (d) => d.date === selectedDate && d.goalId === currentGoal?.id
+      ),
+    [allGoalDays, selectedDate, currentGoal?.id]
+  );
+
+  const yesterdayTask = useMemo(
+    () => getYesterdayCommittedTask(allGoalDays ?? [], selectedDate),
+    [allGoalDays, selectedDate]
+  );
+
+  const avgScore = useMemo(() => {
+    if (!currentGoal || !allGoalDays) return 0;
+    const scored = allGoalDays.filter(
+      (d) => d.goalId === currentGoal.id && d.result !== 'rest'
+    );
+    if (scored.length === 0) return 0;
+    return Math.round(
+      scored.reduce((sum, d) => sum + d.score, 0) / scored.length
+    );
+  }, [currentGoal, allGoalDays]);
+
+  if (!currentGoal || !progress) {
+    return (
+      <div className="space-y-6">
+        <h1 className="text-2xl font-semibold tracking-tight">Career</h1>
+        <Card className="py-12 text-center">
+          <Target className="h-8 w-8 mx-auto mb-3" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+          <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
+            No career goal configured yet.
+          </p>
+        </Card>
+      </div>
+    );
+  }
+
+  const canEditSelected =
+    currentGoal.status === 'active' && canEditCareerDate(selectedDate, today);
+
+  const shouldAnimateReveal = Boolean(
+    lastSavedDay &&
+      lastSavedDay.date === selectedDate &&
+      Date.now() - lastSavedDay.timestamp < 15_000
   );
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Career</h1>
-        <p className="mt-1 text-sm" style={{ color: 'var(--text-secondary)' }}>
-          Objective 4-pillar daily scoring, Journey bar progress, and pace projection.
-        </p>
+      {/* Goal Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-2xl font-semibold tracking-tight">
+              {currentGoal.jobTitle}
+            </h1>
+            {progress.isCompleted && (
+              <span
+                className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium"
+                style={{
+                  backgroundColor: 'var(--emerald-soft)',
+                  color: 'var(--emerald-text)',
+                }}
+              >
+                <Award className="h-3.5 w-3.5" aria-hidden="true" />
+                Completed
+              </span>
+            )}
+          </div>
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+            <span className="inline-flex items-center gap-1">
+              <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+              Deadline:{' '}
+              <strong className="font-mono-num" style={{ color: 'var(--text-primary)' }}>
+                {formatDateWithYear(currentGoal.deadline)}
+              </strong>
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+              Target:{' '}
+              <strong className="font-mono-num" style={{ color: 'var(--text-primary)' }}>
+                {currentGoal.dailyTargetHours}h / day
+              </strong>
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <Coffee className="h-3.5 w-3.5" aria-hidden="true" />
+              Rest tokens ({restStatus.weekKey}):{' '}
+              <strong className="font-mono-num" style={{ color: 'var(--text-primary)' }}>
+                {restStatus.isStrictMode
+                  ? 'Strict (0)'
+                  : `${restStatus.remaining} / ${restStatus.quota}`}
+              </strong>
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {progress.isCompleted ? (
+            <button
+              type="button"
+              onClick={onOpenCompletionModal}
+              className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium"
+              style={{
+                backgroundColor: 'var(--emerald-solid)',
+                color: '#ffffff',
+              }}
+            >
+              <Award className="h-4 w-4" aria-hidden="true" />
+              Set next goal
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onOpenLog(canEditSelected ? selectedDate : today)}
+              className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-opacity hover:opacity-90"
+              style={{
+                backgroundColor: 'var(--accent-solid)',
+                color: 'var(--accent-solid-fg)',
+              }}
+            >
+              <PenLine className="h-4 w-4" aria-hidden="true" />
+              {selectedDay ? 'Edit log' : 'Log career day'}
+              <kbd className="font-mono-num ml-1 rounded bg-white/15 px-1.5 py-0.5 text-[11px]">
+                L
+              </kbd>
+            </button>
+          )}
+        </div>
       </div>
 
-      <Card className="space-y-4">
-        <div className="flex items-center gap-2.5">
-          <Target className="h-5 w-5" style={{ color: 'var(--emerald-text)' }} aria-hidden="true" />
-          <h2 className="text-base font-semibold">
-            {activeGoal ? activeGoal.jobTitle : 'Ready for Milestone 3'}
-          </h2>
+      {/* Journey Bar */}
+      <JourneyBar
+        progress={progress}
+        highlightNewestGreen={Boolean(shouldAnimateReveal && lastSavedDay?.isGreen)}
+      />
+
+      {/* Calm Goal At Risk Recovery Card */}
+      {progress.isAtRisk && currentGoal.status === 'active' && (
+        <GoalAtRiskCard
+          goal={currentGoal}
+          progress={progress}
+          onUpdated={onToast}
+        />
+      )}
+
+      {/* Day Navigator for inspecting or late-logging up to 7 days back */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSelectedDate((d) => addDays(d, -1))}
+            aria-label="Previous day"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <span className="font-mono-num text-sm font-medium">
+            {formatDisplayDate(selectedDate)}
+          </span>
+          <button
+            type="button"
+            onClick={() => setSelectedDate((d) => (d < today ? addDays(d, 1) : d))}
+            disabled={selectedDate >= today}
+            aria-label="Next day"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border disabled:opacity-40"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </button>
+          {selectedDate !== today && (
+            <button
+              type="button"
+              onClick={() => setSelectedDate(today)}
+              className="rounded-lg border px-2.5 py-1 text-xs font-medium"
+              style={{
+                backgroundColor: 'var(--bg-subtle)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              Today
+            </button>
+          )}
         </div>
-        {activeGoal && (
-          <>
-            <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
-              Target: <strong className="font-mono-num">{activeGoal.greensNeeded}</strong> green days by{' '}
-              <strong className="font-mono-num">{formatDateWithYear(activeGoal.deadline)}</strong> (
-              <strong className="font-mono-num">{activeGoal.dailyTargetHours}h</strong>/day). Daily logging, 4-pillar scoring, Score Reveal Meter, and Journey Bar will be built in Milestone 3.
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {activeGoal.skillTags.map((tag) => (
-                <span
-                  key={tag}
-                  className="rounded-md border px-2.5 py-1 text-xs font-medium"
-                  style={{
-                    backgroundColor: 'var(--bg-canvas)',
-                    borderColor: 'var(--border-subtle)',
-                  }}
-                >
-                  {tag}
-                </span>
-              ))}
+
+        <div className="flex flex-wrap gap-1.5">
+          {currentGoal.skillTags.map((tag) => (
+            <span
+              key={tag}
+              className="rounded-md border px-2 py-0.5 text-[11px]"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              {tag}
+            </span>
+          ))}
+        </div>
+      </div>
+
+      {/* Selected Day Result & Breakdown */}
+      {selectedDay ? (
+        <div className="space-y-5">
+          <ScoreRevealMeter
+            key={`${selectedDay.date}-${lastSavedDay?.timestamp ?? 'static'}`}
+            day={selectedDay}
+            animate={shouldAnimateReveal}
+          />
+
+          {selectedDay.result !== 'rest' && (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <Card className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm font-semibold">
+                    Activities logged ({selectedDay.activities.length})
+                  </h3>
+                  {selectedDay.lateEntry && (
+                    <span
+                      className="rounded-full px-2 py-0.5 text-[11px] font-medium"
+                      style={{
+                        backgroundColor: 'var(--amber-soft)',
+                        color: 'var(--amber-text)',
+                      }}
+                    >
+                      Late entry
+                    </span>
+                  )}
+                </div>
+                {selectedDay.activities.length > 0 ? (
+                  <ul className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+                    {selectedDay.activities.map((act) => (
+                      <li
+                        key={act.id}
+                        className="py-2.5 text-xs space-y-1"
+                        style={{ borderColor: 'var(--border-subtle)' }}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold">{act.skillTag}</span>
+                            <span
+                              className="rounded px-1.5 py-0.5 text-[10px] uppercase font-medium"
+                              style={{
+                                backgroundColor: 'var(--bg-subtle)',
+                                color: 'var(--text-muted)',
+                              }}
+                            >
+                              {act.mode}
+                            </span>
+                          </div>
+                          <span className="font-mono-num font-medium">
+                            {act.minutes}m
+                          </span>
+                        </div>
+                        {act.description && (
+                          <p style={{ color: 'var(--text-secondary)' }}>
+                            {act.description}
+                          </p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    No activities recorded for this day.
+                  </p>
+                )}
+              </Card>
+
+              <Card className="space-y-3">
+                <h3 className="text-sm font-semibold">Evidence &amp; next task</h3>
+
+                {selectedDay.committedTaskText && (
+                  <div className="text-xs">
+                    <span style={{ color: 'var(--text-muted)' }}>Committed task: </span>
+                    <span className="font-medium">{selectedDay.committedTaskText}</span>
+                    {selectedDay.committedTaskDone && (
+                      <span
+                        className="ml-2 rounded px-1.5 py-0.5 text-[10px] uppercase font-medium"
+                        style={{
+                          backgroundColor:
+                            selectedDay.committedTaskDone === 'yes'
+                              ? 'var(--emerald-soft)'
+                              : 'var(--bg-subtle)',
+                          color:
+                            selectedDay.committedTaskDone === 'yes'
+                              ? 'var(--emerald-text)'
+                              : 'var(--text-secondary)',
+                        }}
+                      >
+                        {selectedDay.committedTaskDone}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {selectedDay.proofLinks.length > 0 && (
+                  <div className="space-y-1">
+                    <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                      Proof links
+                    </div>
+                    <ul className="space-y-1">
+                      {selectedDay.proofLinks.map((url) => (
+                        <li key={url}>
+                          <a
+                            href={url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-mono-num inline-flex items-center gap-1 text-xs underline underline-offset-2 break-all"
+                            style={{ color: 'var(--accent-text)' }}
+                          >
+                            {url}
+                            <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {selectedDay.proofNote && (
+                  <div className="text-xs">
+                    <div style={{ color: 'var(--text-muted)' }}>Proof note</div>
+                    <p className="mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                      {selectedDay.proofNote}
+                    </p>
+                  </div>
+                )}
+
+                {selectedDay.tomorrowTask && (
+                  <div
+                    className="rounded-lg border p-3 text-xs"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <div style={{ color: 'var(--text-muted)' }}>
+                      Committed task for next day
+                    </div>
+                    <div className="mt-1 font-medium">{selectedDay.tomorrowTask}</div>
+                  </div>
+                )}
+              </Card>
             </div>
-          </>
-        )}
-      </Card>
+          )}
+        </div>
+      ) : (
+        <Card className="space-y-3 py-8 text-center">
+          <Target
+            className="h-7 w-7 mx-auto"
+            style={{ color: 'var(--text-muted)' }}
+            aria-hidden="true"
+          />
+          <div className="space-y-1">
+            <div className="text-sm font-medium">
+              Not logged yet for {formatDateWithYear(selectedDate)}
+            </div>
+            <p className="text-xs max-w-md mx-auto" style={{ color: 'var(--text-muted)' }}>
+              Unlogged days are never automatically marked red.{' '}
+              {canEditSelected
+                ? 'Log your work or use a rest token below.'
+                : `This date is outside the ${APP_CONFIG.lateEntryWindows.careerDays}-day late-entry window.`}
+            </p>
+          </div>
+          {yesterdayTask && (
+            <div
+              className="mx-auto max-w-md rounded-lg border px-3.5 py-2.5 text-left text-xs"
+              style={{
+                backgroundColor: 'var(--bg-canvas)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <div style={{ color: 'var(--text-muted)' }}>Committed task for this day</div>
+              <div className="mt-0.5 font-medium">{yesterdayTask}</div>
+            </div>
+          )}
+          {canEditSelected && (
+            <div className="pt-1">
+              <button
+                type="button"
+                onClick={() => onOpenLog(selectedDate)}
+                className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-medium"
+                style={{
+                  backgroundColor: 'var(--accent-solid)',
+                  color: 'var(--accent-solid-fg)',
+                }}
+              >
+                <PenLine className="h-3.5 w-3.5" aria-hidden="true" />
+                Log this day
+              </button>
+            </div>
+          )}
+        </Card>
+      )}
+
+      {/* Goal Extensions Audit Log */}
+      {currentGoal.extensions.length > 0 && (
+        <Card className="space-y-2.5">
+          <h3 className="text-sm font-semibold">Goal adjustments log</h3>
+          <ul className="space-y-1.5 text-xs" style={{ color: 'var(--text-secondary)' }}>
+            {currentGoal.extensions.map((ext, idx) => (
+              <li key={`${ext.date}-${idx}`} className="flex items-center justify-between gap-2">
+                <span>
+                  {ext.type === 'deadline_extended'
+                    ? `Deadline extended from ${formatDateWithYear(String(ext.previousValue))} to ${formatDateWithYear(String(ext.newValue))}`
+                    : `Daily target raised from ${ext.previousValue}h to ${ext.newValue}h`}
+                </span>
+                <span className="font-mono-num" style={{ color: 'var(--text-muted)' }}>
+                  {formatDateWithYear(ext.date)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      <GoalCompleteModal
+        open={completionModalOpen}
+        goal={currentGoal}
+        greensCount={progress.greensCount}
+        avgScore={avgScore}
+        onClose={onCloseCompletionModal}
+        onNextGoalCreated={(next) => {
+          onToast(`Started new goal: ${next.jobTitle} (${next.greensNeeded} greens).`);
+          setSelectedDate(today);
+        }}
+      />
     </div>
   );
 }

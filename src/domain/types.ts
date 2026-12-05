@@ -69,6 +69,8 @@ export interface Settings {
   lastAdviceVariantByRule: Record<string, number>;
   xpAwardedMoneyDates: string[];
   xpAwardedCareerDates: string[];
+  lastCareerSkillTag?: string;
+  lastCareerMode?: ActivityMode;
 }
 
 export interface Category {
@@ -194,4 +196,17 @@ export interface PeriodAdvice {
 export interface Badge {
   id: BadgeId;
   earnedAt: string;
+}
+
+export interface CareerDraft {
+  date: string; // YYYY-MM-DD (primary key)
+  goalId: string;
+  activities: CareerActivity[];
+  pipelineActions: PipelineActions;
+  committedTaskDone: 'yes' | 'partly' | 'no' | null;
+  proofLinksText: string;
+  proofNote: string;
+  artifactTypes: ArtifactType[];
+  tomorrowTask: string;
+  updatedAt: string;
 }
