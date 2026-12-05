@@ -1,0 +1,206 @@
+import { test, expect, type Page } from '@playwright/test';
+
+interface Telemetry {
+  consoleErrors: string[];
+  consoleWarnings: string[];
+  pageErrors: string[];
+  cspViolations: string[];
+}
+
+async function attachTelemetry(page: Page): Promise<Telemetry> {
+  const telemetry: Telemetry = {
+    consoleErrors: [],
+    consoleWarnings: [],
+    pageErrors: [],
+    cspViolations: [],
+  };
+
+  page.on('console', (msg) => {
+    const type = msg.type();
+    const text = msg.text();
+    if (type === 'error') {
+      telemetry.consoleErrors.push(text);
+    } else if (type === 'warning') {
+      telemetry.consoleWarnings.push(text);
+    }
+  });
+
+  page.on('pageerror', (err) => {
+    telemetry.pageErrors.push(String(err));
+  });
+
+  await page.addInitScript(() => {
+    (window as unknown as { __nimbusCspViolations?: string[] }).__nimbusCspViolations = [];
+    document.addEventListener('securitypolicyviolation', (e) => {
+      (window as unknown as { __nimbusCspViolations: string[] }).__nimbusCspViolations.push(
+        `${e.violatedDirective} blocked ${e.blockedURI || 'inline'}`
+      );
+    });
+  });
+
+  return telemetry;
+}
+
+async function collectCspViolations(page: Page, telemetry: Telemetry): Promise<void> {
+  const found = await page.evaluate(
+    () => (window as unknown as { __nimbusCspViolations?: string[] }).__nimbusCspViolations ?? []
+  );
+  telemetry.cspViolations.push(...found);
+}
+
+function assertCleanTelemetry(telemetry: Telemetry, context: string): void {
+  expect(telemetry.cspViolations, `${context}: CSP violations`).toEqual([]);
+  expect(telemetry.pageErrors, `${context}: uncaught page errors`).toEqual([]);
+  expect(telemetry.consoleErrors, `${context}: console errors`).toEqual([]);
+  expect(telemetry.consoleWarnings, `${context}: console warnings`).toEqual([]);
+}
+
+async function completeOnboarding(page: Page): Promise<void> {
+  await page.goto('/onboarding');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+  // Step 1: Currency -> Continue
+  await page.getByRole('button', { name: /Continue/i }).click();
+  // Step 2: Daily cap -> Continue
+  await page.getByRole('button', { name: /Continue/i }).click();
+  // Step 3: Career Goal -> Confirm & open Nimbus
+  await page.getByRole('button', { name: /Confirm & open Nimbus/i }).click();
+
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { name: /Money Today/i })).toBeVisible();
+}
+
+test.describe('Nimbus Stage A Baseline E2E (production preview + CSP)', () => {
+  test('all 6 routes load cleanly with zero console errors/warnings, zero CSP violations, and zero overflow across light/dark and 1280/820/390 widths', async ({
+    page,
+  }) => {
+    const telemetry = await attachTelemetry(page);
+    const widths = [1280, 820, 390] as const;
+
+    // 1. Check /onboarding first before onboarding completes
+    for (const theme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme: theme });
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 860 });
+        await page.goto('/onboarding');
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        const overflow = await page.evaluate(
+          () => document.documentElement.scrollWidth - window.innerWidth
+        );
+        expect(overflow, `/onboarding ${theme} ${width}px overflow`).toBeLessThanOrEqual(1);
+      }
+    }
+
+    // Complete onboarding cleanly
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await completeOnboarding(page);
+
+    const postOnboardingRoutes = ['/', '/money', '/career', '/history', '/settings'] as const;
+
+    for (const theme of ['light', 'dark'] as const) {
+      await page.goto('/settings');
+      await page
+        .getByRole('group', { name: 'Theme' })
+        .getByRole('button', { name: new RegExp(`^${theme}$`, 'i') })
+        .click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: 860 });
+        for (const route of postOnboardingRoutes) {
+          await page.goto(route);
+          await expect(page.locator('#main-content')).toBeVisible();
+          await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+
+          const overflow = await page.evaluate(
+            () => document.documentElement.scrollWidth - window.innerWidth
+          );
+          expect(overflow, `${route} ${theme} ${width}px overflow`).toBeLessThanOrEqual(1);
+
+          // Save representative screenshots for visual review
+          if (
+            (route === '/' && width === 1280) ||
+            (route === '/' && theme === 'dark' && width === 390) ||
+            (route === '/money' && theme === 'dark' && width === 1280) ||
+            (route === '/career' && theme === 'dark' && width === 1280) ||
+            (route === '/history' && theme === 'dark' && width === 1280) ||
+            (route === '/settings' && theme === 'light' && width === 820)
+          ) {
+            const slug = route === '/' ? 'dashboard' : route.slice(1);
+            await page.screenshot({
+              path: `e2e/screenshots/${slug}-${theme}-${width}.png`,
+              fullPage: true,
+            });
+          }
+        }
+      }
+    }
+
+    await collectCspViolations(page, telemetry);
+    assertCleanTelemetry(telemetry, '6 routes x 2 themes x 3 widths');
+  });
+
+  test('keyboard flows (E expense, C close day, L career log, Ctrl+K palette) and refresh persistence', async ({
+    page,
+  }) => {
+    const telemetry = await attachTelemetry(page);
+    await page.setViewportSize({ width: 1280, height: 860 });
+    await completeOnboarding(page);
+
+    // 1. Press E -> type amount -> choose category -> Enter logs an expense
+    await page.keyboard.press('e');
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog).toBeVisible();
+    const amountInput = dialog.locator('input[type="number"]').first();
+    await expect(amountInput).toBeFocused();
+    await amountInput.fill('25.50');
+    await dialog.getByRole('radio', { name: /Transport/i }).click();
+    await amountInput.focus();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
+    await expect(page.getByText(/Logged .*25\.50 in Transport/i)).toBeVisible();
+
+    // 2. Press C -> close the day
+    await page.keyboard.press('c');
+    const closeDialog = page.locator('dialog[open]');
+    await expect(closeDialog).toBeVisible();
+    await closeDialog.getByRole('button', { name: /Close day/i }).click();
+    await expect(closeDialog.getByText(/Day closed|Day sealed|Closed/i).first()).toBeVisible();
+    await closeDialog.getByRole('button', { name: /Done|Close/i }).first().click();
+    await expect(closeDialog).toBeHidden();
+
+    // 3. Press L -> log a career day
+    await page.keyboard.press('l');
+    const careerDialog = page.locator('dialog[open]');
+    await expect(careerDialog).toBeVisible();
+    const descInput = careerDialog.locator('input[placeholder*="Built"], input[placeholder*="VPC"], textarea').first();
+    await descInput.fill('Built VPC subnet routing table and deployed Terraform module with automated checks');
+    await careerDialog.getByRole('button', { name: /Save & reveal score/i }).click();
+    await expect(careerDialog).toBeHidden();
+    await expect(page).toHaveURL(/\/career$/);
+    await expect(page.getByText(/Saved .*\/100/i)).toBeVisible();
+
+    // 4. Ctrl+K opens the command palette
+    await page.keyboard.press('Control+k');
+    const palette = page.getByRole('dialog', { name: 'Command palette' });
+    await expect(palette).toBeVisible();
+    await page.screenshot({
+      path: 'e2e/screenshots/command-palette-1280.png',
+    });
+    await page.keyboard.press('Escape');
+    await expect(palette).toBeHidden();
+
+    // 5. Refresh keeps persisted data in IndexedDB
+    await page.reload();
+    await expect(page).toHaveURL(/\/career$/);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.goto('/');
+    await expect(page.getByText(/Closed · Loss|Closed · Profit|Closed · No-spend/i)).toBeVisible();
+    await expect(page.getByText('Today closed')).toBeVisible();
+    await expect(page.getByText('Today logged')).toBeVisible();
+    await expect(page.getByText('4 / 7')).toBeVisible();
+
+    await collectCspViolations(page, telemetry);
+    assertCleanTelemetry(telemetry, 'keyboard flows & persistence');
+  });
+});

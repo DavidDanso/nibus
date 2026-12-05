@@ -1,5 +1,6 @@
 import { CalendarClock, TrendingDown, TrendingUp } from 'lucide-react';
 import { Card } from '../ui/Card';
+import { AnimatedMoney } from '../ui/AnimatedNumber';
 import { formatMoney } from '../../domain/currencies';
 import { formatDateWithYear } from '../../domain/dates';
 import type { CareerPeriodSummary } from '../../domain/history';
@@ -57,13 +58,13 @@ export function MoneyHistorySummaryCard({
             <div>
               <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Income</div>
               <div className="font-mono-num text-lg font-semibold mt-0.5">
-                {formatMoney(agg.income, agg.currency)}
+                <AnimatedMoney amount={agg.income} currency={agg.currency} />
               </div>
             </div>
             <div>
               <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Spent (Need + Want)</div>
               <div className="font-mono-num text-lg font-semibold mt-0.5">
-                {formatMoney(agg.spent, agg.currency)}
+                <AnimatedMoney amount={agg.spent} currency={agg.currency} />
               </div>
             </div>
             <div>
@@ -72,14 +73,13 @@ export function MoneyHistorySummaryCard({
                 className="font-mono-num text-lg font-semibold mt-0.5"
                 style={{ color: agg.net >= 0 ? 'var(--emerald-text)' : 'var(--crimson-text)' }}
               >
-                {agg.net > 0 ? '+' : ''}
-                {formatMoney(agg.net, agg.currency)}
+                <AnimatedMoney amount={agg.net} currency={agg.currency} showPlusSign />
               </div>
             </div>
             <div>
               <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Savings</div>
               <div className="font-mono-num text-lg font-semibold mt-0.5" style={{ color: 'var(--emerald-text)' }}>
-                {formatMoney(agg.savings, agg.currency)}
+                <AnimatedMoney amount={agg.savings} currency={agg.currency} />
               </div>
             </div>
           </div>

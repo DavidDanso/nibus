@@ -1,5 +1,6 @@
-import confetti from 'canvas-confetti';
-import type { MilestoneMomentId } from '../domain/types';
+import type { MilestoneMomentId, MotionLevel } from '../domain/types';
+import { normalizeConfettiOrigin } from '../motion/motion-logic';
+import { MOTION_LIMITS } from '../motion/tokens';
 
 export const MILESTONE_LABELS: Record<
   MilestoneMomentId,
@@ -23,24 +24,81 @@ export const MILESTONE_LABELS: Record<
   },
 };
 
+export interface MilestoneConfettiOptions {
+  motionLevel?: MotionLevel;
+  originElement?: HTMLElement | null;
+  particleCount?: number;
+  spread?: number;
+  dualEnds?: boolean;
+}
+
 /**
- * Fires a brief, restrained confetti burst ONLY for the 4 milestone moments.
- * Skips confetti entirely when prefers-reduced-motion is enabled.
+ * Fires a restrained, placed confetti burst ONLY for the 4 milestone moments,
+ * ONLY at motion level 'full', and dynamically loads canvas-confetti in its own lazy chunk.
+ * Uses emerald, teal, soft gold and white palette with low gravity and <= 80 particles total.
  */
-export function triggerMilestoneConfetti(): boolean {
+export async function triggerMilestoneConfetti(
+  options: MilestoneConfettiOptions = {}
+): Promise<boolean> {
   if (typeof window === 'undefined') return false;
-  const prefersReduced = window.matchMedia(
-    '(prefers-reduced-motion: reduce)'
-  ).matches;
+  const level = options.motionLevel ?? (document.documentElement.dataset.motion as MotionLevel | undefined) ?? 'full';
+  if (level !== 'full') return false;
+
+  const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (prefersReduced) return false;
 
+  const { default: confetti } = await import('canvas-confetti');
+  const viewport = { width: window.innerWidth, height: window.innerHeight };
+  const colors = [...MOTION_LIMITS.celebrationPalette];
+
+  if (options.dualEnds && options.originElement) {
+    const rect = options.originElement.getBoundingClientRect();
+    const leftOrigin = normalizeConfettiOrigin(
+      { left: rect.left, top: rect.top, width: 8, height: rect.height },
+      viewport
+    );
+    const rightOrigin = normalizeConfettiOrigin(
+      { left: rect.right - 8, top: rect.top, width: 8, height: rect.height },
+      viewport
+    );
+    const halfCount = Math.min(36, Math.floor((options.particleCount ?? 70) / 2));
+    void confetti({
+      particleCount: halfCount,
+      angle: 62,
+      spread: 48,
+      startVelocity: 26,
+      gravity: 0.65,
+      scalar: 0.85,
+      origin: leftOrigin,
+      colors,
+      disableForReducedMotion: true,
+    });
+    void confetti({
+      particleCount: halfCount,
+      angle: 118,
+      spread: 48,
+      startVelocity: 26,
+      gravity: 0.65,
+      scalar: 0.85,
+      origin: rightOrigin,
+      colors,
+      disableForReducedMotion: true,
+    });
+    return true;
+  }
+
+  const rect = options.originElement?.getBoundingClientRect() ?? null;
+  const origin = normalizeConfettiOrigin(rect, viewport);
+  const count = Math.min(MOTION_LIMITS.maxConfettiParticles, options.particleCount ?? 46);
+
   void confetti({
-    particleCount: 38,
-    spread: 52,
-    startVelocity: 26,
+    particleCount: count,
+    spread: options.spread ?? 56,
+    startVelocity: 24,
+    gravity: 0.65,
     scalar: 0.85,
-    origin: { y: 0.68 },
-    colors: ['#047857', '#0F766E', '#34D399', '#CBD5E1'],
+    origin,
+    colors,
     disableForReducedMotion: true,
   });
   return true;

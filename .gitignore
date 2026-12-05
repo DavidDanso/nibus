@@ -34,3 +34,8 @@ vitest-cache/
 .DS_Store
 Thumbs.db
 *.swp
+
+# Playwright E2E outputs
+test-results/
+playwright-report/
+e2e/screenshots/

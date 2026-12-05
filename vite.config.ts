@@ -23,9 +23,23 @@ export default defineConfig({
     headers: SECURITY_HEADERS,
   },
   build: {
+    // Never inline small font subsets as data: URIs so strict `font-src 'self'` CSP stays intact
+    assetsInlineLimit: 0,
     rollupOptions: {
       output: {
         manualChunks(id) {
+          if (
+            id.includes('node_modules/gsap') ||
+            id.includes('node_modules/@gsap')
+          ) {
+            return 'vendor-gsap';
+          }
+          if (id.includes('node_modules/cmdk')) {
+            return 'vendor-cmdk';
+          }
+          if (id.includes('node_modules/canvas-confetti')) {
+            return 'vendor-confetti';
+          }
           if (
             id.includes('node_modules/recharts') ||
             id.includes('node_modules/d3-') ||

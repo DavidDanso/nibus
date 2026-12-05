@@ -6,6 +6,7 @@ interface ShortcutsModalProps {
 }
 
 const SHORTCUTS = [
+  { key: 'Ctrl/Cmd + K', label: 'Open command palette', group: 'General' },
   { key: 'E', label: 'New expense', group: 'Money' },
   { key: 'I', label: 'New income', group: 'Money' },
   { key: 'C', label: 'Close the day', group: 'Money' },

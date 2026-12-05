@@ -15,6 +15,7 @@
   --bg-subtle: light-dark(#f1f3f5, #1b1f28);
   --bg-sidebar: light-dark(#f3f4f6, #0e1015);
   --bg-elevated: light-dark(#ffffff, #181c24);
+  --bg-glass: light-dark(rgba(255, 255, 255, 0.9), rgba(19, 22, 28, 0.88));
 
   --border-subtle: light-dark(#e2e6ec, #232834);
   --border-strong: light-dark(#cbd5e1, #343c4e);
@@ -42,13 +43,39 @@
   --amber-solid: light-dark(#b45309, #d97706);
   --amber-soft: light-dark(rgba(180, 83, 9, 0.1), rgba(251, 191, 36, 0.13));
 
-  --shadow-card: light-dark(
-    0 1px 2px rgba(15, 23, 42, 0.04),
-    0 1px 2px rgba(0, 0, 0, 0.35)
+  /* Subtle accent gradients for refined highlights */
+  --gradient-accent-subtle: light-dark(
+    linear-gradient(135deg, rgba(15, 118, 110, 0.08) 0%, rgba(20, 184, 166, 0.02) 100%),
+    linear-gradient(135deg, rgba(45, 212, 191, 0.12) 0%, rgba(15, 118, 110, 0.03) 100%)
   );
-  --shadow-modal: light-dark(
+  --gradient-emerald-subtle: light-dark(
+    linear-gradient(135deg, rgba(4, 120, 87, 0.09) 0%, rgba(16, 185, 129, 0.02) 100%),
+    linear-gradient(135deg, rgba(52, 211, 153, 0.13) 0%, rgba(4, 120, 87, 0.03) 100%)
+  );
+
+  /* Elevation scale */
+  --shadow-xs: light-dark(
+    0 1px 1px rgba(15, 23, 42, 0.03),
+    0 1px 1px rgba(0, 0, 0, 0.28)
+  );
+  --shadow-sm: light-dark(
+    0 1px 2px rgba(15, 23, 42, 0.05),
+    0 1px 3px rgba(0, 0, 0, 0.36)
+  );
+  --shadow-md: light-dark(
+    0 6px 16px -4px rgba(15, 23, 42, 0.08),
+    0 8px 24px -4px rgba(0, 0, 0, 0.48)
+  );
+  --shadow-lg: light-dark(
     0 20px 50px rgba(15, 23, 42, 0.16),
-    0 24px 60px rgba(0, 0, 0, 0.6)
+    0 24px 64px rgba(0, 0, 0, 0.65)
+  );
+  --shadow-card: var(--shadow-sm);
+  --shadow-modal: var(--shadow-lg);
+
+  --spotlight-border: light-dark(
+    rgba(15, 118, 110, 0.34),
+    rgba(45, 212, 191, 0.36)
   );
 
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -73,6 +100,7 @@
     -moz-osx-font-smoothing: grayscale;
     margin: 0;
     min-height: 100%;
+    overflow-x: clip;
   }
 
   * {
@@ -82,6 +110,7 @@
   :where(a, button, input, select, textarea, [tabindex]):focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
+    transition: outline-offset 150ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   button {
@@ -94,7 +123,6 @@
   :where(button, a, select, input[type="date"], input[type="number"], input[type="text"]) {
     min-height: 44px;
   }
-  /* Allow tiny icon-only tag remove buttons & calendar mini cells to opt out cleanly */
   .compact-target {
     min-height: unset;
   }
@@ -135,18 +163,265 @@ dialog:modal {
 
 dialog::backdrop {
   background: rgba(11, 13, 17, 0.56);
-  backdrop-filter: blur(3px);
+  backdrop-filter: blur(4px);
   overflow: hidden;
   overscroll-behavior: contain;
 }
 
+/* ==================== AMBIENT AURORA (FULL MOTION ONLY) ==================== */
+.aurora-orb {
+  position: absolute;
+  border-radius: 9999px;
+  filter: blur(72px);
+  pointer-events: none;
+  transform: translate3d(0, 0, 0);
+}
+
+.aurora-orb-1 {
+  width: 58vmax;
+  height: 58vmax;
+  top: -18vmax;
+  left: -12vmax;
+  animation: aurora-drift-1 64s ease-in-out infinite alternate;
+}
+
+.aurora-orb-2 {
+  width: 52vmax;
+  height: 52vmax;
+  top: 12vmax;
+  right: -16vmax;
+  animation: aurora-drift-2 78s ease-in-out infinite alternate;
+}
+
+.aurora-orb-3 {
+  width: 48vmax;
+  height: 48vmax;
+  bottom: -20vmax;
+  left: 24vmax;
+  animation: aurora-drift-3 88s ease-in-out infinite alternate;
+}
+
+@keyframes aurora-drift-1 {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(6vw, 4vh, 0) scale(1.06); }
+  100% { transform: translate3d(-3vw, 7vh, 0) scale(0.97); }
+}
+
+@keyframes aurora-drift-2 {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(-5vw, -4vh, 0) scale(1.05); }
+  100% { transform: translate3d(4vw, 5vh, 0) scale(0.96); }
+}
+
+@keyframes aurora-drift-3 {
+  0% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(5vw, -5vh, 0) scale(1.04); }
+  100% { transform: translate3d(-4vw, -2vh, 0) scale(0.98); }
+}
+
+:root[data-tab-hidden="true"] .aurora-orb,
+:root[data-motion="off"] .aurora-orb,
+:root[data-motion="subtle"] .aurora-orb {
+  animation-play-state: paused !important;
+}
+
+/* ==================== DEPTH CARD SPOTLIGHT + TILT ==================== */
+.nimbus-depth-card {
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease-out;
+  transform-style: preserve-3d;
+}
+
+.nimbus-depth-card::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  opacity: var(--spot-opacity, 0);
+  transition: opacity 220ms ease-out;
+  background: radial-gradient(
+    240px circle at var(--spot-x, 50%) var(--spot-y, 50%),
+    var(--spotlight-border),
+    transparent 70%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+.nimbus-depth-card:hover {
+  box-shadow: var(--shadow-md);
+}
+
+/* ==================== TACTILE BUTTONS & PRIMARY SHEEN ==================== */
+.btn-tactile {
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms ease-out, background-color 150ms ease-out;
+}
+
+:root:not([data-motion="off"]) .btn-tactile:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+.btn-primary-sheen {
+  position: relative;
+  overflow: hidden;
+}
+
+:root:not([data-motion="off"]) .btn-primary-sheen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.22) 48%,
+    transparent 76%
+  );
+  transform: translate3d(-120%, 0, 0);
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root:not([data-motion="off"]) .btn-primary-sheen:hover:not(:disabled)::after {
+  transform: translate3d(120%, 0, 0);
+}
+
+/* ==================== SKELETON SHIMMER (TRANSFORM-ONLY, ZERO CLS) ==================== */
+.skeleton-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+:root:not([data-motion="off"]) .skeleton-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    light-dark(rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0.08)) 50%,
+    transparent 100%
+  );
+  transform: translate3d(-100%, 0, 0);
+  animation: nimbus-shimmer 1.6s ease-in-out infinite;
+}
+
+@keyframes nimbus-shimmer {
+  100% {
+    transform: translate3d(100%, 0, 0);
+  }
+}
+
+/* ==================== STREAK FLAME FLICKER (FULL MOTION ONLY) ==================== */
+:root[data-motion="full"]:not([data-tab-hidden="true"]) .flame-flicker {
+  transform-origin: 50% 88%;
+  animation: nimbus-flame-flicker 2.8s ease-in-out infinite alternate;
+}
+
+@keyframes nimbus-flame-flicker {
+  0% { transform: scale(1) rotate(-1.2deg); opacity: 0.94; }
+  50% { transform: scale(1.04, 0.97) rotate(1.1deg); opacity: 1; }
+  100% { transform: scale(0.98, 1.03) rotate(-0.6deg); opacity: 0.96; }
+}
+
+/* ==================== JOURNEY & XP SHIMMER SWEEP ==================== */
+:root[data-motion="full"]:not([data-tab-hidden="true"]) .bar-sheen-sweep {
+  position: relative;
+  overflow: hidden;
+}
+
+:root[data-motion="full"]:not([data-tab-hidden="true"]) .bar-sheen-sweep::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    95deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.28) 50%,
+    transparent 80%
+  );
+  transform: translate3d(-120%, 0, 0);
+  animation: nimbus-bar-sweep 4.2s ease-in-out infinite;
+}
+
+@keyframes nimbus-bar-sweep {
+  0%, 55% { transform: translate3d(-120%, 0, 0); }
+  100% { transform: translate3d(130%, 0, 0); }
+}
+
+/* ==================== COMMAND PALETTE (CMDK) ==================== */
+[cmdk-group-heading] {
+  padding: 6px 12px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* ==================== VIEW TRANSITIONS API ==================== */
+:root[data-vt="route"] #main-content {
+  view-transition-name: nimbus-main;
+}
+
+:root[data-vt="route"]::view-transition-old(nimbus-main) {
+  animation: vt-route-out 180ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+:root[data-vt="route"]::view-transition-new(nimbus-main) {
+  animation: vt-route-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes vt-route-out {
+  from { opacity: 1; transform: translate3d(0, 0, 0); }
+  to { opacity: 0; transform: translate3d(0, -6px, 0); }
+}
+
+@keyframes vt-route-in {
+  from { opacity: 0; transform: translate3d(0, 8px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+:root[data-vt="theme"]::view-transition-old(root),
+:root[data-vt="theme"]::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+:root[data-vt="theme"]::view-transition-new(root) {
+  animation: vt-theme-reveal 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes vt-theme-reveal {
+  from {
+    clip-path: circle(0px at var(--vt-x, 50%) var(--vt-y, 50%));
+  }
+  to {
+    clip-path: circle(var(--vt-r, 140vmax) at var(--vt-x, 50%) var(--vt-y, 50%));
+  }
+}
+
+/* ==================== MOTION OFF & REDUCED MOTION SAFETY ==================== */
+:root[data-motion="off"] *,
+:root[data-motion="off"] *::before,
+:root[data-motion="off"] *::after {
+  animation: none !important;
+  transition-duration: 0ms !important;
+  scroll-behavior: auto !important;
+}
+
+:root[data-motion="off"]::view-transition-group(*),
+:root[data-motion="off"]::view-transition-old(*),
+:root[data-motion="off"]::view-transition-new(*) {
+  animation: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
   }
 }

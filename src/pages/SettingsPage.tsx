@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { Dialog } from '../components/ui/Dialog';
+import { SuccessMorphButton } from '../components/ui/MotionButton';
 import { PageSkeleton } from '../components/ui/Skeleton';
 import { CategoryIcon } from '../components/money/CategoryIcon';
 import { APP_CONFIG } from '../config/app-config';
@@ -39,7 +40,9 @@ import { roundMoney } from '../domain/money-math';
 import { useStoragePersistence } from '../hooks/useStoragePersistence';
 import { useTheme } from '../hooks/useTheme';
 import { useToday } from '../hooks/useToday';
-import type { CurrencyCode, ExpenseType, ThemePreference } from '../domain/types';
+import { useMotionLevel } from '../motion/MotionProvider';
+import { switchThemeWithReveal } from '../motion/view-transitions';
+import type { CurrencyCode, ExpenseType, MotionLevel, ThemePreference } from '../domain/types';
 
 const CUSTOM_COLORS = ['#0F766E', '#2563EB', '#7C3AED', '#DB2777', '#D97706', '#059669'];
 
@@ -63,6 +66,7 @@ export function SettingsPage() {
   });
 
   const { theme, systemScheme, setTheme } = useTheme(settings?.theme ?? 'system');
+  const { level: effectiveMotionLevel, osPrefersReduced } = useMotionLevel();
   const storage = useStoragePersistence(false);
 
   const [capInput, setCapInput] = useState('');
@@ -204,6 +208,11 @@ export function SettingsPage() {
     await db.settings.update('default', { sound: !settings.sound });
   };
 
+  const handleMotionLevelChange = async (next: MotionLevel) => {
+    if (osPrefersReduced && next === 'full') return;
+    await db.settings.update('default', { motionLevel: next });
+  };
+
   const handleExport = async () => {
     setBackupMessage(null);
     setImportError(null);
@@ -312,8 +321,17 @@ export function SettingsPage() {
                 key={opt.value}
                 type="button"
                 aria-pressed={active}
-                onClick={() => void setTheme(opt.value)}
-                className="flex items-center gap-3 rounded-lg border px-4 py-3 text-left transition-colors"
+                onClick={(e) => {
+                  const btn = e.currentTarget;
+                  switchThemeWithReveal(
+                    () => {
+                      void setTheme(opt.value);
+                    },
+                    effectiveMotionLevel,
+                    btn
+                  );
+                }}
+                className="btn-tactile flex items-center gap-3 rounded-lg border px-4 py-3 text-left transition-colors"
                 style={{
                   backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-canvas)',
                   borderColor: active ? 'var(--accent-solid)' : 'var(--border-subtle)',
@@ -335,6 +353,87 @@ export function SettingsPage() {
               </button>
             );
           })}
+        </div>
+
+        {/* Motion level control */}
+        <div
+          className="space-y-3 border-t pt-4"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div>
+              <div className="text-sm font-medium">Motion</div>
+              <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                Control ambient depth, sequences, and transitions. Reduced motion in your OS overrides Full automatically.
+              </div>
+            </div>
+            <span className="font-mono-num text-xs" style={{ color: 'var(--text-muted)' }}>
+              Active:{' '}
+              <strong style={{ color: 'var(--text-primary)' }}>
+                {effectiveMotionLevel[0].toUpperCase() + effectiveMotionLevel.slice(1)}
+              </strong>
+            </span>
+          </div>
+
+          <div
+            className="grid grid-cols-1 sm:grid-cols-3 gap-2.5"
+            role="group"
+            aria-label="Motion level"
+          >
+            {(
+              [
+                {
+                  value: 'full' as const,
+                  label: 'Full',
+                  detail: 'Ambient aurora, card depth, timelines, and placed milestones',
+                },
+                {
+                  value: 'subtle' as const,
+                  label: 'Subtle',
+                  detail: 'Transitions, feedback, and rolling numbers only — no ambient loops',
+                },
+                {
+                  value: 'off' as const,
+                  label: 'Off',
+                  detail: 'Instant state changes, static cards, and plain numerals',
+                },
+              ] as const
+            ).map((opt) => {
+              const disabled = osPrefersReduced && opt.value === 'full';
+              const active = effectiveMotionLevel === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  disabled={disabled}
+                  aria-pressed={active}
+                  data-testid={`motion-level-${opt.value}`}
+                  onClick={() => void handleMotionLevelChange(opt.value)}
+                  className="btn-tactile flex flex-col items-start rounded-lg border px-3.5 py-2.5 text-left transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                  style={{
+                    backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-canvas)',
+                    borderColor: active ? 'var(--accent-solid)' : 'var(--border-subtle)',
+                  }}
+                >
+                  <span
+                    className="text-sm font-medium"
+                    style={{ color: active ? 'var(--accent-text)' : 'var(--text-primary)' }}
+                  >
+                    {opt.label}
+                  </span>
+                  <span className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                    {opt.detail}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {osPrefersReduced && (
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              Your operating system requests reduced motion, so Nimbus defaults to Off. You may raise it to at most Subtle here.
+            </p>
+          )}
         </div>
 
         <div
@@ -612,16 +711,14 @@ export function SettingsPage() {
                     Clear
                   </button>
                 )}
-                <button
+                <SuccessMorphButton
                   type="submit"
-                  className="rounded-lg px-3.5 py-1.5 text-xs font-medium"
-                  style={{
-                    backgroundColor: 'var(--accent-solid)',
-                    color: 'var(--accent-solid-fg)',
-                  }}
+                  succeeded={capSaved}
+                  successLabel="Saved"
+                  className="px-3.5 py-1.5 text-xs"
                 >
-                  {capSaved ? 'Saved' : 'Save cap'}
-                </button>
+                  Save cap
+                </SuccessMorphButton>
               </div>
             </div>
           </form>

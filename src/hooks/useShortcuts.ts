@@ -8,6 +8,7 @@ export interface ShortcutHandlers {
   onGoCareer: () => void;
   onGoHistory: () => void;
   onToggleHelp: () => void;
+  onToggleCommandPalette: () => void;
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -23,6 +24,13 @@ export function useShortcuts(handlers: ShortcutHandlers, enabled: boolean = true
     if (!enabled) return;
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      // Ctrl/Cmd + K opens/closes the command palette globally
+      if ((event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        handlers.onToggleCommandPalette();
+        return;
+      }
+
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (isEditableTarget(event.target)) return;
 
@@ -34,8 +42,8 @@ export function useShortcuts(handlers: ShortcutHandlers, enabled: boolean = true
         return;
       }
 
-      // Avoid triggering single-letter shortcuts if a modal dialog is open
-      if (document.querySelector('dialog[open]')) return;
+      // Avoid triggering single-letter shortcuts if a modal dialog or command palette is open
+      if (document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
 
       switch (key.toLowerCase()) {
         case 'e':

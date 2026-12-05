@@ -10,6 +10,8 @@ export type CurrencyCode =
 
 export type ThemePreference = 'light' | 'dark' | 'system';
 
+export type MotionLevel = 'full' | 'subtle' | 'off';
+
 export type ExpenseType = 'need' | 'want' | 'savings';
 
 export type ActivityMode = 'build' | 'practice' | 'study';
@@ -67,6 +69,7 @@ export interface Settings {
   dailyCap: number | null;
   restTokensPerWeek: number; // default 1, 0 = strict mode
   theme: ThemePreference;
+  motionLevel?: MotionLevel;
   sound: boolean; // off by default
   xp: number;
   level: 1 | 2 | 3 | 4 | 5;

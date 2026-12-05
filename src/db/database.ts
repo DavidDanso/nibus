@@ -51,6 +51,7 @@ export function createDefaultSettings(today: string = getLocalToday()): Settings
     dailyCap: null,
     restTokensPerWeek: APP_CONFIG.defaults.restTokensPerWeek,
     theme: 'system',
+    motionLevel: 'full',
     sound: false,
     xp: 0,
     level: 1,

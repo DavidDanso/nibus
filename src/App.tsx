@@ -14,19 +14,25 @@ import {
   useLocation,
   useNavigate,
 } from 'react-router-dom';
-import { MotionConfig } from 'framer-motion';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, ensureDatabaseSeeded } from './db/database';
 import { syncEndedPeriodAdvice } from './db/advice-actions';
+import { downloadNimbusBackup } from './db/backup';
 import { syncProgression } from './db/progression-actions';
 import { formatMoney } from './domain/currencies';
-import { computeDayTotals } from './domain/money';
-import type { MilestoneMomentId } from './domain/types';
+import { computeDailyCapStatus, computeDayTotals } from './domain/money';
+import type { MilestoneMomentId, MotionLevel, Settings, ThemePreference } from './domain/types';
 import { useTheme } from './hooks/useTheme';
 import { useShortcuts } from './hooks/useShortcuts';
 import { TodayProvider, useToday } from './hooks/useToday';
 import { useStoragePersistence } from './hooks/useStoragePersistence';
 import { playSubtleSound } from './hooks/useSound';
+import { MotionProvider, useMotionLevel } from './motion/MotionProvider';
+import { ambientTone } from './motion/motion-logic';
+import {
+  navigateWithViewTransition,
+  switchThemeWithReveal,
+} from './motion/view-transitions';
 import { MILESTONE_LABELS, triggerMilestoneConfetti } from './utils/celebration';
 import { AppShell } from './components/layout/AppShell';
 import { ShortcutsModal } from './components/layout/ShortcutsModal';
@@ -42,6 +48,7 @@ const MoneyPage = lazy(() => import('./pages/MoneyPage'));
 const CareerPage = lazy(() => import('./pages/CareerPage'));
 const HistoryPage = lazy(() => import('./pages/HistoryPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const CommandPalette = lazy(() => import('./components/layout/CommandPalette'));
 
 const ROUTE_TITLES: Record<string, string> = {
   '/': 'Dashboard | Nimbus',
@@ -52,18 +59,25 @@ const ROUTE_TITLES: Record<string, string> = {
   '/onboarding': 'Setup | Nimbus',
 };
 
-function NimbusRoutes() {
+interface NimbusAppContentProps {
+  settings: Settings;
+}
+
+function NimbusAppContent({ settings }: NimbusAppContentProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const today = useToday();
+  const { level: motionLevel } = useMotionLevel();
+  const { resolvedTheme, setTheme } = useTheme(settings.theme ?? 'system');
 
-  const [seeded, setSeeded] = useState(false);
-  const [storageBlocked, setStorageBlocked] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteMounted, setPaletteMounted] = useState(false);
   const [statusBanner, setStatusBanner] = useState<string | null>(null);
   const [milestoneBanner, setMilestoneBanner] = useState<{
     title: string;
     subtitle: string;
+    isBadge?: boolean;
   } | null>(null);
 
   const [quickAddState, setQuickAddState] = useState<{
@@ -90,27 +104,39 @@ function NimbusRoutes() {
 
   const [completionModalOpen, setCompletionModalOpen] = useState(false);
 
-  useEffect(() => {
-    void ensureDatabaseSeeded()
-      .then(() => setSeeded(true))
-      .catch(() => setStorageBlocked(true));
-  }, []);
-
-  const settings = useLiveQuery(
-    () => (seeded ? db.settings.get('default') : undefined),
-    [seeded],
-    undefined
-  );
   const activeGoal = useLiveQuery(
-    () => (seeded ? db.goals.where('status').equals('active').first() : undefined),
-    [seeded],
-    undefined
+    () => db.goals.where('status').equals('active').first(),
+    []
   );
 
-  useTheme(settings?.theme ?? 'system');
+  // Live query for today's state to drive AmbientAurora tone cleanly
+  const todaySnapshot = useLiveQuery(async () => {
+    const [mDay, gDay] = await Promise.all([
+      db.moneyDays.get(today),
+      db.goalDays.get(today),
+    ]);
+    return { mDay, gDay };
+  }, [today]);
 
-  const isOnboarded = Boolean(settings?.onboardingCompleted);
-  const soundEnabled = Boolean(settings?.sound);
+  const auroraTone = useMemo(() => {
+    const mDay = todaySnapshot?.mDay;
+    const gDay = todaySnapshot?.gDay;
+    const totals = mDay ? computeDayTotals(mDay) : null;
+    const capStatus =
+      settings.dailyCap !== null
+        ? computeDailyCapStatus(totals?.spent ?? 0, settings.dailyCap)
+        : null;
+
+    return ambientTone({
+      todayCareerResult: gDay?.result ?? null,
+      todayMoneyNet: totals?.net ?? null,
+      todayMoneyHasEntries: Boolean(totals && (totals.entryCount > 0 || mDay?.closed)),
+      capRatio: capStatus?.ratio ?? null,
+    });
+  }, [todaySnapshot, settings.dailyCap]);
+
+  const isOnboarded = Boolean(settings.onboardingCompleted);
+  const soundEnabled = Boolean(settings.sound);
 
   // Request persistent storage automatically once onboarding is completed
   useStoragePersistence(isOnboarded);
@@ -119,20 +145,35 @@ function NimbusRoutes() {
     document.title = ROUTE_TITLES[location.pathname] ?? 'Nimbus';
   }, [location.pathname]);
 
+  const goToRoute = useCallback(
+    (path: string) => {
+      setStatusBanner(null);
+      navigateWithViewTransition(navigate, path, motionLevel);
+    },
+    [navigate, motionLevel]
+  );
+
   const celebrateMilestones = useCallback(
-    (milestones: readonly MilestoneMomentId[]) => {
+    (milestones: readonly MilestoneMomentId[], originSelector?: string) => {
       if (milestones.length === 0) return;
       const primary = milestones[0];
-      triggerMilestoneConfetti();
+      const originElement = originSelector
+        ? document.querySelector<HTMLElement>(originSelector)
+        : document.querySelector<HTMLElement>('[data-confetti-origin="journey"], [data-confetti-origin="money"], [data-confetti-origin="badge"]');
+      void triggerMilestoneConfetti({
+        motionLevel,
+        originElement,
+        dualEnds: primary === 'goal_completion',
+      });
       playSubtleSound(soundEnabled, 'milestone');
       setMilestoneBanner(MILESTONE_LABELS[primary]);
     },
-    [soundEnabled]
+    [soundEnabled, motionLevel]
   );
 
   // Sync ended-period advice and progression on app open and on midnight rollover
   useEffect(() => {
-    if (!seeded || !isOnboarded) return;
+    if (!isOnboarded) return;
     void (async () => {
       await syncEndedPeriodAdvice(today);
       const prog = await syncProgression({ today });
@@ -140,11 +181,57 @@ function NimbusRoutes() {
         celebrateMilestones(prog.newMilestones);
       }
     })();
-  }, [seeded, isOnboarded, today, celebrateMilestones]);
+  }, [isOnboarded, today, celebrateMilestones]);
 
   const showToast = useCallback((msg: string) => {
     setStatusBanner(msg);
   }, []);
+
+  const openCommandPalette = useCallback(() => {
+    setPaletteMounted(true);
+    setPaletteOpen((prev) => !prev);
+  }, []);
+
+  const handleQuickToggleTheme = useCallback(
+    (originEl: HTMLElement | null) => {
+      const next: ThemePreference = resolvedTheme === 'dark' ? 'light' : 'dark';
+      switchThemeWithReveal(
+        () => {
+          void setTheme(next);
+        },
+        motionLevel,
+        originEl
+      );
+    },
+    [resolvedTheme, setTheme, motionLevel]
+  );
+
+  const handleSetThemeFromPalette = useCallback(
+    (next: ThemePreference) => {
+      switchThemeWithReveal(
+        () => {
+          void setTheme(next);
+        },
+        motionLevel,
+        null
+      );
+    },
+    [setTheme, motionLevel]
+  );
+
+  const handleChangeMotionLevel = useCallback(
+    (next: MotionLevel) => {
+      void db.settings.update('default', { motionLevel: next });
+      showToast(`Motion set to ${next[0].toUpperCase()}${next.slice(1)}.`);
+    },
+    [showToast]
+  );
+
+  const handleExportBackupFromPalette = useCallback(() => {
+    void downloadNimbusBackup(today).then(() => {
+      showToast(`Exported nimbus-backup-${today}.json.`);
+    });
+  }, [today, showToast]);
 
   const openQuickExpense = useCallback((date?: string) => {
     setQuickAddState({ open: true, mode: 'expense', date });
@@ -164,13 +251,13 @@ function NimbusRoutes() {
   const openCareerLog = useCallback(
     (date?: string) => {
       if (!activeGoal) {
-        navigate('/career');
+        goToRoute('/career');
         showToast('Your current goal is complete. Set your next goal on the Career page.');
         return;
       }
       setCareerLogState({ open: true, date: date ?? today });
     },
-    [activeGoal, navigate, showToast, today]
+    [activeGoal, goToRoute, showToast, today]
   );
 
   const shortcutHandlers = useMemo(
@@ -179,32 +266,15 @@ function NimbusRoutes() {
       onNewIncome: () => openQuickIncome(),
       onCloseDay: () => openCloseDay(),
       onLogCareer: () => openCareerLog(),
-      onGoCareer: () => {
-        setStatusBanner(null);
-        navigate('/career');
-      },
-      onGoHistory: () => {
-        setStatusBanner(null);
-        navigate('/history');
-      },
+      onGoCareer: () => goToRoute('/career'),
+      onGoHistory: () => goToRoute('/history'),
       onToggleHelp: () => setShortcutsOpen((open) => !open),
+      onToggleCommandPalette: openCommandPalette,
     }),
-    [navigate, openCareerLog, openCloseDay, openQuickExpense, openQuickIncome]
+    [goToRoute, openCareerLog, openCloseDay, openCommandPalette, openQuickExpense, openQuickIncome]
   );
 
   useShortcuts(shortcutHandlers, isOnboarded);
-
-  if (storageBlocked) {
-    return <StorageUnavailableScreen />;
-  }
-
-  if (!seeded || !settings) {
-    return (
-      <div className="mx-auto max-w-[1160px] px-4 py-10">
-        <PageSkeleton />
-      </div>
-    );
-  }
 
   if (!settings.onboardingCompleted) {
     return (
@@ -226,6 +296,10 @@ function NimbusRoutes() {
   return (
     <>
       <AppShell
+        auroraTone={auroraTone}
+        resolvedTheme={resolvedTheme}
+        onQuickToggleTheme={handleQuickToggleTheme}
+        onOpenCommandPalette={openCommandPalette}
         onOpenShortcuts={() => setShortcutsOpen(true)}
         statusBanner={statusBanner}
         onDismissBanner={() => setStatusBanner(null)}
@@ -304,7 +378,7 @@ function NimbusRoutes() {
         onClose={() => setCloseDayState((s) => ({ ...s, open: false }))}
         onClosed={(closedDay, walletCheck, progression) => {
           if (progression.newMilestones.length > 0) {
-            celebrateMilestones(progression.newMilestones);
+            celebrateMilestones(progression.newMilestones, '[data-confetti-origin="money"]');
           } else {
             playSubtleSound(soundEnabled, 'save');
           }
@@ -342,12 +416,12 @@ function NimbusRoutes() {
               isGreen: goalDay.result === 'green',
             });
             if (location.pathname !== '/history') {
-              navigate('/career');
+              goToRoute('/career');
             }
 
             const newMilestones = progression?.newMilestones ?? [];
             if (newMilestones.length > 0) {
-              celebrateMilestones(newMilestones);
+              celebrateMilestones(newMilestones, '[data-confetti-origin="journey"]');
             } else if (goalDay.result === 'green') {
               playSubtleSound(soundEnabled, 'green');
             } else {
@@ -372,7 +446,66 @@ function NimbusRoutes() {
         open={shortcutsOpen}
         onClose={() => setShortcutsOpen(false)}
       />
+
+      {paletteMounted && (
+        <Suspense fallback={null}>
+          <CommandPalette
+            open={paletteOpen}
+            onClose={() => setPaletteOpen(false)}
+            today={today}
+            currentTheme={settings.theme}
+            resolvedTheme={resolvedTheme}
+            currentMotionLevel={motionLevel}
+            onNavigate={goToRoute}
+            onNewExpense={() => openQuickExpense()}
+            onNewIncome={() => openQuickIncome()}
+            onCloseDay={() => openCloseDay()}
+            onLogCareer={() => openCareerLog()}
+            onJumpToHistoryDate={(date) => goToRoute(`/history?date=${date}`)}
+            onToggleTheme={handleSetThemeFromPalette}
+            onChangeMotionLevel={handleChangeMotionLevel}
+            onExportBackup={handleExportBackupFromPalette}
+          />
+        </Suspense>
+      )}
     </>
+  );
+}
+
+function NimbusRoot() {
+  const [seeded, setSeeded] = useState(false);
+  const [storageBlocked, setStorageBlocked] = useState(false);
+
+  useEffect(() => {
+    void ensureDatabaseSeeded()
+      .then(() => setSeeded(true))
+      .catch(() => setStorageBlocked(true));
+  }, []);
+
+  const settings = useLiveQuery(
+    () => (seeded ? db.settings.get('default') : undefined),
+    [seeded],
+    undefined
+  );
+
+  if (storageBlocked) {
+    return <StorageUnavailableScreen />;
+  }
+
+  if (!seeded || !settings) {
+    return (
+      <MotionProvider userMotionLevel="full">
+        <div className="mx-auto max-w-[1160px] px-4 py-10">
+          <PageSkeleton />
+        </div>
+      </MotionProvider>
+    );
+  }
+
+  return (
+    <MotionProvider userMotionLevel={settings.motionLevel}>
+      <NimbusAppContent settings={settings} />
+    </MotionProvider>
   );
 }
 
@@ -380,11 +513,9 @@ export function App() {
   return (
     <ErrorBoundary>
       <TodayProvider>
-        <MotionConfig reducedMotion="user">
-          <BrowserRouter>
-            <NimbusRoutes />
-          </BrowserRouter>
-        </MotionConfig>
+        <BrowserRouter>
+          <NimbusRoot />
+        </BrowserRouter>
       </TodayProvider>
     </ErrorBoundary>
   );

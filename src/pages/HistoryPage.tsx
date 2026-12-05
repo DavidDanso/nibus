@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   CalendarClock,
@@ -78,10 +79,22 @@ export function HistoryPage({
   onLogCareer,
 }: HistoryPageProps) {
   const today = useToday();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [feature, setFeature] = useState<HistoryFeature>(sessionFeature);
   const [period, setPeriod] = useState<HistoryPeriod>(sessionPeriod);
   const [anchorDate, setAnchorDate] = useState(today);
   const [drawerDate, setDrawerDate] = useState<string | null>(null);
+
+  // Support Command Palette "Jump to date in History" via /history?date=YYYY-MM-DD
+  useEffect(() => {
+    const paramDate = searchParams.get('date');
+    if (paramDate && /^\d{4}-\d{2}-\d{2}$/.test(paramDate)) {
+      setAnchorDate(paramDate);
+      setPeriod('month');
+      setDrawerDate(paramDate);
+      setSearchParams({}, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   useEffect(() => {
     sessionFeature = feature;

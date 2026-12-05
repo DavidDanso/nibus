@@ -9,6 +9,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
+import { AnimatedMoney } from '../components/ui/AnimatedNumber';
 import { CoachNoteCard } from '../components/advice/CoachNoteCard';
 import { CategoryIcon } from '../components/money/CategoryIcon';
 import { DailyCapRing } from '../components/money/DailyCapRing';
@@ -388,13 +389,13 @@ export function MoneyPage({
                   <div>
                     <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Income</div>
                     <div className="font-mono-num text-lg font-semibold mt-0.5">
-                      {formatMoney(dayTotals.income, currency)}
+                      <AnimatedMoney amount={dayTotals.income} currency={currency} />
                     </div>
                   </div>
                   <div>
                     <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Need + Want</div>
                     <div className="font-mono-num text-lg font-semibold mt-0.5">
-                      {formatMoney(dayTotals.spent, currency)}
+                      <AnimatedMoney amount={dayTotals.spent} currency={currency} />
                     </div>
                   </div>
                   <div>
@@ -403,20 +404,21 @@ export function MoneyPage({
                       className="font-mono-num text-lg font-semibold mt-0.5"
                       style={{ color: 'var(--emerald-text)' }}
                     >
-                      {formatMoney(dayTotals.savings, currency)}
+                      <AnimatedMoney amount={dayTotals.savings} currency={currency} />
                     </div>
                   </div>
                   <div>
                     <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Day Result</div>
                     <div
+                      data-flip-money-total="true"
+                      data-confetti-origin="money"
                       className="font-mono-num text-lg font-semibold mt-0.5"
                       style={{
                         color:
                           dayTotals.net >= 0 ? 'var(--emerald-text)' : 'var(--crimson-text)',
                       }}
                     >
-                      {dayTotals.net > 0 ? '+' : ''}
-                      {formatMoney(dayTotals.net, currency)}
+                      <AnimatedMoney amount={dayTotals.net} currency={currency} showPlusSign />
                     </div>
                   </div>
                 </div>

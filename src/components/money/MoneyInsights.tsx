@@ -1,6 +1,7 @@
 import { AlertTriangle, PiggyBank, TrendingDown, TrendingUp } from 'lucide-react';
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts';
 import { Card } from '../ui/Card';
+import { AnimatedMoney } from '../ui/AnimatedNumber';
 import { formatMoney } from '../../domain/currencies';
 import { formatDateWithYear } from '../../domain/dates';
 import type { MoneyPeriodSummary } from '../../domain/money';
@@ -82,19 +83,19 @@ export function MoneyInsights({
 
           {/* Core KPI Grid */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <Card className="space-y-1">
+            <Card interactive className="space-y-1">
               <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Income</div>
               <div className="font-mono-num text-xl font-semibold">
-                {formatMoney(agg.income, agg.currency)}
+                <AnimatedMoney amount={agg.income} currency={agg.currency} />
               </div>
             </Card>
-            <Card className="space-y-1">
+            <Card interactive className="space-y-1">
               <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Spent (Need + Want)</div>
               <div className="font-mono-num text-xl font-semibold">
-                {formatMoney(agg.spent, agg.currency)}
+                <AnimatedMoney amount={agg.spent} currency={agg.currency} />
               </div>
             </Card>
-            <Card className="space-y-1">
+            <Card interactive className="space-y-1">
               <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Net result</div>
               <div
                 className="font-mono-num text-xl font-semibold"
@@ -102,17 +103,16 @@ export function MoneyInsights({
                   color: agg.net >= 0 ? 'var(--emerald-text)' : 'var(--crimson-text)',
                 }}
               >
-                {agg.net > 0 ? '+' : ''}
-                {formatMoney(agg.net, agg.currency)}
+                <AnimatedMoney amount={agg.net} currency={agg.currency} showPlusSign />
               </div>
             </Card>
-            <Card className="space-y-1">
+            <Card interactive className="space-y-1">
               <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Savings</div>
               <div
                 className="font-mono-num text-xl font-semibold"
                 style={{ color: 'var(--emerald-text)' }}
               >
-                {formatMoney(agg.savings, agg.currency)}
+                <AnimatedMoney amount={agg.savings} currency={agg.currency} />
               </div>
             </Card>
           </div>

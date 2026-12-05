@@ -43,6 +43,7 @@ export type BackupValidationResult =
   | { ok: false; error: string };
 
 const VALID_CURRENCIES = new Set<string>(SUPPORTED_CURRENCIES.map((c) => c.code));
+const VALID_MOTION_LEVELS = new Set<string>(['full', 'subtle', 'off']);
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -153,6 +154,16 @@ export function validateBackupJson(rawText: string): BackupValidationResult {
     return {
       ok: false,
       error: 'Backup settings record is invalid or uses an unsupported currency.',
+    };
+  }
+  if (
+    firstSettings.motionLevel !== undefined &&
+    (typeof firstSettings.motionLevel !== 'string' ||
+      !VALID_MOTION_LEVELS.has(firstSettings.motionLevel))
+  ) {
+    return {
+      ok: false,
+      error: 'Backup settings record has an invalid motionLevel value.',
     };
   }
 

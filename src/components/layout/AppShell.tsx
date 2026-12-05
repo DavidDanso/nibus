@@ -1,25 +1,40 @@
-import { useState, type ReactNode } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { useState, type MouseEvent, type ReactNode } from 'react';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   Award,
   CalendarClock,
   HelpCircle,
   LayoutDashboard,
+  Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  Search,
   Settings,
+  Sun,
   Target,
   Wallet,
 } from 'lucide-react';
+import { AmbientAurora } from './AmbientAurora';
 import { SidebarXpBar } from './SidebarXpBar';
+import type { AmbientTone } from '../../motion/motion-logic';
+import { useMotionLevel } from '../../motion/MotionProvider';
+import { MOTION_DURATIONS, MOTION_EASINGS, MOTION_SPRINGS } from '../../motion/tokens';
+import {
+  navigateWithViewTransition,
+  supportsViewTransitions,
+} from '../../motion/view-transitions';
 
 interface AppShellProps {
   children: ReactNode;
+  auroraTone: AmbientTone;
+  resolvedTheme: 'light' | 'dark';
+  onQuickToggleTheme: (originEl: HTMLElement | null) => void;
+  onOpenCommandPalette: () => void;
   onOpenShortcuts: () => void;
   statusBanner?: string | null;
   onDismissBanner?: () => void;
-  milestoneBanner?: { title: string; subtitle: string } | null;
+  milestoneBanner?: { title: string; subtitle: string; isBadge?: boolean } | null;
   onDismissMilestone?: () => void;
 }
 
@@ -52,6 +67,10 @@ function NimbusMark() {
 
 export function AppShell({
   children,
+  auroraTone,
+  resolvedTheme,
+  onQuickToggleTheme,
+  onOpenCommandPalette,
   onOpenShortcuts,
   statusBanner,
   onDismissBanner,
@@ -60,9 +79,34 @@ export function AppShell({
 }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(false);
   const location = useLocation();
+  const navigate = useNavigate();
+  const { level } = useMotionLevel();
+
+  const useVt = supportsViewTransitions() && level !== 'off';
+  const useFallbackRouteMotion = !supportsViewTransitions() && level !== 'off';
+
+  const handleNavClick = (to: string) => (e: MouseEvent<HTMLAnchorElement>) => {
+    if (
+      e.defaultPrevented ||
+      e.button !== 0 ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.shiftKey ||
+      e.altKey
+    ) {
+      return;
+    }
+    if (location.pathname === to) return;
+    if (useVt) {
+      e.preventDefault();
+      navigateWithViewTransition(navigate, to, level);
+    }
+  };
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row">
+    <div className="relative min-h-screen flex flex-col lg:flex-row">
+      <AmbientAurora tone={auroraTone} />
+
       <a
         href="#main-content"
         className="visually-hidden fixed top-3 left-3 z-50 rounded-lg px-3 py-2 text-sm font-medium"
@@ -103,12 +147,46 @@ export function AppShell({
               type="button"
               onClick={() => setCollapsed(true)}
               aria-label="Collapse sidebar"
-              className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-black/5 dark:hover:bg-white/5"
+              className="btn-tactile inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-black/5 dark:hover:bg-white/5"
               style={{ color: 'var(--text-muted)' }}
             >
               <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
             </button>
           )}
+        </div>
+
+        {/* Command Palette Trigger */}
+        <div className="px-2.5 pt-3">
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            aria-label="Open command palette"
+            className={`btn-tactile flex w-full items-center rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
+              collapsed ? 'justify-center' : 'justify-between'
+            }`}
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-muted)',
+            }}
+          >
+            <span className="flex items-center gap-2">
+              <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              {!collapsed && <span>Command</span>}
+            </span>
+            {!collapsed && (
+              <kbd
+                className="font-mono-num rounded border px-1.5 py-0.5 text-[10px]"
+                style={{
+                  backgroundColor: 'var(--bg-subtle)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-muted)',
+                }}
+              >
+                ⌘K
+              </kbd>
+            )}
+          </button>
         </div>
 
         <nav aria-label="Primary" className="flex-1 px-2.5 py-3">
@@ -120,36 +198,64 @@ export function AppShell({
                   <NavLink
                     to={item.to}
                     end={item.end}
+                    onClick={handleNavClick(item.to)}
                     title={collapsed ? item.label : undefined}
                     className={({ isActive }) =>
-                      `flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
+                      `relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
                         collapsed ? 'justify-center' : 'justify-between'
                       } ${isActive ? '' : 'hover:opacity-90'}`
                     }
                     style={({ isActive }) => ({
-                      backgroundColor: isActive ? 'var(--bg-surface)' : 'transparent',
                       color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
-                      boxShadow: isActive ? 'var(--shadow-card)' : 'none',
-                      border: isActive
-                        ? '1px solid var(--border-subtle)'
-                        : '1px solid transparent',
                     })}
                   >
-                    <span className="flex items-center gap-2.5">
-                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      {!collapsed && <span>{item.label}</span>}
-                    </span>
-                    {!collapsed && item.shortcut && (
-                      <kbd
-                        className="font-mono-num rounded border px-1.5 py-0.5 text-[11px]"
-                        style={{
-                          backgroundColor: 'var(--bg-subtle)',
-                          borderColor: 'var(--border-subtle)',
-                          color: 'var(--text-muted)',
-                        }}
-                      >
-                        {item.shortcut}
-                      </kbd>
+                    {({ isActive }) => (
+                      <>
+                        {isActive &&
+                          (level !== 'off' ? (
+                            <motion.span
+                              layoutId="sidebar-active-pill"
+                              aria-hidden="true"
+                              transition={MOTION_SPRINGS.indicator}
+                              className="pointer-events-none absolute inset-0 rounded-lg border"
+                              style={{
+                                backgroundColor: 'var(--bg-surface)',
+                                borderColor: 'var(--border-subtle)',
+                                boxShadow: 'var(--shadow-xs)',
+                              }}
+                            />
+                          ) : (
+                            <span
+                              aria-hidden="true"
+                              className="pointer-events-none absolute inset-0 rounded-lg border"
+                              style={{
+                                backgroundColor: 'var(--bg-surface)',
+                                borderColor: 'var(--border-subtle)',
+                                boxShadow: 'var(--shadow-xs)',
+                              }}
+                            />
+                          ))}
+                        <span className="relative z-10 flex items-center gap-2.5">
+                          <Icon
+                            className="h-4 w-4 shrink-0"
+                            style={{ color: isActive ? 'var(--accent-text)' : undefined }}
+                            aria-hidden="true"
+                          />
+                          {!collapsed && <span>{item.label}</span>}
+                        </span>
+                        {!collapsed && item.shortcut && (
+                          <kbd
+                            className="relative z-10 font-mono-num rounded border px-1.5 py-0.5 text-[11px]"
+                            style={{
+                              backgroundColor: 'var(--bg-subtle)',
+                              borderColor: 'var(--border-subtle)',
+                              color: 'var(--text-muted)',
+                            }}
+                          >
+                            {item.shortcut}
+                          </kbd>
+                        )}
+                      </>
                     )}
                   </NavLink>
                 </li>
@@ -159,7 +265,7 @@ export function AppShell({
         </nav>
 
         <div
-          className="border-t p-2.5 space-y-2"
+          className="border-t p-2.5 space-y-1.5"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
           <SidebarXpBar collapsed={collapsed} />
@@ -169,17 +275,38 @@ export function AppShell({
               type="button"
               onClick={() => setCollapsed(false)}
               aria-label="Expand sidebar"
-              className="flex w-full items-center justify-center rounded-lg py-2 transition-colors hover:bg-black/5 dark:hover:bg-white/5"
+              className="btn-tactile flex w-full items-center justify-center rounded-lg py-2 transition-colors hover:bg-black/5 dark:hover:bg-white/5"
               style={{ color: 'var(--text-muted)' }}
             >
               <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
             </button>
           )}
+
+          <button
+            type="button"
+            onClick={(e) => onQuickToggleTheme(e.currentTarget)}
+            aria-label={resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            data-testid="sidebar-theme-toggle"
+            className={`btn-tactile flex w-full items-center rounded-lg px-2.5 py-2 text-xs font-medium transition-colors hover:bg-black/5 dark:hover:bg-white/5 ${
+              collapsed ? 'justify-center' : 'justify-between'
+            }`}
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <span className="flex items-center gap-2">
+              {resolvedTheme === 'dark' ? (
+                <Sun className="h-4 w-4 shrink-0" aria-hidden="true" />
+              ) : (
+                <Moon className="h-4 w-4 shrink-0" aria-hidden="true" />
+              )}
+              {!collapsed && <span>{resolvedTheme === 'dark' ? 'Light theme' : 'Dark theme'}</span>}
+            </span>
+          </button>
+
           <button
             type="button"
             onClick={onOpenShortcuts}
             aria-label="Keyboard shortcuts"
-            className={`flex w-full items-center rounded-lg px-2.5 py-2 text-xs font-medium transition-colors hover:bg-black/5 dark:hover:bg-white/5 ${
+            className={`btn-tactile flex w-full items-center rounded-lg px-2.5 py-2 text-xs font-medium transition-colors hover:bg-black/5 dark:hover:bg-white/5 ${
               collapsed ? 'justify-center' : 'justify-between'
             }`}
             style={{ color: 'var(--text-muted)' }}
@@ -215,95 +342,155 @@ export function AppShell({
           <NimbusMark />
           <span className="text-sm font-semibold tracking-tight">Nimbus</span>
         </div>
-        <button
-          type="button"
-          onClick={onOpenShortcuts}
-          aria-label="Keyboard shortcuts"
-          className="inline-flex h-11 w-11 items-center justify-center rounded-lg border"
-          style={{
-            backgroundColor: 'var(--bg-subtle)',
-            borderColor: 'var(--border-subtle)',
-            color: 'var(--text-secondary)',
-          }}
-        >
-          <HelpCircle className="h-4 w-4" aria-hidden="true" />
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            aria-label="Open command palette"
+            className="btn-tactile inline-flex h-11 w-11 items-center justify-center rounded-lg border"
+            style={{
+              backgroundColor: 'var(--bg-subtle)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <Search className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={(e) => onQuickToggleTheme(e.currentTarget)}
+            aria-label={resolvedTheme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            className="btn-tactile inline-flex h-11 w-11 items-center justify-center rounded-lg border"
+            style={{
+              backgroundColor: 'var(--bg-subtle)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            {resolvedTheme === 'dark' ? (
+              <Sun className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Moon className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={onOpenShortcuts}
+            aria-label="Keyboard shortcuts"
+            className="btn-tactile inline-flex h-11 w-11 items-center justify-center rounded-lg border"
+            style={{
+              backgroundColor: 'var(--bg-subtle)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <HelpCircle className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
       </header>
 
       {/* Main Content */}
-      <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 pb-20 lg:pb-10">
+      <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 pb-20 lg:pb-10 outline-none">
         <div className="mx-auto w-full max-w-[1160px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-          {milestoneBanner && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="mb-5 flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm"
-              style={{
-                backgroundColor: 'var(--emerald-soft)',
-                borderColor: 'var(--emerald-solid)',
-              }}
-            >
-              <div className="flex items-start gap-2.5">
-                <Award
-                  className="h-4 w-4 shrink-0 mt-0.5"
-                  style={{ color: 'var(--emerald-text)' }}
-                  aria-hidden="true"
-                />
-                <div>
-                  <div className="font-semibold" style={{ color: 'var(--emerald-text)' }}>
-                    {milestoneBanner.title}
-                  </div>
-                  <div className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
-                    {milestoneBanner.subtitle}
+          <AnimatePresence initial={false}>
+            {milestoneBanner && (
+              <motion.div
+                key={`milestone-${milestoneBanner.title}`}
+                role="status"
+                aria-live="polite"
+                data-testid="milestone-card"
+                initial={level !== 'off' ? { opacity: 0, y: -8, scale: 0.98 } : false}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={level !== 'off' ? { opacity: 0, y: -6 } : undefined}
+                transition={{ duration: MOTION_DURATIONS.normal, ease: MOTION_EASINGS.out }}
+                className={`relative mb-5 flex items-center justify-between gap-3 overflow-hidden rounded-xl border px-4 py-3 text-sm ${
+                  milestoneBanner.isBadge && level === 'full' ? 'bar-sheen-sweep' : ''
+                }`}
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  backgroundImage: 'var(--gradient-emerald-subtle)',
+                  borderColor: 'var(--emerald-solid)',
+                  boxShadow: 'var(--shadow-sm)',
+                }}
+              >
+                <div className="flex items-start gap-2.5">
+                  <Award
+                    className="h-4 w-4 shrink-0 mt-0.5"
+                    style={{ color: 'var(--emerald-text)' }}
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <div className="font-semibold" style={{ color: 'var(--emerald-text)' }}>
+                      {milestoneBanner.title}
+                    </div>
+                    <div className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                      {milestoneBanner.subtitle}
+                    </div>
                   </div>
                 </div>
-              </div>
-              {onDismissMilestone && (
-                <button
-                  type="button"
-                  onClick={onDismissMilestone}
-                  className="text-xs font-medium underline underline-offset-2 shrink-0"
-                  style={{ color: 'var(--emerald-text)' }}
-                >
-                  Dismiss
-                </button>
-              )}
-            </div>
-          )}
+                {onDismissMilestone && (
+                  <button
+                    type="button"
+                    onClick={onDismissMilestone}
+                    className="text-xs font-medium underline underline-offset-2 shrink-0"
+                    style={{ color: 'var(--emerald-text)' }}
+                  >
+                    Dismiss
+                  </button>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-          {statusBanner && (
-            <div
-              role="status"
-              aria-live="polite"
-              className="mb-5 flex items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-sm"
-              style={{
-                backgroundColor: 'var(--accent-soft)',
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--text-primary)',
-              }}
-            >
-              <span>{statusBanner}</span>
-              {onDismissBanner && (
-                <button
-                  type="button"
-                  onClick={onDismissBanner}
-                  className="text-xs font-medium underline underline-offset-2 shrink-0"
-                  style={{ color: 'var(--accent-text)' }}
-                >
-                  Dismiss
-                </button>
-              )}
-            </div>
-          )}
+          <AnimatePresence initial={false}>
+            {statusBanner && (
+              <motion.div
+                key={`status-${statusBanner}`}
+                role="status"
+                aria-live="polite"
+                initial={level !== 'off' ? { opacity: 0, y: -6 } : false}
+                animate={{ opacity: 1, y: 0 }}
+                exit={level !== 'off' ? { opacity: 0, y: -4 } : undefined}
+                transition={{ duration: MOTION_DURATIONS.fast, ease: MOTION_EASINGS.out }}
+                className="mb-5 flex items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-sm"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  backgroundImage: 'var(--gradient-accent-subtle)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-primary)',
+                  boxShadow: 'var(--shadow-xs)',
+                }}
+              >
+                <span>{statusBanner}</span>
+                {onDismissBanner && (
+                  <button
+                    type="button"
+                    onClick={onDismissBanner}
+                    className="text-xs font-medium underline underline-offset-2 shrink-0"
+                    style={{ color: 'var(--accent-text)' }}
+                  >
+                    Dismiss
+                  </button>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-          <motion.div
-            key={location.pathname}
-            initial={{ opacity: 0, y: 4 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.16, ease: 'easeOut' }}
-          >
-            {children}
-          </motion.div>
+          {useFallbackRouteMotion ? (
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.div
+                key={location.pathname}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -6 }}
+                transition={{ duration: MOTION_DURATIONS.fast, ease: MOTION_EASINGS.out }}
+              >
+                {children}
+              </motion.div>
+            </AnimatePresence>
+          ) : (
+            <div>{children}</div>
+          )}
         </div>
       </main>
 
@@ -324,6 +511,7 @@ export function AppShell({
                 <NavLink
                   to={item.to}
                   end={item.end}
+                  onClick={handleNavClick(item.to)}
                   className="flex min-h-[52px] flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium"
                   style={({ isActive }) => ({
                     color: isActive ? 'var(--accent-text)' : 'var(--text-muted)',

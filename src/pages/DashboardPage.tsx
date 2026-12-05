@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { motion } from 'framer-motion';
 import {
@@ -12,15 +12,16 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Card } from '../components/ui/Card';
-import { NumberTicker } from '../components/ui/NumberTicker';
+import { AnimatedMoney, AnimatedNumber } from '../components/ui/AnimatedNumber';
 import { PageSkeleton } from '../components/ui/Skeleton';
+import { useMotionLevel } from '../motion/MotionProvider';
+import { MOTION_DURATIONS, MOTION_EASINGS, MOTION_LIMITS } from '../motion/tokens';
 import { DailyCapRing } from '../components/money/DailyCapRing';
 import { JourneyProgressRing } from '../components/career/JourneyProgressRing';
 import { StarterWeekChecklist } from '../components/dashboard/StarterWeekChecklist';
 import { APP_CONFIG } from '../config/app-config';
 import { downloadNimbusBackup } from '../db/backup';
 import { db } from '../db/database';
-import { formatMoney } from '../domain/currencies';
 import {
   formatDateWithYear,
   formatDisplayDate,
@@ -52,6 +53,9 @@ interface DashboardPageProps {
   onToast: (message: string) => void;
 }
 
+// Play Dashboard staggered entrance once per browser session, not on every re-render
+let hasPlayedDashboardEntrance = false;
+
 export function DashboardPage({
   onNewExpense,
   onNewIncome,
@@ -60,7 +64,13 @@ export function DashboardPage({
   onToast,
 }: DashboardPageProps) {
   const today = useToday();
+  const { level: motionLevel } = useMotionLevel();
   const [welcomeDismissed, setWelcomeDismissed] = useState(false);
+  const [shouldStagger] = useState(() => !hasPlayedDashboardEntrance);
+
+  useEffect(() => {
+    hasPlayedDashboardEntrance = true;
+  }, []);
 
   // Single combined live query prevents cascading re-renders on multi-table writes
   const dashboardData = useLiveQuery(async () => {
@@ -169,10 +179,26 @@ export function DashboardPage({
     onToast(`Exported nimbus-backup-${today}.json.`);
   };
 
+  const entrance = (index: number) =>
+    shouldStagger && motionLevel !== 'off'
+      ? {
+          initial: { opacity: 0, y: 10 },
+          animate: { opacity: 1, y: 0 },
+          transition: {
+            duration: MOTION_DURATIONS.normal,
+            delay: index * MOTION_LIMITS.staggerStep,
+            ease: MOTION_EASINGS.out,
+          },
+        }
+      : {};
+
   return (
     <div className="space-y-6">
       {/* Header row */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <motion.div
+        {...entrance(0)}
+        className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+      >
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">
             {getGreeting()}
@@ -186,7 +212,7 @@ export function DashboardPage({
           <button
             type="button"
             onClick={onNewExpense}
-            className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-opacity hover:opacity-90"
+            className="btn-primary-sheen btn-tactile inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium"
             style={{
               backgroundColor: 'var(--accent-solid)',
               color: 'var(--accent-solid-fg)',
@@ -201,7 +227,7 @@ export function DashboardPage({
           <button
             type="button"
             onClick={onNewIncome}
-            className="inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors"
+            className="btn-tactile inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors"
             style={{
               backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-strong)',
@@ -222,7 +248,7 @@ export function DashboardPage({
             </kbd>
           </button>
         </div>
-      </div>
+      </motion.div>
 
       {/* Gentle 30-day / Post-7-day Backup Reminder Banner */}
       {backupReminder.shouldRemind && (
@@ -380,8 +406,8 @@ export function DashboardPage({
       )}
 
       {/* Streaks strip with subtle flame pop when streak grows */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <Card className="flex items-center justify-between gap-3 py-3.5">
+      <motion.div {...entrance(1)} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <Card interactive className="flex items-center justify-between gap-3 py-3.5">
           <div className="flex items-center gap-3">
             <motion.div
               key={`money-flame-${moneyStreak.current}`}
@@ -398,7 +424,7 @@ export function DashboardPage({
                 Money streak
               </div>
               <div className="font-mono-num text-base font-semibold">
-                {moneyStreak.current} closed {moneyStreak.current === 1 ? 'day' : 'days'}
+                <AnimatedNumber value={moneyStreak.current} /> closed {moneyStreak.current === 1 ? 'day' : 'days'}
               </div>
             </div>
           </div>
@@ -423,7 +449,7 @@ export function DashboardPage({
           )}
         </Card>
 
-        <Card className="flex items-center justify-between gap-3 py-3.5">
+        <Card interactive className="flex items-center justify-between gap-3 py-3.5">
           <div className="flex items-center gap-3">
             <motion.div
               key={`career-flame-${careerStreak.current}`}
@@ -440,7 +466,7 @@ export function DashboardPage({
                 Career streak
               </div>
               <div className="font-mono-num text-base font-semibold">
-                {careerStreak.current} logged {careerStreak.current === 1 ? 'day' : 'days'}
+                <AnimatedNumber value={careerStreak.current} /> logged {careerStreak.current === 1 ? 'day' : 'days'}
               </div>
             </div>
           </div>
@@ -468,11 +494,12 @@ export function DashboardPage({
             </span>
           )}
         </Card>
-      </div>
+      </motion.div>
 
       {/* Primary Today Cards */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <Card className="flex flex-col justify-between gap-5">
+        <motion.div {...entrance(2)} className="flex flex-col">
+        <Card interactive className="flex-1 flex flex-col justify-between gap-5">
           <div className="flex items-start justify-between">
             <div className="flex items-center gap-2.5">
               <Wallet className="h-4 w-4" style={{ color: 'var(--accent-text)' }} aria-hidden="true" />
@@ -524,6 +551,8 @@ export function DashboardPage({
                   {todayMoney.closed ? 'Day Result' : 'Running net'}
                 </div>
                 <div
+                  data-flip-money-total="true"
+                  data-confetti-origin="money"
                   className="text-2xl font-semibold"
                   style={{
                     color:
@@ -532,31 +561,30 @@ export function DashboardPage({
                         : 'var(--crimson-text)',
                   }}
                 >
-                  <NumberTicker
-                    value={todayTotals?.net ?? 0}
-                    format={(val) =>
-                      `${val > 0 ? '+' : ''}${formatMoney(val, todayMoney.currency)}`
-                    }
+                  <AnimatedMoney
+                    amount={todayTotals?.net ?? 0}
+                    currency={todayMoney.currency}
+                    showPlusSign
                   />
                 </div>
                 <div className="flex flex-wrap gap-3 text-xs" style={{ color: 'var(--text-muted)' }}>
                   <span>
                     In:{' '}
                     <strong className="font-mono-num" style={{ color: 'var(--text-primary)' }}>
-                      {formatMoney(todayTotals?.income ?? 0, todayMoney.currency)}
+                      <AnimatedMoney amount={todayTotals?.income ?? 0} currency={todayMoney.currency} />
                     </strong>
                   </span>
                   <span>
                     Out:{' '}
                     <strong className="font-mono-num" style={{ color: 'var(--text-primary)' }}>
-                      {formatMoney(todayTotals?.spent ?? 0, todayMoney.currency)}
+                      <AnimatedMoney amount={todayTotals?.spent ?? 0} currency={todayMoney.currency} />
                     </strong>
                   </span>
                   {(todayTotals?.savings ?? 0) > 0 && (
                     <span>
                       Saved:{' '}
                       <strong className="font-mono-num" style={{ color: 'var(--emerald-text)' }}>
-                        {formatMoney(todayTotals?.savings ?? 0, todayMoney.currency)}
+                        <AnimatedMoney amount={todayTotals?.savings ?? 0} currency={todayMoney.currency} />
                       </strong>
                     </span>
                   )}
@@ -619,8 +647,10 @@ export function DashboardPage({
             </div>
           </div>
         </Card>
+        </motion.div>
 
-        <Card className="flex flex-col justify-between gap-5">
+        <motion.div {...entrance(3)} className="flex flex-col">
+        <Card interactive className="flex-1 flex flex-col justify-between gap-5">
           <div className="flex items-start justify-between">
             <div className="flex items-center gap-2.5">
               <Target className="h-4 w-4" style={{ color: 'var(--emerald-text)' }} aria-hidden="true" />
@@ -670,10 +700,7 @@ export function DashboardPage({
                             : 'var(--crimson-text)',
                       }}
                     >
-                      <NumberTicker
-                        value={todayCareer.score}
-                        format={(n) => `${Math.round(n)}`}
-                      />
+                      <AnimatedNumber value={Math.round(todayCareer.score)} />
                     </span>
                     <span className="font-mono-num text-xs" style={{ color: 'var(--text-muted)' }}>
                       / 100 today
@@ -688,7 +715,7 @@ export function DashboardPage({
                   <span>
                     Greens:{' '}
                     <strong className="font-mono-num" style={{ color: 'var(--text-primary)' }}>
-                      {careerProgress.greensCount} / {careerProgress.greensNeeded}
+                      <AnimatedNumber value={careerProgress.greensCount} /> / {careerProgress.greensNeeded}
                     </strong>
                   </span>
                   <span>
@@ -767,6 +794,7 @@ export function DashboardPage({
             </div>
           </div>
         </Card>
+        </motion.div>
       </div>
     </div>
   );
