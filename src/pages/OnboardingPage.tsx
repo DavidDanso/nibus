@@ -4,14 +4,15 @@ import { ArrowLeft, ArrowRight, Check, Lock, Plus, X } from 'lucide-react';
 import { APP_CONFIG } from '../config/app-config';
 import { CLOUD_ENGINEER_SKILLS, db } from '../db/database';
 import { SUPPORTED_CURRENCIES, formatMoney } from '../domain/currencies';
-import { addDays, defaultGreensNeeded, diffDays, formatDateWithYear, getLocalToday } from '../domain/dates';
+import { addDays, defaultGreensNeeded, diffDays, formatDateWithYear } from '../domain/dates';
+import { useToday } from '../hooks/useToday';
 import type { CurrencyCode, Goal } from '../domain/types';
 
 const DEFAULT_SELECTED_SKILLS = CLOUD_ENGINEER_SKILLS.slice(0, 8);
 
 export function OnboardingPage() {
   const navigate = useNavigate();
-  const today = getLocalToday();
+  const today = useToday();
   const minDeadline = addDays(today, APP_CONFIG.defaults.minDeadlineOffsetDays);
   const initialDeadline = addDays(today, APP_CONFIG.defaults.onboardingDeadlineOffsetDays);
 
@@ -655,3 +656,5 @@ export function OnboardingPage() {
     </div>
   );
 }
+
+export default OnboardingPage;

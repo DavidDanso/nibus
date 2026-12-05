@@ -1,11 +1,24 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CheckCircle2, Flame, PenLine, Plus, Target, Wallet } from 'lucide-react';
+import { motion } from 'framer-motion';
+import {
+  CheckCircle2,
+  Download,
+  Flame,
+  PenLine,
+  Plus,
+  Target,
+  Wallet,
+} from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Card } from '../components/ui/Card';
+import { NumberTicker } from '../components/ui/NumberTicker';
+import { PageSkeleton } from '../components/ui/Skeleton';
 import { DailyCapRing } from '../components/money/DailyCapRing';
 import { JourneyProgressRing } from '../components/career/JourneyProgressRing';
+import { StarterWeekChecklist } from '../components/dashboard/StarterWeekChecklist';
 import { APP_CONFIG } from '../config/app-config';
+import { downloadNimbusBackup } from '../db/backup';
 import { db } from '../db/database';
 import { formatMoney } from '../domain/currencies';
 import {
@@ -13,7 +26,6 @@ import {
   formatDisplayDate,
   getGreeting,
   getLastNDays,
-  getLocalToday,
 } from '../domain/dates';
 import {
   computeDailyCapStatus,
@@ -26,12 +38,18 @@ import {
   computeJourneyProgress,
   getYesterdayCommittedTask,
 } from '../domain/career';
+import {
+  computeBackupReminder,
+  computeStarterWeekStatus,
+} from '../domain/progression';
+import { useToday } from '../hooks/useToday';
 
 interface DashboardPageProps {
   onNewExpense: () => void;
   onNewIncome: () => void;
   onCloseDay: (date: string) => void;
   onLogCareer: (date: string) => void;
+  onToast: (message: string) => void;
 }
 
 export function DashboardPage({
@@ -39,66 +57,97 @@ export function DashboardPage({
   onNewIncome,
   onCloseDay,
   onLogCareer,
+  onToast,
 }: DashboardPageProps) {
-  const settings = useLiveQuery(() => db.settings.get('default'));
-  const goals = useLiveQuery(() => db.goals.toArray());
-  const allMoneyDays = useLiveQuery(() => db.moneyDays.toArray());
-  const allGoalDays = useLiveQuery(() => db.goalDays.toArray());
-
+  const today = useToday();
   const [welcomeDismissed, setWelcomeDismissed] = useState(false);
 
-  const today = getLocalToday();
-  const last7 = getLastNDays(today, 7);
+  // Single combined live query prevents cascading re-renders on multi-table writes
+  const dashboardData = useLiveQuery(async () => {
+    const [settings, goals, allMoneyDays, allGoalDays] = await Promise.all([
+      db.settings.get('default'),
+      db.goals.toArray(),
+      db.moneyDays.toArray(),
+      db.goalDays.toArray(),
+    ]);
+    return { settings, goals, allMoneyDays, allGoalDays };
+  }, []);
 
-  const activeGoal = useMemo(() => {
-    if (!goals || goals.length === 0) return null;
-    return goals.find((g) => g.status === 'active') ?? goals[0];
-  }, [goals]);
+  const last7 = useMemo(() => getLastNDays(today, 7), [today]);
 
-  const moneyDayMap = useMemo(
-    () => new Map((allMoneyDays ?? []).map((d) => [d.date, d])),
-    [allMoneyDays]
-  );
+  const derived = useMemo(() => {
+    if (!dashboardData?.settings) return null;
+    const { settings, goals, allMoneyDays, allGoalDays } = dashboardData;
 
-  const goalDayMap = useMemo(
-    () =>
-      new Map(
-        (allGoalDays ?? [])
-          .filter((d) => !activeGoal || d.goalId === activeGoal.id)
-          .map((d) => [d.date, d])
-      ),
-    [allGoalDays, activeGoal]
-  );
+    const activeGoal =
+      goals.find((g) => g.status === 'active') ?? goals[0] ?? null;
 
-  const todayMoney = moneyDayMap.get(today);
-  const todayCareer = goalDayMap.get(today);
-
-  const moneyStreak = useMemo(
-    () => computeMoneyStreak(allMoneyDays ?? [], today),
-    [allMoneyDays, today]
-  );
-
-  const careerStreak = useMemo(
-    () => computeCareerStreak(allGoalDays ?? [], today),
-    [allGoalDays, today]
-  );
-
-  const careerProgress = useMemo(() => {
-    if (!activeGoal) return null;
-    return computeJourneyProgress(
-      activeGoal,
-      allGoalDays ?? [],
-      today,
-      settings?.restTokensPerWeek ?? APP_CONFIG.defaults.restTokensPerWeek
+    const moneyDayMap = new Map(allMoneyDays.map((d) => [d.date, d]));
+    const goalDayMap = new Map(
+      allGoalDays
+        .filter((d) => !activeGoal || d.goalId === activeGoal.id)
+        .map((d) => [d.date, d])
     );
-  }, [activeGoal, allGoalDays, today, settings?.restTokensPerWeek]);
 
-  const committedTaskToday = useMemo(
-    () => getYesterdayCommittedTask(allGoalDays ?? [], today),
-    [allGoalDays, today]
-  );
+    const todayMoney = moneyDayMap.get(today);
+    const todayCareer = goalDayMap.get(today);
 
-  if (!settings) return null;
+    const moneyStreak = computeMoneyStreak(allMoneyDays, today);
+    const careerStreak = computeCareerStreak(allGoalDays, today);
+
+    const careerProgress = activeGoal
+      ? computeJourneyProgress(
+          activeGoal,
+          allGoalDays,
+          today,
+          settings.restTokensPerWeek ?? APP_CONFIG.defaults.restTokensPerWeek
+        )
+      : null;
+
+    const committedTaskToday = getYesterdayCommittedTask(allGoalDays, today);
+    const starterStatus = computeStarterWeekStatus({
+      settings,
+      moneyDays: allMoneyDays.filter((d) => d.demo !== true),
+      goalDays: allGoalDays.filter((d) => d.demo !== true),
+      goals,
+      today,
+    });
+    const backupReminder = computeBackupReminder(settings, today);
+
+    return {
+      settings,
+      activeGoal,
+      moneyDayMap,
+      goalDayMap,
+      todayMoney,
+      todayCareer,
+      moneyStreak,
+      careerStreak,
+      careerProgress,
+      committedTaskToday,
+      starterStatus,
+      backupReminder,
+    };
+  }, [dashboardData, today]);
+
+  if (!derived) {
+    return <PageSkeleton />;
+  }
+
+  const {
+    settings,
+    activeGoal,
+    moneyDayMap,
+    goalDayMap,
+    todayMoney,
+    todayCareer,
+    moneyStreak,
+    careerStreak,
+    careerProgress,
+    committedTaskToday,
+    starterStatus,
+    backupReminder,
+  } = derived;
 
   const todayTotals = todayMoney ? computeDayTotals(todayMoney) : null;
   const todayVisualStatus = getMoneyDayVisualStatus(todayMoney);
@@ -114,6 +163,11 @@ export function DashboardPage({
     !todayMoney?.closed;
 
   const showTodayReminder = (!todayMoney?.closed || !todayCareer) && !showWelcomeBack;
+
+  const handleQuickBackup = async () => {
+    await downloadNimbusBackup(today);
+    onToast(`Exported nimbus-backup-${today}.json.`);
+  };
 
   return (
     <div className="space-y-6">
@@ -169,6 +223,45 @@ export function DashboardPage({
           </button>
         </div>
       </div>
+
+      {/* Gentle 30-day / Post-7-day Backup Reminder Banner */}
+      {backupReminder.shouldRemind && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs"
+          style={{
+            backgroundColor: 'var(--amber-soft)',
+            borderColor: 'var(--border-subtle)',
+          }}
+        >
+          <div style={{ color: 'var(--amber-text)' }}>
+            <span className="font-semibold">
+              {backupReminder.reason === 'overdue'
+                ? `Last backup was ${backupReminder.daysSinceBackup} days ago.`
+                : 'No backup exported yet.'}
+            </span>{' '}
+            <span style={{ color: 'var(--text-secondary)' }}>
+              All Nimbus data lives locally in this browser — export a quick JSON copy to keep it safe.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleQuickBackup()}
+            className="shrink-0 inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium"
+            style={{
+              backgroundColor: 'var(--accent-solid)',
+              color: 'var(--accent-solid-fg)',
+            }}
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            Export backup
+          </button>
+        </div>
+      )}
+
+      {/* Starter Week Checklist (first 7 days; auto-hides when complete) */}
+      <StarterWeekChecklist status={starterStatus} />
 
       {/* Committed Task Banner if one exists for today */}
       {committedTaskToday && (
@@ -286,16 +379,20 @@ export function DashboardPage({
         </div>
       )}
 
-      {/* Streaks strip */}
+      {/* Streaks strip with subtle flame pop when streak grows */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <Card className="flex items-center justify-between gap-3 py-3.5">
           <div className="flex items-center gap-3">
-            <div
+            <motion.div
+              key={`money-flame-${moneyStreak.current}`}
+              initial={moneyStreak.current > 0 ? { scale: 0.85 } : false}
+              animate={{ scale: 1 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 18 }}
               className="flex h-9 w-9 items-center justify-center rounded-lg"
               style={{ backgroundColor: 'var(--accent-soft)', color: 'var(--accent-text)' }}
             >
               <Flame className="h-4 w-4" aria-hidden="true" />
-            </div>
+            </motion.div>
             <div>
               <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
                 Money streak
@@ -328,12 +425,16 @@ export function DashboardPage({
 
         <Card className="flex items-center justify-between gap-3 py-3.5">
           <div className="flex items-center gap-3">
-            <div
+            <motion.div
+              key={`career-flame-${careerStreak.current}`}
+              initial={careerStreak.current > 0 ? { scale: 0.85 } : false}
+              animate={{ scale: 1 }}
+              transition={{ type: 'spring', stiffness: 420, damping: 18 }}
               className="flex h-9 w-9 items-center justify-center rounded-lg"
               style={{ backgroundColor: 'var(--emerald-soft)', color: 'var(--emerald-text)' }}
             >
               <Flame className="h-4 w-4" aria-hidden="true" />
-            </div>
+            </motion.div>
             <div>
               <div className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
                 Career streak
@@ -423,7 +524,7 @@ export function DashboardPage({
                   {todayMoney.closed ? 'Day Result' : 'Running net'}
                 </div>
                 <div
-                  className="font-mono-num text-2xl font-semibold"
+                  className="text-2xl font-semibold"
                   style={{
                     color:
                       (todayTotals?.net ?? 0) >= 0
@@ -431,8 +532,12 @@ export function DashboardPage({
                         : 'var(--crimson-text)',
                   }}
                 >
-                  {(todayTotals?.net ?? 0) > 0 ? '+' : ''}
-                  {formatMoney(todayTotals?.net ?? 0, todayMoney.currency)}
+                  <NumberTicker
+                    value={todayTotals?.net ?? 0}
+                    format={(val) =>
+                      `${val > 0 ? '+' : ''}${formatMoney(val, todayMoney.currency)}`
+                    }
+                  />
                 </div>
                 <div className="flex flex-wrap gap-3 text-xs" style={{ color: 'var(--text-muted)' }}>
                   <span>
@@ -557,7 +662,7 @@ export function DashboardPage({
                 {todayCareer && todayCareer.result !== 'rest' ? (
                   <div className="flex items-baseline gap-1.5">
                     <span
-                      className="font-mono-num text-2xl font-semibold"
+                      className="text-2xl font-semibold"
                       style={{
                         color:
                           todayCareer.result === 'green'
@@ -565,7 +670,10 @@ export function DashboardPage({
                             : 'var(--crimson-text)',
                       }}
                     >
-                      {todayCareer.score}
+                      <NumberTicker
+                        value={todayCareer.score}
+                        format={(n) => `${Math.round(n)}`}
+                      />
                     </span>
                     <span className="font-mono-num text-xs" style={{ color: 'var(--text-muted)' }}>
                       / 100 today
@@ -663,3 +771,5 @@ export function DashboardPage({
     </div>
   );
 }
+
+export default DashboardPage;

@@ -1,6 +1,7 @@
 import { APP_CONFIG } from '../config/app-config';
 import { db } from './database';
 import { syncEndedPeriodAdvice } from './advice-actions';
+import { syncProgression } from './progression-actions';
 import { adviceForDay } from '../domain/advice';
 import { generateDemoDataset } from '../domain/demo-data';
 import { getLocalToday } from '../domain/dates';
@@ -173,8 +174,9 @@ export async function removeDemoData(today: string = getLocalToday()): Promise<{
     }
   );
 
-  // Re-sync any ended periods that contain remaining real days
+  // Re-sync any ended periods that contain remaining real days and refresh XP/level
   await syncEndedPeriodAdvice(today);
+  await syncProgression({ today });
 
   return {
     moneyRemoved,

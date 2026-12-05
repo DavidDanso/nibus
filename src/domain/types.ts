@@ -41,6 +41,12 @@ export type BadgeId =
   | 'seven_greens'
   | 'comeback';
 
+export type MilestoneMomentId =
+  | 'first_green'
+  | 'seven_greens'
+  | 'first_profit_week'
+  | 'goal_completion';
+
 export interface StarterChecklist {
   firstExpense: boolean;
   firstDayClosed: boolean;
@@ -72,6 +78,7 @@ export interface Settings {
   lastCareerSkillTag?: string;
   lastCareerMode?: ActivityMode;
   demoPreStartDate?: string | null;
+  celebratedMilestones?: MilestoneMomentId[];
 }
 
 export interface Category {

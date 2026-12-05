@@ -1,25 +1,50 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Lock, Monitor, Moon, Plus, Sun, Trash2, Volume2, VolumeX, X, FlaskConical } from 'lucide-react';
+import {
+  Download,
+  FlaskConical,
+  HardDrive,
+  Lock,
+  Monitor,
+  Moon,
+  Plus,
+  Sun,
+  Trash2,
+  Upload,
+  Volume2,
+  VolumeX,
+  X,
+} from 'lucide-react';
 import { Card } from '../components/ui/Card';
+import { Dialog } from '../components/ui/Dialog';
+import { PageSkeleton } from '../components/ui/Skeleton';
 import { CategoryIcon } from '../components/money/CategoryIcon';
 import { APP_CONFIG } from '../config/app-config';
+import { downloadNimbusBackup, safeImportBackup } from '../db/backup';
 import { CLOUD_ENGINEER_SKILLS, db } from '../db/database';
 import { updateGoalSkillTags } from '../db/career-actions';
 import { loadDemoData, removeDemoData } from '../db/demo-actions';
+import {
+  validateBackupJson,
+  type BackupPreview,
+  type NimbusBackupPayload,
+} from '../domain/backup-schema';
 import {
   SUPPORTED_CURRENCIES,
   formatMoney,
   getCurrencyLockStatus,
 } from '../domain/currencies';
-import { formatDateWithYear, getLocalToday } from '../domain/dates';
+import { formatDateWithYear } from '../domain/dates';
 import { roundMoney } from '../domain/money-math';
+import { useStoragePersistence } from '../hooks/useStoragePersistence';
 import { useTheme } from '../hooks/useTheme';
+import { useToday } from '../hooks/useToday';
 import type { CurrencyCode, ExpenseType, ThemePreference } from '../domain/types';
 
 const CUSTOM_COLORS = ['#0F766E', '#2563EB', '#7C3AED', '#DB2777', '#D97706', '#059669'];
 
 export function SettingsPage() {
+  const today = useToday();
   const settings = useLiveQuery(() => db.settings.get('default'));
   const activeGoal = useLiveQuery(() =>
     db.goals.where('status').equals('active').first()
@@ -38,9 +63,7 @@ export function SettingsPage() {
   });
 
   const { theme, systemScheme, setTheme } = useTheme(settings?.theme ?? 'system');
-
-  const [demoBusy, setDemoBusy] = useState(false);
-  const [demoMessage, setDemoMessage] = useState<string | null>(null);
+  const storage = useStoragePersistence(false);
 
   const [capInput, setCapInput] = useState('');
   const [capSaved, setCapSaved] = useState(false);
@@ -53,15 +76,29 @@ export function SettingsPage() {
   const [newSkill, setNewSkill] = useState('');
   const [skillError, setSkillError] = useState<string | null>(null);
 
+  // Backup & Import state
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [backupMessage, setBackupMessage] = useState<string | null>(null);
+  const [importError, setImportError] = useState<string | null>(null);
+  const [pendingImport, setPendingImport] = useState<{
+    payload: NimbusBackupPayload;
+    preview: BackupPreview;
+    fileName: string;
+  } | null>(null);
+  const [importing, setImporting] = useState(false);
+
+  // Dev demo state
+  const [demoBusy, setDemoBusy] = useState(false);
+  const [demoMessage, setDemoMessage] = useState<string | null>(null);
+
   useEffect(() => {
     if (settings) {
       setCapInput(settings.dailyCap !== null ? String(settings.dailyCap) : '');
     }
   }, [settings?.dailyCap]);
 
-  if (!settings) return null;
+  if (!settings) return <PageSkeleton />;
 
-  const today = getLocalToday();
   const lockStatus = getCurrencyLockStatus(
     settings.currencyFirstSetAt,
     settings.currencyLastChangedAt,
@@ -167,11 +204,64 @@ export function SettingsPage() {
     await db.settings.update('default', { sound: !settings.sound });
   };
 
+  const handleExport = async () => {
+    setBackupMessage(null);
+    setImportError(null);
+    const payload = await downloadNimbusBackup(today);
+    setBackupMessage(
+      `Exported nimbus-backup-${today}.json (${payload.tables.moneyDays.length} money days, ${payload.tables.goalDays.length} career days; demo records excluded).`
+    );
+  };
+
+  const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    setImportError(null);
+    setBackupMessage(null);
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    try {
+      const text = await file.text();
+      const validation = validateBackupJson(text);
+      if (!validation.ok) {
+        setImportError(validation.error);
+        return;
+      }
+      setPendingImport({
+        payload: validation.payload,
+        preview: validation.preview,
+        fileName: file.name,
+      });
+    } catch {
+      setImportError('Could not read the selected file.');
+    }
+  };
+
+  const handleConfirmImport = async () => {
+    if (!pendingImport) return;
+    setImporting(true);
+    setImportError(null);
+    try {
+      await safeImportBackup(pendingImport.payload, today);
+      setBackupMessage(
+        `Safety backup downloaded and "${pendingImport.fileName}" restored cleanly (${pendingImport.preview.moneyDaysCount} money days, ${pendingImport.preview.careerDaysCount} career days).`
+      );
+      setPendingImport(null);
+    } catch {
+      setImportError(
+        'Import failed inside the transaction — your existing data was left completely unchanged.'
+      );
+      setPendingImport(null);
+    } finally {
+      setImporting(false);
+    }
+  };
+
   const handleLoadDemo = async () => {
     setDemoBusy(true);
     setDemoMessage(null);
     try {
-      const res = await loadDemoData();
+      const res = await loadDemoData(today);
       setDemoMessage(
         `Loaded ${res.moneyAdded} money days, ${res.careerAdded} career days, and ${res.periodAdviceAdded} period coach notes (all tagged demo: true).`
       );
@@ -186,7 +276,7 @@ export function SettingsPage() {
     setDemoBusy(true);
     setDemoMessage(null);
     try {
-      const res = await removeDemoData();
+      const res = await removeDemoData(today);
       setDemoMessage(
         `Removed ${res.moneyRemoved} demo money days, ${res.careerRemoved} demo career days, and ${res.periodAdviceRemoved} demo period notes. Regenerated ${res.realNotesRegenerated} real day coach notes so zero demo numbers remain.`
       );
@@ -200,7 +290,7 @@ export function SettingsPage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Settings</h1>
         <p className="mt-1 text-sm" style={{ color: 'var(--text-secondary)' }}>
-          Appearance, currency lock, spending cap, categories, rest tokens, and career skill tags.
+          Appearance, currency lock, spending cap, categories, career preferences, and local backups.
         </p>
       </div>
 
@@ -260,7 +350,7 @@ export function SettingsPage() {
             <div>
               <div className="text-sm font-medium">Subtle sound feedback</div>
               <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                Off by default. Plays quiet tones on saves and milestone completions.
+                Off by default. Plays quiet synthesized tones on saves, emerald days, and milestones.
               </div>
             </div>
           </div>
@@ -269,7 +359,7 @@ export function SettingsPage() {
             role="switch"
             aria-checked={settings.sound}
             onClick={() => void toggleSound()}
-            className="inline-flex h-7 w-12 items-center rounded-full border p-0.5 transition-colors"
+            className="compact-target inline-flex h-7 w-12 items-center rounded-full border p-0.5 transition-colors"
             style={{
               backgroundColor: settings.sound ? 'var(--accent-solid)' : 'var(--bg-subtle)',
               borderColor: 'var(--border-strong)',
@@ -282,6 +372,125 @@ export function SettingsPage() {
               }`}
             />
           </button>
+        </div>
+      </Card>
+
+      {/* Backup, Restore & Browser Storage */}
+      <Card className="space-y-4">
+        <div>
+          <h2 className="text-base font-semibold">Backup &amp; local storage</h2>
+          <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+            All data lives locally in this browser&apos;s IndexedDB for this exact URL. Export a JSON copy every {APP_CONFIG.backupReminderDays} days or before switching devices.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => void handleExport()}
+            className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-medium"
+            style={{
+              backgroundColor: 'var(--accent-solid)',
+              color: 'var(--accent-solid-fg)',
+            }}
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            Export JSON backup
+          </button>
+
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-xs font-medium"
+            style={{
+              backgroundColor: 'var(--bg-subtle)',
+              borderColor: 'var(--border-strong)',
+            }}
+          >
+            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+            Import JSON backup
+          </button>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="application/json,.json"
+            aria-label="Import Nimbus JSON backup file"
+            onChange={(e) => void handleFileChange(e)}
+            className="hidden"
+          />
+
+          <span className="text-xs ml-auto" style={{ color: 'var(--text-muted)' }}>
+            Last backup:{' '}
+            <strong className="font-mono-num" style={{ color: 'var(--text-primary)' }}>
+              {settings.lastBackupAt ? formatDateWithYear(settings.lastBackupAt) : 'Never'}
+            </strong>
+          </span>
+        </div>
+
+        {backupMessage && (
+          <p
+            role="status"
+            aria-live="polite"
+            className="text-xs font-medium"
+            style={{ color: 'var(--emerald-text)' }}
+          >
+            {backupMessage}
+          </p>
+        )}
+
+        {importError && (
+          <p
+            role="alert"
+            className="text-xs font-medium"
+            style={{ color: 'var(--crimson-text)' }}
+          >
+            {importError}
+          </p>
+        )}
+
+        <div
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-t pt-3.5 text-xs"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          <div className="flex items-start gap-2">
+            <HardDrive
+              className="h-4 w-4 shrink-0 mt-0.5"
+              style={{ color: 'var(--text-muted)' }}
+              aria-hidden="true"
+            />
+            <div>
+              <div>
+                <span className="font-semibold">Storage — </span>
+                <span className="font-mono-num">
+                  {!storage.supported
+                    ? 'Persistent: Unsupported'
+                    : storage.checking
+                      ? 'Persistent: Checking…'
+                      : storage.persisted
+                        ? 'Persistent: Yes'
+                        : 'Persistent: No'}
+                </span>
+              </div>
+              <p className="mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                Even when persistent storage is enabled, clearing browser site data or losing your device erases IndexedDB, so periodic JSON backups still matter.
+              </p>
+            </div>
+          </div>
+
+          {storage.supported && storage.persisted === false && (
+            <button
+              type="button"
+              onClick={() => void storage.requestPersistence()}
+              className="shrink-0 rounded-lg border px-3 py-1.5 text-xs font-medium"
+              style={{
+                backgroundColor: 'var(--bg-subtle)',
+                borderColor: 'var(--border-strong)',
+              }}
+            >
+              Request persistence
+            </button>
+          )}
         </div>
       </Card>
 
@@ -429,7 +638,6 @@ export function SettingsPage() {
           </p>
         </div>
 
-        {/* Rest tokens per week */}
         <div className="space-y-2">
           <div className="text-xs font-medium">Rest tokens per week (ISO week)</div>
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -463,7 +671,6 @@ export function SettingsPage() {
           </div>
         </div>
 
-        {/* Active goal skill tags editor */}
         {activeGoal && (
           <div
             className="space-y-3 border-t pt-4"
@@ -499,7 +706,7 @@ export function SettingsPage() {
                     type="button"
                     aria-label={`Remove skill ${tag}`}
                     onClick={() => void handleRemoveSkill(tag)}
-                    className="rounded hover:opacity-75"
+                    className="compact-target rounded hover:opacity-75"
                   >
                     <X className="h-3 w-3" aria-hidden="true" />
                   </button>
@@ -551,7 +758,7 @@ export function SettingsPage() {
                       key={tag}
                       type="button"
                       onClick={() => void handleAddSkill(tag)}
-                      className="rounded-md border px-2 py-0.5 text-[11px]"
+                      className="compact-target rounded-md border px-2 py-0.5 text-[11px]"
                       style={{
                         backgroundColor: 'var(--bg-subtle)',
                         borderColor: 'var(--border-subtle)',
@@ -630,7 +837,7 @@ export function SettingsPage() {
                   aria-label={`Select color ${color}`}
                   aria-pressed={newCatColor === color}
                   onClick={() => setNewCatColor(color)}
-                  className="h-6 w-6 rounded-full border-2"
+                  className="compact-target h-6 w-6 rounded-full border-2"
                   style={{
                     backgroundColor: color,
                     borderColor: newCatColor === color ? 'var(--text-primary)' : 'transparent',
@@ -680,7 +887,7 @@ export function SettingsPage() {
                   type="button"
                   aria-label={`Remove ${cat.name}`}
                   onClick={() => void handleDeleteCustomCategory(cat.id)}
-                  className="ml-0.5 rounded hover:opacity-75"
+                  className="compact-target ml-0.5 rounded hover:opacity-75"
                   style={{ color: 'var(--text-muted)' }}
                 >
                   <Trash2 className="h-3 w-3" aria-hidden="true" />
@@ -748,12 +955,106 @@ export function SettingsPage() {
             </button>
           </div>
           {demoMessage && (
-            <p role="status" className="text-xs font-medium" style={{ color: 'var(--accent-text)' }}>
+            <p role="status" aria-live="polite" className="text-xs font-medium" style={{ color: 'var(--accent-text)' }}>
               {demoMessage}
             </p>
           )}
         </Card>
       )}
+
+      {/* Safe Import Confirmation Dialog */}
+      <Dialog
+        open={pendingImport !== null}
+        onClose={() => !importing && setPendingImport(null)}
+        title="Confirm backup restore"
+        subtitle={pendingImport ? `File: ${pendingImport.fileName}` : undefined}
+        maxWidthClass="max-w-[480px]"
+      >
+        {pendingImport && (
+          <div className="space-y-4">
+            <div
+              className="rounded-lg border p-3.5 text-xs space-y-2"
+              style={{
+                backgroundColor: 'var(--bg-canvas)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <div className="font-semibold">Backup contents</div>
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5">
+                <div className="flex justify-between">
+                  <dt style={{ color: 'var(--text-muted)' }}>Money days</dt>
+                  <dd className="font-mono-num font-semibold">{pendingImport.preview.moneyDaysCount}</dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt style={{ color: 'var(--text-muted)' }}>Career days</dt>
+                  <dd className="font-mono-num font-semibold">{pendingImport.preview.careerDaysCount}</dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt style={{ color: 'var(--text-muted)' }}>Goals</dt>
+                  <dd className="font-mono-num font-semibold">{pendingImport.preview.goalsCount}</dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt style={{ color: 'var(--text-muted)' }}>Categories</dt>
+                  <dd className="font-mono-num font-semibold">{pendingImport.preview.categoriesCount}</dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt style={{ color: 'var(--text-muted)' }}>Badges</dt>
+                  <dd className="font-mono-num font-semibold">{pendingImport.preview.badgesCount}</dd>
+                </div>
+                <div className="flex justify-between">
+                  <dt style={{ color: 'var(--text-muted)' }}>Period notes</dt>
+                  <dd className="font-mono-num font-semibold">{pendingImport.preview.periodAdviceCount}</dd>
+                </div>
+              </dl>
+              <div className="text-[11px] pt-1" style={{ color: 'var(--text-muted)' }}>
+                Schema v{pendingImport.preview.schemaVersion} · Exported{' '}
+                {pendingImport.preview.exportedAt.slice(0, 10)}
+              </div>
+            </div>
+
+            <div
+              className="rounded-lg border px-3.5 py-2.5 text-xs"
+              style={{
+                backgroundColor: 'var(--amber-soft)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--amber-text)',
+              }}
+            >
+              Importing replaces all current Nimbus data in this browser. A safety backup of your current data will download automatically before anything is replaced.
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                autoFocus
+                disabled={importing}
+                onClick={() => setPendingImport(null)}
+                className="rounded-lg border px-3.5 py-2 text-xs font-medium"
+                style={{
+                  backgroundColor: 'var(--bg-subtle)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={importing}
+                onClick={() => void handleConfirmImport()}
+                className="rounded-lg px-4 py-2 text-xs font-medium disabled:opacity-60"
+                style={{
+                  backgroundColor: 'var(--accent-solid)',
+                  color: 'var(--accent-solid-fg)',
+                }}
+              >
+                {importing ? 'Restoring…' : 'Download safety copy & restore'}
+              </button>
+            </div>
+          </div>
+        )}
+      </Dialog>
     </div>
   );
 }
+
+export default SettingsPage;

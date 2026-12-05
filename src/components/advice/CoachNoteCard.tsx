@@ -31,6 +31,7 @@ export function CoachNoteCard({ note, label = 'Coach note' }: CoachNoteCardProps
   return (
     <section
       aria-label={label}
+      aria-live="polite"
       className="rounded-xl border p-4 sm:p-5 space-y-3"
       style={{
         backgroundColor: 'var(--bg-surface)',

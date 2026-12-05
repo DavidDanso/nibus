@@ -22,13 +22,13 @@ import {
   formatDateWithYear,
   formatDisplayDate,
   getIsoWeekKey,
-  getLocalToday,
   getMonthKey,
   getWeekDateRange,
   getYearKey,
   isWithinEditWindow,
   parseLocalDate,
 } from '../domain/dates';
+import { useToday } from '../hooks/useToday';
 import {
   computeDailyCapStatus,
   computeDayTotals,
@@ -51,7 +51,7 @@ export function MoneyPage({
   onNewIncome,
   onCloseDay,
 }: MoneyPageProps) {
-  const today = getLocalToday();
+  const today = useToday();
   const [period, setPeriod] = useState<PeriodView>('day');
   const [anchorDate, setAnchorDate] = useState(today);
 
@@ -615,3 +615,5 @@ export function MoneyPage({
     </div>
   );
 }
+
+export default MoneyPage;

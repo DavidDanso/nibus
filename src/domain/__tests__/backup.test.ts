@@ -1,0 +1,158 @@
+import 'fake-indexeddb/auto';
+import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_CATEGORIES,
+  NimbusDatabase,
+  createDefaultSettings,
+} from '../../db/database';
+import { exportBackupPayload, importBackupPayload } from '../../db/backup';
+import { validateBackupJson } from '../backup-schema';
+
+describe('db/backup & domain/backup-schema — round-trip, validation & transactional rollback', () => {
+  it('round-trips all real tables cleanly while excluding demo-tagged records', async () => {
+    const srcDb = new NimbusDatabase(`nimbus_test_src_${Date.now()}`);
+    const dstDb = new NimbusDatabase(`nimbus_test_dst_${Date.now()}`);
+
+    try {
+      await srcDb.settings.put({
+        ...createDefaultSettings('2026-12-01'),
+        onboardingCompleted: true,
+        currency: 'USD',
+        dailyCap: 45,
+      });
+      await srcDb.categories.bulkPut(DEFAULT_CATEGORIES);
+      await srcDb.moneyDays.bulkPut([
+        {
+          date: '2026-12-04',
+          currency: 'USD',
+          incomes: [{ id: 'i1', amount: 120, source: 'Client', currency: 'USD', createdAt: '2026-12-04T10:00:00Z' }],
+          expenses: [{ id: 'e1', amount: 15.5, categoryId: 'food', type: 'need', currency: 'USD', createdAt: '2026-12-04T12:00:00Z' }],
+          closed: true,
+          isNoSpend: false,
+          closingBalance: 204.5,
+          unknownAmount: null,
+          lateEntry: false,
+          advice: null,
+        },
+        {
+          date: '2026-12-03',
+          currency: 'USD',
+          incomes: [],
+          expenses: [],
+          closed: true,
+          isNoSpend: true,
+          closingBalance: 100,
+          unknownAmount: null,
+          lateEntry: false,
+          advice: null,
+          demo: true,
+        },
+      ]);
+      await srcDb.goals.put({
+        id: 'goal-1',
+        jobTitle: 'Cloud Engineer',
+        startDate: '2026-12-01',
+        deadline: '2027-03-01',
+        dailyTargetHours: 4,
+        greensNeeded: 72,
+        skillTags: ['AWS', 'Linux', 'Terraform/IaC', 'Docker/Containers'],
+        status: 'active',
+        completedAt: null,
+        extensions: [],
+      });
+      await srcDb.badges.put({ id: 'first_day_closed', earnedAt: '2026-12-04T20:00:00Z' });
+
+      const exported = await exportBackupPayload(srcDb);
+      // Demo record must be excluded from export
+      expect(exported.tables.moneyDays).toHaveLength(1);
+      expect(exported.tables.moneyDays[0].date).toBe('2026-12-04');
+
+      const serialized = JSON.stringify(exported);
+      const validated = validateBackupJson(serialized);
+      expect(validated.ok).toBe(true);
+      if (!validated.ok) return;
+
+      expect(validated.preview.moneyDaysCount).toBe(1);
+      expect(validated.preview.goalsCount).toBe(1);
+      expect(validated.preview.badgesCount).toBe(1);
+
+      await importBackupPayload(validated.payload, dstDb);
+
+      expect((await dstDb.settings.get('default'))?.currency).toBe('USD');
+      expect((await dstDb.moneyDays.get('2026-12-04'))?.closingBalance).toBe(204.5);
+      expect(await dstDb.moneyDays.get('2026-12-03')).toBeUndefined();
+      expect((await dstDb.goals.get('goal-1'))?.jobTitle).toBe('Cloud Engineer');
+      expect((await dstDb.badges.get('first_day_closed'))?.id).toBe('first_day_closed');
+    } finally {
+      await srcDb.delete();
+      await dstDb.delete();
+    }
+  });
+
+  it('rejects corrupt JSON, unsupported schemaVersion, and malformed tables before touching IndexedDB', () => {
+    expect(validateBackupJson('{not json')).toMatchObject({ ok: false });
+    expect(validateBackupJson(JSON.stringify({ schemaVersion: 99, exportedAt: '2026-12-05', tables: {} }))).toMatchObject({
+      ok: false,
+    });
+    expect(
+      validateBackupJson(
+        JSON.stringify({
+          schemaVersion: 2,
+          exportedAt: '2026-12-05',
+          tables: {
+            settings: [{ id: 'default', currency: 'BTC' }],
+            categories: [],
+            moneyDays: [],
+            goals: [],
+            goalDays: [],
+            periodAdvice: [],
+            badges: [],
+          },
+        })
+      )
+    ).toMatchObject({ ok: false });
+  });
+
+  it('rolls back atomically on transaction failure so existing data is completely untouched', async () => {
+    const testDb = new NimbusDatabase(`nimbus_test_rollback_${Date.now()}`);
+    try {
+      await testDb.settings.put({
+        ...createDefaultSettings('2026-12-01'),
+        onboardingCompleted: true,
+        currency: 'GHS',
+      });
+      await testDb.moneyDays.put({
+        date: '2026-12-05',
+        currency: 'GHS',
+        incomes: [{ id: 'orig', amount: 500, currency: 'GHS', createdAt: '' }],
+        expenses: [],
+        closed: true,
+        isNoSpend: false,
+        closingBalance: 500,
+        unknownAmount: null,
+        lateEntry: false,
+        advice: null,
+      });
+
+      const incoming = await exportBackupPayload(testDb);
+      incoming.tables.settings[0] = {
+        ...incoming.tables.settings[0],
+        currency: 'EUR',
+      };
+
+      await expect(
+        importBackupPayload(incoming, testDb, {
+          beforePut: () => {
+            throw new Error('Simulated disk/write failure mid-import');
+          },
+        })
+      ).rejects.toThrow('Simulated disk/write failure');
+
+      // Existing data must be 100% preserved after rollback
+      expect((await testDb.settings.get('default'))?.currency).toBe('GHS');
+      expect((await testDb.moneyDays.get('2026-12-05'))?.closingBalance).toBe(500);
+    } finally {
+      await testDb.delete();
+    }
+  });
+});

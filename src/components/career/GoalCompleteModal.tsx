@@ -1,5 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import confetti from 'canvas-confetti';
+import { useState, type FormEvent } from 'react';
 import { Award, Plus, X } from 'lucide-react';
 import { Dialog } from '../ui/Dialog';
 import { APP_CONFIG } from '../../config/app-config';
@@ -10,8 +9,8 @@ import {
   defaultGreensNeeded,
   diffDays,
   formatDateWithYear,
-  getLocalToday,
 } from '../../domain/dates';
+import { useToday } from '../../hooks/useToday';
 import type { Goal } from '../../domain/types';
 
 interface GoalCompleteModalProps {
@@ -31,7 +30,7 @@ export function GoalCompleteModal({
   onClose,
   onNextGoalCreated,
 }: GoalCompleteModalProps) {
-  const today = getLocalToday();
+  const today = useToday();
   const defaultNextDeadline = addDays(
     today,
     APP_CONFIG.defaults.onboardingDeadlineOffsetDays
@@ -48,23 +47,6 @@ export function GoalCompleteModal({
   const [customSkill, setCustomSkill] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-
-  // Restrained, brief canvas-confetti burst (only for real milestone completion, respecting reduced motion)
-  useEffect(() => {
-    if (!open) return;
-    const prefersReduced = window.matchMedia(
-      '(prefers-reduced-motion: reduce)'
-    ).matches;
-    if (prefersReduced) return;
-
-    void confetti({
-      particleCount: 42,
-      spread: 55,
-      origin: { y: 0.62 },
-      colors: ['#059669', '#0F766E', '#34D399', '#CBD5E1'],
-      disableForReducedMotion: true,
-    });
-  }, [open]);
 
   const totalDays = Math.max(1, diffDays(today, deadline));
 

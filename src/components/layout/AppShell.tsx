@@ -1,21 +1,26 @@
 import { useState, type ReactNode } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation } from 'react-router-dom';
+import { motion } from 'framer-motion';
 import {
-  LayoutDashboard,
-  Wallet,
-  Target,
+  Award,
   CalendarClock,
-  Settings,
+  HelpCircle,
+  LayoutDashboard,
   PanelLeftClose,
   PanelLeftOpen,
-  HelpCircle,
+  Settings,
+  Target,
+  Wallet,
 } from 'lucide-react';
+import { SidebarXpBar } from './SidebarXpBar';
 
 interface AppShellProps {
   children: ReactNode;
   onOpenShortcuts: () => void;
   statusBanner?: string | null;
   onDismissBanner?: () => void;
+  milestoneBanner?: { title: string; subtitle: string } | null;
+  onDismissMilestone?: () => void;
 }
 
 const NAV_ITEMS = [
@@ -50,8 +55,11 @@ export function AppShell({
   onOpenShortcuts,
   statusBanner,
   onDismissBanner,
+  milestoneBanner,
+  onDismissMilestone,
 }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(false);
+  const location = useLocation();
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row">
@@ -151,9 +159,11 @@ export function AppShell({
         </nav>
 
         <div
-          className="border-t p-2.5 space-y-1.5"
+          className="border-t p-2.5 space-y-2"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
+          <SidebarXpBar collapsed={collapsed} />
+
           {collapsed && (
             <button
               type="button"
@@ -209,7 +219,7 @@ export function AppShell({
           type="button"
           onClick={onOpenShortcuts}
           aria-label="Keyboard shortcuts"
-          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border"
+          className="inline-flex h-11 w-11 items-center justify-center rounded-lg border"
           style={{
             backgroundColor: 'var(--bg-subtle)',
             borderColor: 'var(--border-subtle)',
@@ -221,11 +231,46 @@ export function AppShell({
       </header>
 
       {/* Main Content */}
-      <main
-        id="main-content"
-        className="flex-1 min-w-0 pb-20 lg:pb-10"
-      >
+      <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 pb-20 lg:pb-10">
         <div className="mx-auto w-full max-w-[1160px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          {milestoneBanner && (
+            <div
+              role="status"
+              aria-live="polite"
+              className="mb-5 flex items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm"
+              style={{
+                backgroundColor: 'var(--emerald-soft)',
+                borderColor: 'var(--emerald-solid)',
+              }}
+            >
+              <div className="flex items-start gap-2.5">
+                <Award
+                  className="h-4 w-4 shrink-0 mt-0.5"
+                  style={{ color: 'var(--emerald-text)' }}
+                  aria-hidden="true"
+                />
+                <div>
+                  <div className="font-semibold" style={{ color: 'var(--emerald-text)' }}>
+                    {milestoneBanner.title}
+                  </div>
+                  <div className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                    {milestoneBanner.subtitle}
+                  </div>
+                </div>
+              </div>
+              {onDismissMilestone && (
+                <button
+                  type="button"
+                  onClick={onDismissMilestone}
+                  className="text-xs font-medium underline underline-offset-2 shrink-0"
+                  style={{ color: 'var(--emerald-text)' }}
+                >
+                  Dismiss
+                </button>
+              )}
+            </div>
+          )}
+
           {statusBanner && (
             <div
               role="status"
@@ -242,7 +287,7 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={onDismissBanner}
-                  className="text-xs font-medium underline underline-offset-2"
+                  className="text-xs font-medium underline underline-offset-2 shrink-0"
                   style={{ color: 'var(--accent-text)' }}
                 >
                   Dismiss
@@ -250,7 +295,15 @@ export function AppShell({
               )}
             </div>
           )}
-          {children}
+
+          <motion.div
+            key={location.pathname}
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
+          >
+            {children}
+          </motion.div>
         </div>
       </main>
 
@@ -271,7 +324,7 @@ export function AppShell({
                 <NavLink
                   to={item.to}
                   end={item.end}
-                  className="flex flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium"
+                  className="flex min-h-[52px] flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium"
                   style={({ isActive }) => ({
                     color: isActive ? 'var(--accent-text)' : 'var(--text-muted)',
                   })}

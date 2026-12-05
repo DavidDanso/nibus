@@ -39,10 +39,10 @@ import { formatMoney } from '../domain/currencies';
 import {
   formatDateWithYear,
   formatDisplayDate,
-  getLocalToday,
   getMonthKey,
   getYearKey,
 } from '../domain/dates';
+import { useToday } from '../hooks/useToday';
 import {
   buildCareerDailyScoreChartData,
   buildCareerMonthlyAvgChartData,
@@ -77,7 +77,7 @@ export function HistoryPage({
   onCloseDay,
   onLogCareer,
 }: HistoryPageProps) {
-  const today = getLocalToday();
+  const today = useToday();
   const [feature, setFeature] = useState<HistoryFeature>(sessionFeature);
   const [period, setPeriod] = useState<HistoryPeriod>(sessionPeriod);
   const [anchorDate, setAnchorDate] = useState(today);
@@ -650,3 +650,5 @@ export function HistoryPage({
     </div>
   );
 }
+
+export default HistoryPage;

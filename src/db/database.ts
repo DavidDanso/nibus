@@ -70,7 +70,7 @@ export function createDefaultSettings(today: string = getLocalToday()): Settings
   };
 }
 
-class NimbusDatabase extends Dexie {
+export class NimbusDatabase extends Dexie {
   settings!: EntityTable<Settings, 'id'>;
   categories!: EntityTable<Category, 'id'>;
   moneyDays!: EntityTable<MoneyDay, 'date'>;
@@ -80,8 +80,8 @@ class NimbusDatabase extends Dexie {
   badges!: EntityTable<Badge, 'id'>;
   careerDrafts!: EntityTable<CareerDraft, 'date'>;
 
-  constructor() {
-    super('nimbus_db');
+  constructor(name: string = 'nimbus_db') {
+    super(name);
     this.version(1).stores({
       settings: '&id',
       categories: '&id, isCustom',
@@ -108,9 +108,13 @@ export const db = new NimbusDatabase();
 
 let initPromise: Promise<void> | null = null;
 
-export function ensureDatabaseSeeded(): Promise<void> {
+export async function ensureDatabaseSeeded(): Promise<void> {
   if (!initPromise) {
     initPromise = (async () => {
+      if (typeof indexedDB === 'undefined') {
+        throw new Error('INDEXEDDB_UNAVAILABLE');
+      }
+      await db.open();
       const existingSettings = await db.settings.get('default');
       if (!existingSettings) {
         await db.settings.put(createDefaultSettings());
@@ -119,7 +123,10 @@ export function ensureDatabaseSeeded(): Promise<void> {
       if (categoryCount === 0) {
         await db.categories.bulkPut(DEFAULT_CATEGORIES);
       }
-    })();
+    })().catch((err) => {
+      initPromise = null;
+      throw err;
+    });
   }
   return initPromise;
 }

@@ -10,10 +10,10 @@ import { CURRENCY_MAP } from '../../domain/currencies';
 import {
   addDays,
   formatDateWithYear,
-  getLocalToday,
   isLateEntryDate,
   isWithinEditWindow,
 } from '../../domain/dates';
+import { useToday } from '../../hooks/useToday';
 import type { CurrencyCode, ExpenseType } from '../../domain/types';
 
 export type QuickAddMode = 'expense' | 'income';
@@ -38,7 +38,7 @@ export function QuickAddModal({
     db.categories.filter((c) => !c.isSystem).toArray()
   );
 
-  const today = getLocalToday();
+  const today = useToday();
   const minDate = addDays(today, -APP_CONFIG.lateEntryWindows.moneyDays);
   const currency: CurrencyCode = settings?.currency ?? 'GHS';
   const currencySymbol = CURRENCY_MAP[currency].symbol;
@@ -59,7 +59,7 @@ export function QuickAddModal({
 
   useEffect(() => {
     if (!open) return;
-    setDate(targetDate ?? getLocalToday());
+    setDate(targetDate ?? today);
     setAmountInput('');
     setCategoryId('food');
     setExpenseType('need');
@@ -72,7 +72,7 @@ export function QuickAddModal({
       amountRef.current?.focus();
     }, 10);
     return () => window.clearTimeout(timer);
-  }, [open, mode, targetDate]);
+  }, [open, mode, targetDate, today]);
 
   const handleSelectCategory = (id: string) => {
     setCategoryId(id);

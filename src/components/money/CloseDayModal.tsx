@@ -5,8 +5,10 @@ import { Dialog } from '../ui/Dialog';
 import { CoachNoteCard } from '../advice/CoachNoteCard';
 import { db } from '../../db/database';
 import { closeMoneyDay } from '../../db/money-actions';
+import type { ProgressionSyncResult } from '../../db/progression-actions';
 import { CURRENCY_MAP, formatMoney } from '../../domain/currencies';
-import { formatDateWithYear, getLocalToday } from '../../domain/dates';
+import { formatDateWithYear } from '../../domain/dates';
+import { useToday } from '../../hooks/useToday';
 import {
   computeDayTotalsForCurrency,
   computeWalletCheck,
@@ -19,7 +21,11 @@ interface CloseDayModalProps {
   open: boolean;
   date: string;
   onClose: () => void;
-  onClosed?: (day: MoneyDay, walletCheck: WalletCheckResult | null) => void;
+  onClosed?: (
+    day: MoneyDay,
+    walletCheck: WalletCheckResult | null,
+    progression: ProgressionSyncResult
+  ) => void;
 }
 
 export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalProps) {
@@ -81,8 +87,9 @@ export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalPr
     });
   }, [parsedActual, prevBalance, totals.income, totals.allOutflows]);
 
+  const today = useToday();
   const isEmptySpending = baseExpenses.length === 0;
-  const isToday = date === getLocalToday();
+  const isToday = date === today;
 
   const submitClose = async (isNoSpend: boolean) => {
     setError(null);
@@ -103,7 +110,7 @@ export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalPr
         previousClosingBalance: prevBalance?.closingBalance ?? null,
         surplusMode,
       });
-      onClosed?.(result.day, result.walletCheck);
+      onClosed?.(result.day, result.walletCheck, result.progression);
       setClosedResult(result);
     } catch {
       setError('Could not close the day. Please try again.');

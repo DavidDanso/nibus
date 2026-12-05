@@ -70,6 +70,19 @@ export function ScoreRevealMeter({ day, animate = false }: ScoreRevealMeterProps
   const softBg = isGreen ? 'var(--emerald-soft)' : 'var(--crimson-soft)';
 
   return (
+    <div
+      role="region"
+      aria-live="polite"
+      aria-label={`Career day verdict: ${isGreen ? 'Emerald' : 'Crimson'} day, score ${day.score} out of 100`}
+      className="rounded-xl"
+      style={
+        isGreen
+          ? {
+              boxShadow: '0 0 0 1px var(--emerald-solid), 0 8px 24px rgba(4, 120, 87, 0.12)',
+            }
+          : undefined
+      }
+    >
     <Card
       className="space-y-5"
     >
@@ -219,5 +232,6 @@ export function ScoreRevealMeter({ day, animate = false }: ScoreRevealMeterProps
         </div>
       )}
     </Card>
+    </div>
   );
 }

@@ -11,6 +11,7 @@ import {
   saveCareerDay,
   saveCareerDraft,
 } from '../../db/career-actions';
+import type { ProgressionSyncResult } from '../../db/progression-actions';
 import {
   canEditCareerDate,
   getRestTokenStatus,
@@ -19,9 +20,9 @@ import {
 import {
   addDays,
   formatDateWithYear,
-  getLocalToday,
   isLateEntryDate,
 } from '../../domain/dates';
+import { useToday } from '../../hooks/useToday';
 import {
   JOB_SEARCH_TAG,
   OFF_TARGET_TAG,
@@ -44,7 +45,11 @@ interface CareerLogModalProps {
   date: string;
   goal: Goal;
   onClose: () => void;
-  onSaved: (result: { goalDay: GoalDay; justCompletedGoal: boolean }) => void;
+  onSaved: (result: {
+    goalDay: GoalDay;
+    justCompletedGoal: boolean;
+    progression?: ProgressionSyncResult;
+  }) => void;
 }
 
 const ARTIFACT_OPTIONS: Array<{ value: ArtifactType; label: string }> = [
@@ -85,7 +90,7 @@ export function CareerLogModal({
   const settings = useLiveQuery(() => db.settings.get('default'));
   const allGoalDays = useLiveQuery(() => db.goalDays.toArray());
 
-  const today = getLocalToday();
+  const today = useToday();
   const minDate = addDays(today, -APP_CONFIG.lateEntryWindows.careerDays);
 
   const [selectedDate, setSelectedDate] = useState(initialDate);

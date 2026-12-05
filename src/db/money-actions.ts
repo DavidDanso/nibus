@@ -1,5 +1,6 @@
 import { db } from './database';
 import { generateMoneyDayAdvice } from './advice-actions';
+import { syncProgression, type ProgressionSyncResult } from './progression-actions';
 import { getLocalToday, isLateEntryDate } from '../domain/dates';
 import {
   computeDayTotalsForCurrency,
@@ -125,7 +126,11 @@ export async function closeMoneyDay(params: {
   actualBalance: number | null;
   previousClosingBalance: number | null;
   surplusMode: 'log_income' | 'accept_only';
-}): Promise<{ day: MoneyDay; walletCheck: WalletCheckResult | null }> {
+}): Promise<{
+  day: MoneyDay;
+  walletCheck: WalletCheckResult | null;
+  progression: ProgressionSyncResult;
+}> {
   const today = getLocalToday();
   let savedDay!: MoneyDay;
   let walletCheckResult: WalletCheckResult | null = null;
@@ -212,6 +217,7 @@ export async function closeMoneyDay(params: {
 
   const advice = await generateMoneyDayAdvice(savedDay);
   savedDay = { ...savedDay, advice };
+  const progression = await syncProgression({ today });
 
-  return { day: savedDay, walletCheck: walletCheckResult };
+  return { day: savedDay, walletCheck: walletCheckResult, progression };
 }

@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { AlertTriangle, CalendarPlus, TrendingUp } from 'lucide-react';
 import { Card } from '../ui/Card';
 import { extendGoalDeadline, raiseGoalDailyTarget } from '../../db/career-actions';
-import { addDays, formatDateWithYear, getLocalToday } from '../../domain/dates';
+import { addDays, formatDateWithYear } from '../../domain/dates';
+import { useToday } from '../../hooks/useToday';
 import type { JourneyProgress } from '../../domain/career';
 import type { Goal } from '../../domain/types';
 
@@ -13,7 +14,7 @@ interface GoalAtRiskCardProps {
 }
 
 export function GoalAtRiskCard({ goal, progress, onUpdated }: GoalAtRiskCardProps) {
-  const today = getLocalToday();
+  const today = useToday();
   const suggestedDaysNeeded = Math.max(
     14,
     Math.ceil(progress.greensRemaining * 1.25)

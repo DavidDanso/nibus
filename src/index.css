@@ -21,7 +21,7 @@
 
   --text-primary: light-dark(#0f172a, #f1f5f9);
   --text-secondary: light-dark(#475569, #cbd5e1);
-  --text-muted: light-dark(#64748b, #94a3b8);
+  --text-muted: light-dark(#526074, #94a3b8);
 
   --accent-text: light-dark(#0f766e, #2dd4bf);
   --accent-solid: light-dark(#0f766e, #0f766e);
@@ -31,15 +31,15 @@
   --focus-ring: light-dark(#0f766e, #2dd4bf);
 
   --emerald-text: light-dark(#047857, #34d399);
-  --emerald-solid: light-dark(#059669, #059669);
+  --emerald-solid: light-dark(#047857, #047857);
   --emerald-soft: light-dark(rgba(5, 150, 105, 0.11), rgba(52, 211, 153, 0.13));
 
   --crimson-text: light-dark(#be123c, #fb7185);
-  --crimson-solid: light-dark(#be123c, #e11d48);
+  --crimson-solid: light-dark(#be123c, #be123c);
   --crimson-soft: light-dark(rgba(190, 18, 60, 0.09), rgba(251, 113, 133, 0.13));
 
-  --amber-text: light-dark(#b45309, #fbbf24);
-  --amber-solid: light-dark(#d97706, #d97706);
+  --amber-text: light-dark(#9a4306, #fbbf24);
+  --amber-solid: light-dark(#b45309, #d97706);
   --amber-soft: light-dark(rgba(180, 83, 9, 0.1), rgba(251, 191, 36, 0.13));
 
   --shadow-card: light-dark(
@@ -86,6 +86,17 @@
 
   button {
     cursor: pointer;
+  }
+}
+
+/* Ensure >= 44px touch targets on narrow/coarse pointer viewports (WCAG 2.5.8) */
+@media (pointer: coarse), (max-width: 640px) {
+  :where(button, a, select, input[type="date"], input[type="number"], input[type="text"]) {
+    min-height: 44px;
+  }
+  /* Allow tiny icon-only tag remove buttons & calendar mini cells to opt out cleanly */
+  .compact-target {
+    min-height: unset;
   }
 }
 

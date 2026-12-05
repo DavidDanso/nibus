@@ -29,8 +29,8 @@ import {
   addDays,
   formatDateWithYear,
   formatDisplayDate,
-  getLocalToday,
 } from '../domain/dates';
+import { useToday } from '../hooks/useToday';
 
 interface CareerPageProps {
   onOpenLog: (date: string) => void;
@@ -49,7 +49,7 @@ export function CareerPage({
   onCloseCompletionModal,
   onToast,
 }: CareerPageProps) {
-  const today = getLocalToday();
+  const today = useToday();
   const [selectedDate, setSelectedDate] = useState(today);
 
   const settings = useLiveQuery(() => db.settings.get('default'));
@@ -594,3 +594,5 @@ export function CareerPage({
     </div>
   );
 }
+
+export default CareerPage;

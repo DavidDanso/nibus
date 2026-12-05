@@ -1,5 +1,6 @@
 import { db } from './database';
 import { generateCareerDayAdvice } from './advice-actions';
+import { syncProgression, type ProgressionSyncResult } from './progression-actions';
 import { getLocalToday, isLateEntryDate } from '../domain/dates';
 import { evaluateCareerDay } from '../domain/scoring';
 import type {
@@ -31,7 +32,11 @@ export async function saveCareerDay(params: {
   proofNote: string;
   artifactTypes: ArtifactType[];
   tomorrowTask: string;
-}): Promise<{ goalDay: GoalDay; justCompletedGoal: boolean }> {
+}): Promise<{
+  goalDay: GoalDay;
+  justCompletedGoal: boolean;
+  progression: ProgressionSyncResult;
+}> {
   const today = getLocalToday();
   const cleanedActivities = params.activities
     .filter((a) => a.minutes > 0 || a.description.trim().length > 0)
@@ -123,8 +128,9 @@ export async function saveCareerDay(params: {
 
   const advice = await generateCareerDayAdvice(savedDay, params.goal);
   savedDay = { ...savedDay, advice };
+  const progression = await syncProgression({ today, justCompletedGoal });
 
-  return { goalDay: savedDay, justCompletedGoal };
+  return { goalDay: savedDay, justCompletedGoal, progression };
 }
 
 export async function logRestDay(params: {
@@ -178,6 +184,7 @@ export async function logRestDay(params: {
   });
 
   const advice = await generateCareerDayAdvice(restDay, params.goal);
+  await syncProgression({ today });
   return { ...restDay, advice };
 }
 

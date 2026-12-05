@@ -1,0 +1,149 @@
+import { db, type NimbusDatabase } from './database';
+import {
+  buildBackupPayload,
+  type NimbusBackupPayload,
+} from '../domain/backup-schema';
+import { getLocalToday } from '../domain/dates';
+
+export async function exportBackupPayload(
+  database: NimbusDatabase = db
+): Promise<NimbusBackupPayload> {
+  const [
+    settings,
+    categories,
+    moneyDays,
+    goals,
+    goalDays,
+    periodAdvice,
+    badges,
+  ] = await Promise.all([
+    database.settings.toArray(),
+    database.categories.toArray(),
+    database.moneyDays.toArray(),
+    database.goals.toArray(),
+    database.goalDays.toArray(),
+    database.periodAdvice.toArray(),
+    database.badges.toArray(),
+  ]);
+
+  return buildBackupPayload({
+    settings,
+    categories,
+    moneyDays,
+    goals,
+    goalDays,
+    periodAdvice,
+    badges,
+  });
+}
+
+function triggerJsonDownload(filename: string, payload: NimbusBackupPayload): void {
+  const json = JSON.stringify(payload, null, 2);
+  const blob = new Blob([json], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
+export async function downloadNimbusBackup(
+  today: string = getLocalToday(),
+  options?: { updateBackupTimestamp?: boolean; prefix?: string }
+): Promise<NimbusBackupPayload> {
+  const payload = await exportBackupPayload(db);
+  const prefix = options?.prefix ?? 'nimbus-backup';
+  triggerJsonDownload(`${prefix}-${today}.json`, payload);
+
+  if (options?.updateBackupTimestamp !== false) {
+    const existing = await db.settings.get('default');
+    if (existing) {
+      await db.settings.update('default', {
+        lastBackupAt: today,
+        starterChecklist: {
+          ...existing.starterChecklist,
+          exportedBackup: true,
+        },
+      });
+    }
+  }
+
+  return payload;
+}
+
+/**
+ * Replaces all tables atomically inside a single Dexie read-write transaction.
+ * Any failure inside the transaction rolls back automatically so existing data is untouched.
+ */
+export async function importBackupPayload(
+  payload: NimbusBackupPayload,
+  database: NimbusDatabase = db,
+  hooks?: { beforePut?: () => void }
+): Promise<void> {
+  await database.transaction(
+    'rw',
+    [
+      database.settings,
+      database.categories,
+      database.moneyDays,
+      database.goals,
+      database.goalDays,
+      database.periodAdvice,
+      database.badges,
+      database.careerDrafts,
+    ],
+    async () => {
+      await Promise.all([
+        database.settings.clear(),
+        database.categories.clear(),
+        database.moneyDays.clear(),
+        database.goals.clear(),
+        database.goalDays.clear(),
+        database.periodAdvice.clear(),
+        database.badges.clear(),
+        database.careerDrafts.clear(),
+      ]);
+
+      hooks?.beforePut?.();
+
+      if (payload.tables.settings.length > 0) {
+        await database.settings.bulkPut(payload.tables.settings);
+      }
+      if (payload.tables.categories.length > 0) {
+        await database.categories.bulkPut(payload.tables.categories);
+      }
+      if (payload.tables.moneyDays.length > 0) {
+        await database.moneyDays.bulkPut(payload.tables.moneyDays);
+      }
+      if (payload.tables.goals.length > 0) {
+        await database.goals.bulkPut(payload.tables.goals);
+      }
+      if (payload.tables.goalDays.length > 0) {
+        await database.goalDays.bulkPut(payload.tables.goalDays);
+      }
+      if (payload.tables.periodAdvice.length > 0) {
+        await database.periodAdvice.bulkPut(payload.tables.periodAdvice);
+      }
+      if (payload.tables.badges.length > 0) {
+        await database.badges.bulkPut(payload.tables.badges);
+      }
+    }
+  );
+}
+
+/**
+ * Automatically downloads a safety backup of current data before replacing it atomically.
+ */
+export async function safeImportBackup(
+  payload: NimbusBackupPayload,
+  today: string = getLocalToday()
+): Promise<void> {
+  await downloadNimbusBackup(today, {
+    updateBackupTimestamp: false,
+    prefix: 'nimbus-safety-backup',
+  });
+  await importBackupPayload(payload, db);
+}

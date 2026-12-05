@@ -6,6 +6,10 @@ import { SCORING_CONFIG } from '../domain/scoring';
  * No magic numbers should be embedded inside domain or UI logic.
  */
 export const APP_CONFIG = {
+  /** App & backup metadata. */
+  appVersion: '1.0.0',
+  backupSchemaVersion: 2,
+
   /** Scale factor for integer minor-unit money arithmetic (cents / pesewas / kobo). */
   moneyMinorUnitFactor: 100,
 
@@ -114,7 +118,7 @@ export const APP_CONFIG = {
     maxYears: 1,
   },
 
-  /** XP awards (idempotent per day) and 5-level thresholds. */
+  /** XP awards (idempotent per day), 5-level thresholds, and badge thresholds. */
   progression: {
     xpAwards: {
       moneyDayClosed: 10,
@@ -129,6 +133,11 @@ export const APP_CONFIG = {
       { level: 4 as const, name: 'Engineer', minXp: 1000 },
       { level: 5 as const, name: 'Architect', minXp: 2000 },
     ],
+    badges: {
+      streakTargetDays: 7,
+      profitWeekMinClosedDays: 4,
+      greensMilestoneCount: 7,
+    },
     starterWeekDays: 7,
   },
 
