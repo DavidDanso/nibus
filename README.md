@@ -113,10 +113,37 @@ Press **`?`** anywhere in the app to open the shortcut reference:
 
 ---
 
-## Backup, Restore & Browser Storage Notice
+## Data and Privacy
 
-> **Important:** Nimbus has no backend and no cloud sync. All data lives locally in **this browser's IndexedDB** scoped to **this exact origin** (for example, `http://localhost:5173` and a deployed HTTPS URL are completely separate stores). Moving to a different browser, device, or URL requires exporting and importing a JSON backup.
+All data in Nimbus stays strictly inside **this browser's IndexedDB for this exact origin** (for example, `http://localhost:5173` and a deployed HTTPS domain are completely separate storage buckets). Nothing is transmitted to any server, there is no backend, no analytics, and no user account. Because data is stored locally per browser and origin, moving to another URL, browser, or device requires exporting a JSON backup and importing it at the new destination. To keep historical totals consistent without exchange-rate conversion, your **initial currency choice is locked for 60 days** after onboarding (and for 30 days after any subsequent change).
+
+---
+
+## Backup, Restore & Browser Storage Notice
 
 - **Export:** Open **Settings → Backup & local storage → Export JSON backup**. This downloads `nimbus-backup-YYYY-MM-DD.json` containing all tables (excluding dev-only demo records). Nimbus also shows a gentle reminder if you have not backed up in 30 days (or after your first 7 days).
 - **Import:** Click **Import JSON backup** in Settings. Nimbus validates the JSON structure and schema version, displays a preview of every table count, automatically downloads a safety backup of your current data first, and applies the restore inside a single atomic IndexedDB transaction (all or nothing).
 - **Persistent storage:** After onboarding, Nimbus calls `navigator.storage.persist()` to lower the risk of browser storage eviction, and displays the status under **Settings → Storage**. Clearing browser site data still deletes IndexedDB, so keep periodic JSON backups.
+
+---
+
+## Deploying as a Static Site
+
+Nimbus is a client-side SPA built with Vite. Any static host must serve `dist/index.html` with HTTP `200` for unknown paths so browser refreshes on `/money`, `/career`, `/history`, or `/settings` resolve cleanly.
+
+### Cloudflare Pages or Netlify
+1. Connect this repository in Cloudflare Pages or Netlify.
+2. Set **Build command** to `npm run build`.
+3. Set **Build output / Publish directory** to `dist`.
+4. Deploy. `public/_redirects` (SPA fallback) and `public/_headers` (security headers & CSP) are automatically copied into `dist/`.
+*(For Vercel, `vercel.json` at the repo root already configures the equivalent SPA rewrite and security headers.)*
+
+### AWS S3 + CloudFront
+1. Run `npm run build` and upload the contents of `dist/` to a **private S3 bucket** (block all public access).
+2. Create a CloudFront distribution pointing to the S3 bucket using **Origin Access Control (OAC)** and attach the generated S3 bucket policy.
+3. Set **Default root object** to `index.html`.
+4. Under **Error pages**, create two custom error responses so client-side routes work on refresh:
+   - HTTP `403` → Customize error response → Response page path `/index.html` → HTTP Response code `200`
+   - HTTP `404` → Customize error response → Response page path `/index.html` → HTTP Response code `200`
+5. Attach a CloudFront **Response Headers Policy** matching the headers in `public/_headers` (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`, and `Content-Security-Policy`).
+
