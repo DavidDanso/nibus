@@ -13,7 +13,12 @@ import type {
   PipelineActions,
 } from '../domain/types';
 
+export const CAREER_DAY_LOCKED_ERROR =
+  'This career day is closed and locked. Closed days cannot be modified.';
+
 export async function saveCareerDraft(draft: CareerDraft): Promise<void> {
+  const existing = await db.goalDays.get(draft.date);
+  if (existing) return;
   await db.careerDrafts.put(draft);
 }
 
@@ -69,6 +74,9 @@ export async function saveCareerDay(params: {
     [db.goalDays, db.careerDrafts, db.settings, db.goals],
     async () => {
       const existing = await db.goalDays.get(params.date);
+      if (existing) {
+        throw new Error(CAREER_DAY_LOCKED_ERROR);
+      }
 
       savedDay = {
         date: params.date,
@@ -84,8 +92,8 @@ export async function saveCareerDay(params: {
         score: evaluation.score,
         breakdown: evaluation.breakdown,
         result: evaluation.result,
-        lateEntry: existing?.lateEntry || isLateEntryDate(params.date, today),
-        advice: existing?.advice ?? null,
+        lateEntry: isLateEntryDate(params.date, today),
+        advice: null,
       };
 
       await db.goalDays.put(savedDay);
@@ -140,6 +148,9 @@ export async function logRestDay(params: {
 }): Promise<GoalDay> {
   const today = getLocalToday();
   const existing = await db.goalDays.get(params.date);
+  if (existing) {
+    throw new Error(CAREER_DAY_LOCKED_ERROR);
+  }
 
   const restDay: GoalDay = {
     date: params.date,
@@ -174,7 +185,7 @@ export async function logRestDay(params: {
       missedPoints: [],
     },
     result: 'rest',
-    lateEntry: existing?.lateEntry || isLateEntryDate(params.date, today),
+    lateEntry: isLateEntryDate(params.date, today),
     advice: null,
   };
 

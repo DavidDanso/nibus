@@ -10,6 +10,9 @@ import {
 import { roundMoney } from '../domain/money-math';
 import type { CurrencyCode, ExpenseEntry, ExpenseType, IncomeEntry, MoneyDay } from '../domain/types';
 
+export const MONEY_DAY_LOCKED_ERROR =
+  'This money day is closed and locked. Closed days cannot be modified.';
+
 function emptyMoneyDay(date: string, currency: CurrencyCode, today: string): MoneyDay {
   return {
     date,
@@ -49,6 +52,10 @@ export async function addExpenseToDay(params: {
     const existing =
       (await db.moneyDays.get(params.date)) ??
       emptyMoneyDay(params.date, params.currency, today);
+
+    if (existing.closed) {
+      throw new Error(MONEY_DAY_LOCKED_ERROR);
+    }
 
     const updated: MoneyDay = {
       ...existing,
@@ -90,6 +97,10 @@ export async function addIncomeToDay(params: {
       (await db.moneyDays.get(params.date)) ??
       emptyMoneyDay(params.date, params.currency, today);
 
+    if (existing.closed) {
+      throw new Error(MONEY_DAY_LOCKED_ERROR);
+    }
+
     const updated: MoneyDay = {
       ...existing,
       incomes: [...existing.incomes, entry],
@@ -104,6 +115,9 @@ export async function addIncomeToDay(params: {
 export async function deleteExpenseFromDay(date: string, expenseId: string): Promise<void> {
   const existing = await db.moneyDays.get(date);
   if (!existing) return;
+  if (existing.closed) {
+    throw new Error(MONEY_DAY_LOCKED_ERROR);
+  }
   await db.moneyDays.put({
     ...existing,
     expenses: existing.expenses.filter((e) => e.id !== expenseId),
@@ -113,6 +127,9 @@ export async function deleteExpenseFromDay(date: string, expenseId: string): Pro
 export async function deleteIncomeFromDay(date: string, incomeId: string): Promise<void> {
   const existing = await db.moneyDays.get(date);
   if (!existing) return;
+  if (existing.closed) {
+    throw new Error(MONEY_DAY_LOCKED_ERROR);
+  }
   await db.moneyDays.put({
     ...existing,
     incomes: existing.incomes.filter((i) => i.id !== incomeId),
@@ -140,7 +157,11 @@ export async function closeMoneyDay(params: {
       (await db.moneyDays.get(params.date)) ??
       emptyMoneyDay(params.date, params.currency, today);
 
-    // Remove any prior auto-generated wallet reconciliation entries when re-closing the day
+    if (existing.closed) {
+      throw new Error(MONEY_DAY_LOCKED_ERROR);
+    }
+
+    // Remove any prior auto-generated wallet reconciliation entries if any exist
     const baseExpenses = existing.expenses.filter((e) => !e.isUnknown);
     const baseIncomes = existing.incomes.filter(
       (i) => i.source !== 'Unrecorded income'

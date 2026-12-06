@@ -380,7 +380,8 @@ export function buildCareerCellAriaLabel(
 export function getEditEligibility(
   feature: HistoryFeature,
   targetDate: string,
-  today: string
+  today: string,
+  isClosed: boolean = false
 ): EditEligibility {
   const maxDays =
     feature === 'money'
@@ -392,6 +393,17 @@ export function getEditEligibility(
       canEdit: false,
       isLateEntry: false,
       reason: 'Future dates cannot be logged.',
+    };
+  }
+
+  if (isClosed) {
+    return {
+      canEdit: false,
+      isLateEntry: targetDate < today,
+      reason:
+        feature === 'money'
+          ? 'Locked: This money day is closed and can no longer be edited.'
+          : 'Locked: This career day is closed and can no longer be edited.',
     };
   }
 

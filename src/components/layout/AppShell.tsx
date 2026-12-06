@@ -118,9 +118,10 @@ export function AppShell({
         Skip to main content
       </a>
 
-      {/* Desktop Left Sidebar */}
+      {/* Desktop Left Sidebar (sticky to viewport across all pages) */}
       <aside
-        className={`hidden lg:flex lg:flex-col lg:shrink-0 border-r transition-[width] duration-200 ${
+        data-testid="desktop-sidebar"
+        className={`hidden lg:sticky lg:top-0 lg:z-20 lg:flex lg:h-dvh lg:self-start lg:flex-col lg:shrink-0 border-r transition-[width] duration-200 ${
           collapsed ? 'w-[68px]' : 'w-[236px]'
         }`}
         style={{
@@ -189,7 +190,7 @@ export function AppShell({
           </button>
         </div>
 
-        <nav aria-label="Primary" className="flex-1 px-2.5 py-3">
+        <nav aria-label="Primary" className="flex-1 overflow-y-auto px-2.5 py-3">
           <ul className="space-y-1">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;

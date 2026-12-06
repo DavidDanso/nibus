@@ -16,6 +16,7 @@ export async function exportBackupPayload(
     goalDays,
     periodAdvice,
     badges,
+    budgets,
   ] = await Promise.all([
     database.settings.toArray(),
     database.categories.toArray(),
@@ -24,6 +25,7 @@ export async function exportBackupPayload(
     database.goalDays.toArray(),
     database.periodAdvice.toArray(),
     database.badges.toArray(),
+    database.budgets.toArray(),
   ]);
 
   return buildBackupPayload({
@@ -34,6 +36,7 @@ export async function exportBackupPayload(
     goalDays,
     periodAdvice,
     badges,
+    budgets,
   });
 }
 
@@ -94,6 +97,7 @@ export async function importBackupPayload(
       database.periodAdvice,
       database.badges,
       database.careerDrafts,
+      database.budgets,
     ],
     async () => {
       await Promise.all([
@@ -105,6 +109,7 @@ export async function importBackupPayload(
         database.periodAdvice.clear(),
         database.badges.clear(),
         database.careerDrafts.clear(),
+        database.budgets.clear(),
       ]);
 
       hooks?.beforePut?.();
@@ -129,6 +134,9 @@ export async function importBackupPayload(
       }
       if (payload.tables.badges.length > 0) {
         await database.badges.bulkPut(payload.tables.badges);
+      }
+      if (payload.tables.budgets && payload.tables.budgets.length > 0) {
+        await database.budgets.bulkPut(payload.tables.budgets);
       }
     }
   );

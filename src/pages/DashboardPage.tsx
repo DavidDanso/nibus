@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { motion } from 'framer-motion';
 import {
   CheckCircle2,
   Download,
+  Lock,
   PenLine,
   Plus,
   Target,
@@ -21,7 +22,9 @@ import { JourneyProgressRing } from '../components/career/JourneyProgressRing';
 import { StarterWeekChecklist } from '../components/dashboard/StarterWeekChecklist';
 import { APP_CONFIG } from '../config/app-config';
 import { downloadNimbusBackup } from '../db/backup';
+import { setOrUpdateBudget } from '../db/budget-actions';
 import { db } from '../db/database';
+import { CURRENCY_MAP, formatMoney } from '../domain/currencies';
 import {
   formatDateWithYear,
   formatDisplayDate,
@@ -66,6 +69,9 @@ export function DashboardPage({
   const today = useToday();
   const { level: motionLevel } = useMotionLevel();
   const [welcomeDismissed, setWelcomeDismissed] = useState(false);
+  const [quickBudgetInput, setQuickBudgetInput] = useState('');
+  const [quickBudgetError, setQuickBudgetError] = useState<string | null>(null);
+  const [savingQuickBudget, setSavingQuickBudget] = useState(false);
   const [shouldStagger] = useState(() => !hasPlayedDashboardEntrance);
 
   useEffect(() => {
@@ -74,20 +80,21 @@ export function DashboardPage({
 
   // Single combined live query prevents cascading re-renders on multi-table writes
   const dashboardData = useLiveQuery(async () => {
-    const [settings, goals, allMoneyDays, allGoalDays] = await Promise.all([
+    const [settings, goals, allMoneyDays, allGoalDays, todayBudget] = await Promise.all([
       db.settings.get('default'),
       db.goals.toArray(),
       db.moneyDays.toArray(),
       db.goalDays.toArray(),
+      db.budgets.get(`day:${today}`),
     ]);
-    return { settings, goals, allMoneyDays, allGoalDays };
-  }, []);
+    return { settings, goals, allMoneyDays, allGoalDays, todayBudget };
+  }, [today]);
 
   const last7 = useMemo(() => getLastNDays(today, 7), [today]);
 
   const derived = useMemo(() => {
     if (!dashboardData?.settings) return null;
-    const { settings, goals, allMoneyDays, allGoalDays } = dashboardData;
+    const { settings, goals, allMoneyDays, allGoalDays, todayBudget } = dashboardData;
 
     const activeGoal =
       goals.find((g) => g.status === 'active') ?? goals[0] ?? null;
@@ -130,6 +137,7 @@ export function DashboardPage({
       moneyDayMap,
       goalDayMap,
       todayMoney,
+      todayBudget,
       todayCareer,
       moneyStreak,
       careerStreak,
@@ -150,6 +158,7 @@ export function DashboardPage({
     moneyDayMap,
     goalDayMap,
     todayMoney,
+    todayBudget,
     todayCareer,
     moneyStreak,
     careerStreak,
@@ -161,10 +170,41 @@ export function DashboardPage({
 
   const todayTotals = todayMoney ? computeDayTotals(todayMoney) : null;
   const todayVisualStatus = getMoneyDayVisualStatus(todayMoney);
+  const effectiveCurrency = todayMoney?.currency ?? settings.currency;
   const capStatus =
-    settings.dailyCap !== null
-      ? computeDailyCapStatus(todayTotals?.spent ?? 0, settings.dailyCap)
+    todayBudget && todayBudget.currency === effectiveCurrency
+      ? computeDailyCapStatus(todayTotals?.spent ?? 0, todayBudget.amount)
       : null;
+
+  const handleSetQuickTodayBudget = async (e: FormEvent) => {
+    e.preventDefault();
+    setQuickBudgetError(null);
+    const parsed = Number(quickBudgetInput);
+    if (!quickBudgetInput.trim() || !Number.isFinite(parsed) || parsed <= 0) {
+      setQuickBudgetError('Enter an amount > 0.');
+      return;
+    }
+    setSavingQuickBudget(true);
+    try {
+      const saved = await setOrUpdateBudget({
+        period: 'day',
+        periodKey: today,
+        amount: parsed,
+        currency: effectiveCurrency,
+        today,
+      });
+      setQuickBudgetInput('');
+      onToast(
+        `Today's budget locked at ${formatMoney(saved.amount, saved.currency)}.`
+      );
+    } catch (err) {
+      setQuickBudgetError(
+        err instanceof Error && err.message ? err.message : 'Could not set budget.'
+      );
+    } finally {
+      setSavingQuickBudget(false);
+    }
+  };
 
   const showWelcomeBack =
     !welcomeDismissed &&
@@ -209,44 +249,61 @@ export function DashboardPage({
         </div>
 
         <div className="flex items-center gap-2.5">
-          <button
-            type="button"
-            onClick={onNewExpense}
-            className="btn-primary-sheen btn-tactile inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium"
-            style={{
-              backgroundColor: 'var(--accent-solid)',
-              color: 'var(--accent-solid-fg)',
-            }}
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Expense
-            <kbd className="font-mono-num ml-1 rounded bg-white/15 px-1.5 py-0.5 text-[11px]">
-              E
-            </kbd>
-          </button>
-          <button
-            type="button"
-            onClick={onNewIncome}
-            className="btn-tactile inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-strong)',
-              color: 'var(--text-primary)',
-            }}
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Income
-            <kbd
-              className="font-mono-num ml-1 rounded border px-1.5 py-0.5 text-[11px]"
+          {todayMoney?.closed ? (
+            <span
+              data-testid="dashboard-money-locked"
+              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium"
               style={{
-                backgroundColor: 'var(--bg-subtle)',
+                backgroundColor: 'var(--bg-surface)',
                 borderColor: 'var(--border-subtle)',
                 color: 'var(--text-muted)',
               }}
             >
-              I
-            </kbd>
-          </button>
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+              Today&apos;s money closed
+            </span>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={onNewExpense}
+                className="btn-primary-sheen btn-tactile inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium"
+                style={{
+                  backgroundColor: 'var(--accent-solid)',
+                  color: 'var(--accent-solid-fg)',
+                }}
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Expense
+                <kbd className="font-mono-num ml-1 rounded bg-white/15 px-1.5 py-0.5 text-[11px]">
+                  E
+                </kbd>
+              </button>
+              <button
+                type="button"
+                onClick={onNewIncome}
+                className="btn-tactile inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-strong)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Income
+                <kbd
+                  className="font-mono-num ml-1 rounded border px-1.5 py-0.5 text-[11px]"
+                  style={{
+                    backgroundColor: 'var(--bg-subtle)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-muted)',
+                  }}
+                >
+                  I
+                </kbd>
+              </button>
+            </>
+          )}
         </div>
       </motion.div>
 
@@ -588,22 +645,102 @@ export function DashboardPage({
               </div>
             )}
 
-            {capStatus && <DailyCapRing status={capStatus} currency={settings.currency} size={58} />}
+            {capStatus && (
+              <DailyCapRing
+                status={capStatus}
+                currency={effectiveCurrency}
+                size={58}
+                label="Daily budget"
+              />
+            )}
           </div>
+
+          {!todayBudget && !todayMoney?.closed && (
+            <form
+              onSubmit={handleSetQuickTodayBudget}
+              className="rounded-lg border px-3 py-2.5 space-y-1.5"
+              style={{
+                backgroundColor: 'var(--bg-canvas)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                  How much is today&apos;s budget?
+                </span>
+                <span className="inline-flex items-center gap-1 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  <Lock className="h-3 w-3" aria-hidden="true" />
+                  Locks once set
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1 min-w-0">
+                  <span
+                    className="font-mono-num pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-xs"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    {CURRENCY_MAP[effectiveCurrency].symbol}
+                  </span>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    inputMode="decimal"
+                    required
+                    aria-label="Today's budget amount"
+                    placeholder="0.00"
+                    value={quickBudgetInput}
+                    onChange={(e) => setQuickBudgetInput(e.target.value)}
+                    className="font-mono-num w-full rounded-md border py-1.5 pr-2.5 pl-8 text-xs font-semibold"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-strong)',
+                    }}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={savingQuickBudget}
+                  className="btn-tactile shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold"
+                  style={{
+                    backgroundColor: 'var(--accent-solid)',
+                    color: 'var(--accent-solid-fg)',
+                  }}
+                >
+                  {savingQuickBudget ? 'Setting…' : 'Set budget'}
+                </button>
+              </div>
+              {quickBudgetError && (
+                <p role="alert" className="text-[11px] font-medium" style={{ color: 'var(--crimson-text)' }}>
+                  {quickBudgetError}
+                </p>
+              )}
+            </form>
+          )}
 
           {/* 7-day Money strip */}
           <div>
             <div className="mb-2 flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
               <span>Last 7 days</span>
               <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => onCloseDay(today)}
-                  className="font-medium"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  {todayMoney?.closed ? 'Update close' : 'Close day'}
-                </button>
+                {todayMoney?.closed ? (
+                  <span
+                    className="inline-flex items-center gap-1 font-medium"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <Lock className="h-3 w-3" aria-hidden="true" />
+                    Locked
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onCloseDay(today)}
+                    className="font-medium"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    Close day
+                  </button>
+                )}
                 <Link to="/money" className="font-medium" style={{ color: 'var(--accent-text)' }}>
                   Open Money →
                 </Link>
@@ -739,14 +876,24 @@ export function DashboardPage({
             <div className="mb-2 flex items-center justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
               <span>Last 7 days</span>
               <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => onLogCareer(today)}
-                  className="font-medium"
-                  style={{ color: 'var(--text-secondary)' }}
-                >
-                  {todayCareer ? 'Edit log' : 'Log day (L)'}
-                </button>
+                {todayCareer ? (
+                  <span
+                    className="inline-flex items-center gap-1 font-medium"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <Lock className="h-3 w-3" aria-hidden="true" />
+                    Locked
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onLogCareer(today)}
+                    className="font-medium"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
+                    Log day (L)
+                  </button>
+                )}
                 <Link to="/career" className="font-medium" style={{ color: 'var(--accent-text)' }}>
                   Open Career →
                 </Link>

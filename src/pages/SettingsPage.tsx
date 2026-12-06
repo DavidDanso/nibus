@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Download,
@@ -17,7 +18,6 @@ import {
 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { Dialog } from '../components/ui/Dialog';
-import { SuccessMorphButton } from '../components/ui/MotionButton';
 import { PageSkeleton } from '../components/ui/Skeleton';
 import { CategoryIcon } from '../components/money/CategoryIcon';
 import { APP_CONFIG } from '../config/app-config';
@@ -30,13 +30,13 @@ import {
   type BackupPreview,
   type NimbusBackupPayload,
 } from '../domain/backup-schema';
+import { getBudgetPeriodKeyForDate, makeBudgetId } from '../domain/budgets';
 import {
   SUPPORTED_CURRENCIES,
   formatMoney,
   getCurrencyLockStatus,
 } from '../domain/currencies';
 import { formatDateWithYear } from '../domain/dates';
-import { roundMoney } from '../domain/money-math';
 import { useStoragePersistence } from '../hooks/useStoragePersistence';
 import { useTheme } from '../hooks/useTheme';
 import { useToday } from '../hooks/useToday';
@@ -55,6 +55,14 @@ export function SettingsPage() {
   const categories = useLiveQuery(() =>
     db.categories.filter((c) => !c.isSystem).toArray()
   );
+  const currentBudgets = useLiveQuery(async () => {
+    const [day, week, month] = await Promise.all([
+      db.budgets.get(makeBudgetId('day', today)),
+      db.budgets.get(makeBudgetId('week', getBudgetPeriodKeyForDate('week', today))),
+      db.budgets.get(makeBudgetId('month', getBudgetPeriodKeyForDate('month', today))),
+    ]);
+    return { day, week, month };
+  }, [today]);
   const demoCounts = useLiveQuery(async () => {
     if (!import.meta.env.DEV) return null;
     const [money, career, advice] = await Promise.all([
@@ -68,9 +76,6 @@ export function SettingsPage() {
   const { theme, systemScheme, setTheme } = useTheme(settings?.theme ?? 'system');
   const { level: effectiveMotionLevel, osPrefersReduced } = useMotionLevel();
   const storage = useStoragePersistence(false);
-
-  const [capInput, setCapInput] = useState('');
-  const [capSaved, setCapSaved] = useState(false);
 
   const [newCatName, setNewCatName] = useState('');
   const [newCatType, setNewCatType] = useState<ExpenseType>('want');
@@ -94,12 +99,6 @@ export function SettingsPage() {
   // Dev demo state
   const [demoBusy, setDemoBusy] = useState(false);
   const [demoMessage, setDemoMessage] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (settings) {
-      setCapInput(settings.dailyCap !== null ? String(settings.dailyCap) : '');
-    }
-  }, [settings?.dailyCap]);
 
   if (!settings) return <PageSkeleton />;
 
@@ -131,16 +130,6 @@ export function SettingsPage() {
       currency: nextCurrency,
       currencyLastChangedAt: today,
     });
-  };
-
-  const handleSaveCap = async (e: FormEvent) => {
-    e.preventDefault();
-    const trimmed = capInput.trim();
-    const nextCap = trimmed === '' ? null : roundMoney(Number(trimmed));
-    if (nextCap !== null && (!Number.isFinite(nextCap) || nextCap <= 0)) return;
-    await db.settings.update('default', { dailyCap: nextCap });
-    setCapSaved(true);
-    window.setTimeout(() => setCapSaved(false), 2000);
   };
 
   const handleAddCategory = async (e: FormEvent) => {
@@ -656,72 +645,58 @@ export function SettingsPage() {
         </Card>
 
         <Card className="space-y-4">
-          <div>
-            <h2 className="text-base font-semibold">Daily spending cap</h2>
-            <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-              Optional target for Need + Want spending. Powers the daily cap ring.
-            </p>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold">Spending budgets</h2>
+              <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                Set fresh per day, week, and month on the Money page — never carried over automatically.
+              </p>
+            </div>
+            <Link
+              to="/money"
+              className="shrink-0 text-xs font-medium"
+              style={{ color: 'var(--accent-text)' }}
+            >
+              Manage →
+            </Link>
           </div>
 
-          <form onSubmit={handleSaveCap} className="space-y-3">
-            <div>
-              <label htmlFor="settings-cap" className="block text-xs font-medium mb-1.5">
-                Daily cap ({settings.currency})
-              </label>
-              <input
-                id="settings-cap"
-                type="number"
-                min="0"
-                step="0.01"
-                inputMode="decimal"
-                placeholder="Leave blank to disable"
-                value={capInput}
-                onChange={(e) => setCapInput(e.target.value)}
-                className="font-mono-num w-full rounded-lg border px-3 py-2 text-sm"
-                style={{
-                  backgroundColor: 'var(--bg-canvas)',
-                  borderColor: 'var(--border-strong)',
-                }}
-              />
-            </div>
-
-            <div className="flex items-center justify-between">
-              <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                Current:{' '}
-                <strong className="font-mono-num" style={{ color: 'var(--text-primary)' }}>
-                  {settings.dailyCap
-                    ? formatMoney(settings.dailyCap, settings.currency)
-                    : 'Not set'}
-                </strong>
+          <div
+            className="divide-y rounded-lg border px-3 text-xs"
+            style={{
+              backgroundColor: 'var(--bg-canvas)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <div className="flex items-center justify-between py-2.5">
+              <span style={{ color: 'var(--text-secondary)' }}>Today&apos;s budget</span>
+              <span className="font-mono-num font-semibold">
+                {currentBudgets?.day
+                  ? formatMoney(currentBudgets.day.amount, currentBudgets.day.currency)
+                  : 'Not set'}
               </span>
-              <div className="flex items-center gap-2">
-                {settings.dailyCap !== null && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCapInput('');
-                      void db.settings.update('default', { dailyCap: null });
-                    }}
-                    className="rounded-lg border px-3 py-1.5 text-xs font-medium"
-                    style={{
-                      backgroundColor: 'var(--bg-subtle)',
-                      borderColor: 'var(--border-subtle)',
-                    }}
-                  >
-                    Clear
-                  </button>
-                )}
-                <SuccessMorphButton
-                  type="submit"
-                  succeeded={capSaved}
-                  successLabel="Saved"
-                  className="px-3.5 py-1.5 text-xs"
-                >
-                  Save cap
-                </SuccessMorphButton>
-              </div>
             </div>
-          </form>
+            <div className="flex items-center justify-between py-2.5">
+              <span style={{ color: 'var(--text-secondary)' }}>This week&apos;s budget</span>
+              <span className="font-mono-num font-semibold">
+                {currentBudgets?.week
+                  ? formatMoney(currentBudgets.week.amount, currentBudgets.week.currency)
+                  : 'Not set'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between py-2.5">
+              <span style={{ color: 'var(--text-secondary)' }}>This month&apos;s budget</span>
+              <span className="font-mono-num font-semibold">
+                {currentBudgets?.month
+                  ? formatMoney(currentBudgets.month.amount, currentBudgets.month.currency)
+                  : 'Not set'}
+              </span>
+            </div>
+          </div>
+
+          <p className="text-[11px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+            Daily budgets lock immediately once set. Weekly and monthly budgets can be edited for 2 days after setting and lock permanently from day 3 onward.
+          </p>
         </Card>
       </div>
 

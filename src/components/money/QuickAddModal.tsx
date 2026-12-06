@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronUp, Lock } from 'lucide-react';
 import { Dialog } from '../ui/Dialog';
 import { CategoryIcon } from './CategoryIcon';
 import { APP_CONFIG } from '../../config/app-config';
@@ -47,6 +47,8 @@ export function QuickAddModal({
   const currencySymbol = CURRENCY_MAP[currency].symbol;
 
   const [date, setDate] = useState(targetDate ?? today);
+  const selectedMoneyDay = useLiveQuery(() => db.moneyDays.get(date), [date]);
+  const isSelectedDateClosed = Boolean(selectedMoneyDay?.closed);
   const [amountInput, setAmountInput] = useState('');
   const [categoryId, setCategoryId] = useState('food');
   const [expenseType, setExpenseType] = useState<ExpenseType>('need');
@@ -93,6 +95,11 @@ export function QuickAddModal({
     if (!amountInput.trim() || !Number.isFinite(parsed) || parsed <= 0) {
       setError('Enter an amount greater than 0.');
       amountRef.current?.focus();
+      return;
+    }
+
+    if (isSelectedDateClosed) {
+      setError('This day is closed and locked. Pick an open date to add entries.');
       return;
     }
 
@@ -147,8 +154,12 @@ export function QuickAddModal({
           motionLevel,
         });
       });
-    } catch {
-      setError('Could not save entry. Please try again.');
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Could not save entry. Please try again.'
+      );
     } finally {
       setSaving(false);
     }
@@ -382,7 +393,24 @@ export function QuickAddModal({
           />
         </div>
 
-        {isLate && (
+        {isSelectedDateClosed && (
+          <div
+            role="status"
+            className="flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium"
+            style={{
+              backgroundColor: 'var(--bg-subtle)',
+              borderColor: 'var(--border-strong)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              {formatDateWithYear(date)} is closed and locked. Choose an open date to log entries.
+            </span>
+          </div>
+        )}
+
+        {isLate && !isSelectedDateClosed && (
           <p className="text-xs" style={{ color: 'var(--amber-text)' }}>
             Logging for {formatDateWithYear(date)} — this will be marked as a late entry.
           </p>
@@ -409,8 +437,8 @@ export function QuickAddModal({
           </button>
           <button
             type="submit"
-            disabled={saving}
-            className="rounded-lg px-4 py-2 text-sm font-medium transition-opacity hover:opacity-90 disabled:opacity-60"
+            disabled={saving || isSelectedDateClosed}
+            className="rounded-lg px-4 py-2 text-sm font-medium transition-opacity hover:opacity-90 disabled:opacity-60 disabled:cursor-not-allowed"
             style={{
               backgroundColor: 'var(--accent-solid)',
               color: 'var(--accent-solid-fg)',

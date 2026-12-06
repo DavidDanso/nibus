@@ -30,12 +30,15 @@ import {
 } from '../components/history/HistorySummaries';
 import { DayDetailContent } from '../components/history/DayDetailContent';
 import { DayDetailDrawer } from '../components/history/DayDetailDrawer';
+import { HistoryDayLedger } from '../components/history/HistoryDayLedger';
 import { db } from '../db/database';
 import {
+  queryAllBudgets,
   queryGoalDaysInRange,
   queryMoneyDaysInRange,
   queryPeriodAdviceById,
 } from '../db/history-queries';
+import { getBudgetPeriodKeyForDate, makeBudgetId } from '../domain/budgets';
 import { formatMoney } from '../domain/currencies';
 import {
   formatDateWithYear,
@@ -145,6 +148,12 @@ export function HistoryPage({
       () => queryGoalDaysInRange(fetchRange.start, fetchRange.end),
       [fetchRange.start, fetchRange.end]
     ) ?? [];
+
+  const allBudgets = useLiveQuery(() => queryAllBudgets(), []) ?? [];
+  const budgetMap = useMemo(
+    () => new Map(allBudgets.map((b) => [b.id, b])),
+    [allBudgets]
+  );
 
   const savedPeriodAdvice = useLiveQuery(
     () =>
@@ -444,6 +453,13 @@ export function HistoryPage({
                 today={today}
                 moneyDay={selectedDayMoney}
                 goalDay={selectedDayCareer}
+                dayBudget={budgetMap.get(makeBudgetId('day', anchorDate))}
+                weekBudget={budgetMap.get(
+                  makeBudgetId('week', getBudgetPeriodKeyForDate('week', anchorDate))
+                )}
+                monthBudget={budgetMap.get(
+                  makeBudgetId('month', getBudgetPeriodKeyForDate('month', anchorDate))
+                )}
                 categories={categories}
                 goals={goals}
                 onEditMoneyExpense={(d) => onNewExpense(d)}
@@ -626,6 +642,25 @@ export function HistoryPage({
               )}
             </Card>
           )}
+          {/* Complete Entered Days Ledger & Period Budgets (never loses a single day) */}
+          <HistoryDayLedger
+            feature={feature}
+            period={period}
+            periodKey={periodRange.periodKey}
+            periodLabel={periodRange.label}
+            startDate={periodRange.start}
+            endDate={periodRange.end}
+            moneyDays={moneyDays}
+            goalDays={goalDays}
+            budgets={allBudgets}
+            categories={categories}
+            goals={goals}
+            onInspectDate={(d) => setDrawerDate(d)}
+            onJumpToMonth={(monthStart) => {
+              setPeriod('month');
+              setAnchorDate(monthStart);
+            }}
+          />
         </div>
       )}
 
@@ -647,6 +682,13 @@ export function HistoryPage({
             today={today}
             moneyDay={moneyDayMap.get(drawerDate)}
             goalDay={goalDayMap.get(drawerDate)}
+            dayBudget={budgetMap.get(makeBudgetId('day', drawerDate))}
+            weekBudget={budgetMap.get(
+              makeBudgetId('week', getBudgetPeriodKeyForDate('week', drawerDate))
+            )}
+            monthBudget={budgetMap.get(
+              makeBudgetId('month', getBudgetPeriodKeyForDate('month', drawerDate))
+            )}
             categories={categories}
             goals={goals}
             onEditMoneyExpense={(d) => {

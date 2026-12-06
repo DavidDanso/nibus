@@ -18,25 +18,30 @@ export function loadGsap(): Promise<LoadedGsap> {
       import('gsap'),
       import('gsap/Flip'),
       import('gsap/DrawSVGPlugin'),
-    ]).then(([gsapMod, flipMod, drawMod]) => {
-      const gsap = gsapMod.gsap;
-      const Flip = flipMod.Flip;
-      const DrawSVGPlugin = drawMod.DrawSVGPlugin;
-      gsap.registerPlugin(Flip, DrawSVGPlugin);
-      return { gsap, Flip, DrawSVGPlugin };
-    });
+    ])
+      .then(([gsapMod, flipMod, drawMod]) => {
+        const gsap = gsapMod.gsap;
+        const Flip = flipMod.Flip;
+        const DrawSVGPlugin = drawMod.DrawSVGPlugin;
+        gsap.registerPlugin(Flip, DrawSVGPlugin);
+        return { gsap, Flip, DrawSVGPlugin };
+      })
+      .catch((err) => {
+        cachedPromise = null;
+        throw err;
+      });
   }
   return cachedPromise;
 }
 
 /**
  * Optionally prewarms the GSAP chunk during browser idle time after first paint
- * when motion is enabled.
+ * when motion is enabled. Swallows navigation-abort errors cleanly.
  */
 export function prewarmGsapOnIdle(): void {
   if (typeof window === 'undefined') return;
   const run = () => {
-    void loadGsap();
+    void loadGsap().catch(() => {});
   };
   const win = window as Window & {
     requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;

@@ -10,6 +10,7 @@ interface DailyCapRingProps {
   status: DailyCapStatus;
   currency: CurrencyCode;
   size?: number;
+  label?: string;
 }
 
 /**
@@ -24,7 +25,12 @@ function interpolateCapStroke(ratio: number): string {
   return '#BE123C';
 }
 
-export function DailyCapRing({ status, currency, size = 64 }: DailyCapRingProps) {
+export function DailyCapRing({
+  status,
+  currency,
+  size = 64,
+  label = 'Daily budget',
+}: DailyCapRingProps) {
   const { level } = useMotionLevel();
   const [pulseCount, setPulseCount] = useState(0);
   const crossed90Ref = useRef(status.ratio >= 0.9);
@@ -66,7 +72,7 @@ export function DailyCapRing({ status, currency, size = 64 }: DailyCapRingProps)
           height={size}
           viewBox={`0 0 ${size} ${size}`}
           role="img"
-          aria-label={`Daily spending cap ${status.percent}% used`}
+          aria-label={`${label} ${status.percent}% used`}
           className="-rotate-90"
         >
           <circle
@@ -104,7 +110,7 @@ export function DailyCapRing({ status, currency, size = 64 }: DailyCapRingProps)
 
       <div className="text-xs space-y-0.5">
         <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
-          Daily cap
+          {label}
         </div>
         <div className="font-mono-num" style={{ color: 'var(--text-secondary)' }}>
           <AnimatedMoney amount={status.spent} currency={currency} /> /{' '}

@@ -10,6 +10,7 @@ import {
 import { CoachNoteCard } from '../advice/CoachNoteCard';
 import { CategoryIcon } from '../money/CategoryIcon';
 import { EmptyStateIllustration } from '../ui/EmptyStateIllustration';
+import { computeBudgetProgress } from '../../domain/budgets';
 import { formatMoney } from '../../domain/currencies';
 import { formatDateWithYear } from '../../domain/dates';
 import {
@@ -20,7 +21,7 @@ import {
 } from '../../domain/history';
 import { computeDayTotals } from '../../domain/money';
 import { SCORING_CONFIG } from '../../domain/scoring';
-import type { Category, Goal, GoalDay, MoneyDay } from '../../domain/types';
+import type { BudgetRecord, Category, Goal, GoalDay, MoneyDay } from '../../domain/types';
 
 interface DayDetailContentProps {
   feature: HistoryFeature;
@@ -28,6 +29,9 @@ interface DayDetailContentProps {
   today: string;
   moneyDay?: MoneyDay;
   goalDay?: GoalDay;
+  dayBudget?: BudgetRecord;
+  weekBudget?: BudgetRecord;
+  monthBudget?: BudgetRecord;
   categories: readonly Category[];
   goals: readonly Goal[];
   onEditMoneyExpense: (date: string) => void;
@@ -42,6 +46,9 @@ export function DayDetailContent({
   today,
   moneyDay,
   goalDay,
+  dayBudget,
+  weekBudget,
+  monthBudget,
   categories,
   goals,
   onEditMoneyExpense,
@@ -49,7 +56,8 @@ export function DayDetailContent({
   onEditMoneyClose,
   onEditCareerLog,
 }: DayDetailContentProps) {
-  const eligibility = getEditEligibility(feature, date, today);
+  const isClosed = feature === 'money' ? Boolean(moneyDay?.closed) : Boolean(goalDay);
+  const eligibility = getEditEligibility(feature, date, today, isClosed);
   const categoryMap = new Map(categories.map((c) => [c.id, c]));
   const goalMap = new Map(goals.map((g) => [g.id, g]));
 
@@ -136,22 +144,21 @@ export function DayDetailContent({
                   }}
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  {moneyDay?.closed ? 'Edit close' : 'Close day'}
+                  Close day
                 </button>
               </>
             ) : (
-              <button
-                type="button"
-                disabled
-                className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium opacity-50 cursor-not-allowed"
+              <span
+                className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium"
                 style={{
                   backgroundColor: 'var(--bg-subtle)',
                   borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-muted)',
                 }}
               >
                 <Lock className="h-3 w-3" aria-hidden="true" />
-                Edit
-              </button>
+                {isClosed ? 'Closed & locked' : 'Read-only'}
+              </span>
             )}
           </div>
         </div>
@@ -160,6 +167,64 @@ export function DayDetailContent({
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
             {eligibility.reason}
           </p>
+        )}
+
+        {(dayBudget || weekBudget || monthBudget) && (
+          <div
+            className="rounded-lg border px-3.5 py-2.5 text-xs space-y-1.5"
+            style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
+          >
+            {dayBudget && (() => {
+              const prog = computeBudgetProgress(totals?.spent ?? 0, dayBudget.amount);
+              return (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 font-medium">
+                    <Lock className="h-3 w-3" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+                    Daily budget:{' '}
+                    <strong className="font-mono-num">
+                      {formatMoney(dayBudget.amount, dayBudget.currency)}
+                    </strong>
+                  </span>
+                  {prog && (
+                    <span
+                      className="font-mono-num font-medium"
+                      style={{
+                        color:
+                          prog.state === 'red'
+                            ? 'var(--crimson-text)'
+                            : prog.state === 'amber'
+                              ? 'var(--amber-text)'
+                              : 'var(--emerald-text)',
+                      }}
+                    >
+                      {prog.percent}% used (
+                      {prog.remaining >= 0
+                        ? `${formatMoney(prog.remaining, dayBudget.currency)} left`
+                        : `${formatMoney(Math.abs(prog.remaining), dayBudget.currency)} over`}
+                      )
+                    </span>
+                  )}
+                </div>
+              );
+            })()}
+            {(weekBudget || monthBudget) && (
+              <div
+                className="flex flex-wrap gap-3 font-mono-num text-[11px]"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                {weekBudget && (
+                  <span>
+                    Week budget: <strong>{formatMoney(weekBudget.amount, weekBudget.currency)}</strong>
+                  </span>
+                )}
+                {monthBudget && (
+                  <span>
+                    Month budget: <strong>{formatMoney(monthBudget.amount, monthBudget.currency)}</strong>
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
         )}
 
         {!moneyDay || !totals ? (
@@ -398,18 +463,20 @@ export function DayDetailContent({
             style={{ backgroundColor: 'var(--accent-solid)', color: 'var(--accent-solid-fg)' }}
           >
             <PenLine className="h-3.5 w-3.5" aria-hidden="true" />
-            {goalDay ? 'Edit log' : 'Log this day'}
+            Log this day
           </button>
         ) : (
-          <button
-            type="button"
-            disabled
-            className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium opacity-50 cursor-not-allowed"
-            style={{ backgroundColor: 'var(--bg-subtle)', borderColor: 'var(--border-subtle)' }}
+          <span
+            className="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium"
+            style={{
+              backgroundColor: 'var(--bg-subtle)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-muted)',
+            }}
           >
             <Lock className="h-3 w-3" aria-hidden="true" />
-            Edit
-          </button>
+            {isClosed ? 'Closed & locked' : 'Read-only'}
+          </span>
         )}
       </div>
 

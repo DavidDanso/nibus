@@ -1,10 +1,15 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
+  ArrowDownLeft,
+  ArrowUpRight,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Lock,
+  PiggyBank,
   Plus,
+  Scale,
   Trash2,
   Wallet,
 } from 'lucide-react';
@@ -12,12 +17,17 @@ import { Card } from '../components/ui/Card';
 import { AnimatedMoney } from '../components/ui/AnimatedNumber';
 import { EmptyStateIllustration } from '../components/ui/EmptyStateIllustration';
 import { CoachNoteCard } from '../components/advice/CoachNoteCard';
+import { BudgetCard } from '../components/money/BudgetCard';
 import { CategoryIcon } from '../components/money/CategoryIcon';
-import { DailyCapRing } from '../components/money/DailyCapRing';
 import { MoneyInsights } from '../components/money/MoneyInsights';
 import { APP_CONFIG } from '../config/app-config';
 import { db } from '../db/database';
 import { deleteExpenseFromDay, deleteIncomeFromDay } from '../db/money-actions';
+import {
+  getBudgetPeriodKeyForDate,
+  getPreviousBudgetPeriodKey,
+  makeBudgetId,
+} from '../domain/budgets';
 import { formatMoney } from '../domain/currencies';
 import {
   addDays,
@@ -32,15 +42,20 @@ import {
 } from '../domain/dates';
 import { useToday } from '../hooks/useToday';
 import {
-  computeDailyCapStatus,
   computeDayTotals,
   computeNoSpendStreak,
   computePeriodAggregates,
   getMoneyDayVisualStatus,
+  getPreviousClosingBalance,
 } from '../domain/money';
-import type { CurrencyCode } from '../domain/types';
+import type { CurrencyCode, ExpenseEntry, IncomeEntry } from '../domain/types';
 
 type PeriodView = 'day' | 'week' | 'month' | 'year';
+type ActivityFilter = 'all' | 'expenses' | 'income';
+
+type LedgerRow =
+  | { kind: 'expense'; createdAt: string; item: ExpenseEntry }
+  | { kind: 'income'; createdAt: string; item: IncomeEntry };
 
 interface MoneyPageProps {
   onNewExpense: (date?: string) => void;
@@ -56,10 +71,17 @@ export function MoneyPage({
   const today = useToday();
   const [period, setPeriod] = useState<PeriodView>('day');
   const [anchorDate, setAnchorDate] = useState(today);
+  const [activityFilter, setActivityFilter] = useState<ActivityFilter>('all');
 
   const settings = useLiveQuery(() => db.settings.get('default'));
   const categories = useLiveQuery(() => db.categories.toArray());
   const allDays = useLiveQuery(() => db.moneyDays.toArray());
+  const allBudgets = useLiveQuery(() => db.budgets.toArray());
+
+  const budgetMap = useMemo(
+    () => new Map((allBudgets ?? []).map((b) => [b.id, b])),
+    [allBudgets]
+  );
 
   const activePeriodKey =
     period === 'week'
@@ -88,12 +110,20 @@ export function MoneyPage({
     [allDays, anchorDate]
   );
 
+  const todayMoney = useMemo(
+    () => allDays?.find((d) => d.date === today),
+    [allDays, today]
+  );
+
   const currency: CurrencyCode = activeDay?.currency ?? settings?.currency ?? 'GHS';
-  const canEditSelectedDay = isWithinEditWindow(
+  const isSelectedDayClosed = Boolean(activeDay?.closed);
+  const withinEditWindow = isWithinEditWindow(
     anchorDate,
     today,
     APP_CONFIG.lateEntryWindows.moneyDays
   );
+  const canEditSelectedDay = withinEditWindow && !isSelectedDayClosed;
+  const canLogOnToday = !todayMoney?.closed;
 
   const dayTotals = useMemo(() => {
     if (!activeDay) {
@@ -112,12 +142,40 @@ export function MoneyPage({
     return computeDayTotals(activeDay);
   }, [activeDay, currency]);
 
-  const capStatus = useMemo(() => {
-    if (!settings || settings.dailyCap === null || settings.currency !== currency) {
-      return null;
-    }
-    return computeDailyCapStatus(dayTotals.spent, settings.dailyCap);
-  }, [settings, currency, dayTotals.spent]);
+  const dayBudgetKey = anchorDate;
+  const weekBudgetKey = getBudgetPeriodKeyForDate('week', anchorDate);
+  const monthBudgetKey = getBudgetPeriodKeyForDate('month', anchorDate);
+
+  const dayBudget = budgetMap.get(makeBudgetId('day', dayBudgetKey));
+  const prevDayBudget = budgetMap.get(
+    makeBudgetId('day', getPreviousBudgetPeriodKey('day', dayBudgetKey))
+  );
+  const weekBudget = budgetMap.get(makeBudgetId('week', weekBudgetKey));
+  const prevWeekBudget = budgetMap.get(
+    makeBudgetId('week', getPreviousBudgetPeriodKey('week', weekBudgetKey))
+  );
+  const monthBudget = budgetMap.get(makeBudgetId('month', monthBudgetKey));
+  const prevMonthBudget = budgetMap.get(
+    makeBudgetId('month', getPreviousBudgetPeriodKey('month', monthBudgetKey))
+  );
+
+  const weekSpent = useMemo(() => {
+    const { start, end } = getWeekDateRange(anchorDate);
+    return (allDays ?? [])
+      .filter((d) => d.date >= start && d.date <= end && d.currency === currency)
+      .reduce((sum, d) => sum + computeDayTotals(d).spent, 0);
+  }, [allDays, anchorDate, currency]);
+
+  const monthSpent = useMemo(() => {
+    return (allDays ?? [])
+      .filter((d) => getMonthKey(d.date) === monthBudgetKey && d.currency === currency)
+      .reduce((sum, d) => sum + computeDayTotals(d).spent, 0);
+  }, [allDays, monthBudgetKey, currency]);
+
+  const previousBalance = useMemo(() => {
+    if (!allDays) return null;
+    return getPreviousClosingBalance(allDays, anchorDate, currency);
+  }, [allDays, anchorDate, currency]);
 
   const navigatePeriod = (dir: -1 | 1) => {
     if (period === 'day') {
@@ -185,70 +243,133 @@ export function MoneyPage({
     [allDays, today]
   );
 
+  const ledgerRows = useMemo<LedgerRow[]>(() => {
+    if (!activeDay) return [];
+    const rows: LedgerRow[] = [
+      ...activeDay.expenses.map((item) => ({
+        kind: 'expense' as const,
+        createdAt: item.createdAt,
+        item,
+      })),
+      ...activeDay.incomes.map((item) => ({
+        kind: 'income' as const,
+        createdAt: item.createdAt,
+        item,
+      })),
+    ];
+    return rows.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+  }, [activeDay]);
+
+  const filteredLedger = useMemo(() => {
+    if (activityFilter === 'expenses') {
+      return ledgerRows.filter((r) => r.kind === 'expense');
+    }
+    if (activityFilter === 'income') {
+      return ledgerRows.filter((r) => r.kind === 'income');
+    }
+    return ledgerRows;
+  }, [ledgerRows, activityFilter]);
+
   const visualStatus = getMoneyDayVisualStatus(activeDay);
+  const needPct =
+    dayTotals.spent > 0 ? Math.round((dayTotals.needSpent / dayTotals.spent) * 100) : 0;
+  const wantPct = dayTotals.spent > 0 ? 100 - needPct : 0;
+  const isOpenEmpty = !activeDay || (!activeDay.closed && dayTotals.entryCount === 0);
+
+  const targetActionDate = period === 'day' ? anchorDate : today;
+  const showLogButtons = period === 'day' ? canEditSelectedDay : canLogOnToday;
 
   return (
     <div className="space-y-6">
-      {/* Header + Quick Actions */}
+      {/* Compact Header + Focused Action Area */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Money</h1>
-          <p className="mt-0.5 text-sm" style={{ color: 'var(--text-secondary)' }}>
-            Log fast during the day, reconcile in the evening, and track clear profit or loss.
+          <p className="mt-0.5 text-sm" style={{ color: 'var(--text-muted)' }}>
+            {period === 'day'
+              ? isSelectedDayClosed
+                ? 'Sealed daily record — read-only after closing.'
+                : 'Log entries as you spend, then close the day to lock and reconcile.'
+              : `Cashflow overview · ${periodFilter.label}`}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onNewExpense(period === 'day' && canEditSelectedDay ? anchorDate : today)}
-            className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium transition-opacity hover:opacity-90"
-            style={{
-              backgroundColor: 'var(--accent-solid)',
-              color: 'var(--accent-solid-fg)',
-            }}
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Expense
-          </button>
-          <button
-            type="button"
-            onClick={() => onNewIncome(period === 'day' && canEditSelectedDay ? anchorDate : today)}
-            className="inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-medium"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-strong)',
-            }}
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Income
-          </button>
-          {period === 'day' && canEditSelectedDay && (
-            <button
-              type="button"
-              onClick={() => onCloseDay(anchorDate)}
-              className="inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-medium"
+          {showLogButtons ? (
+            <>
+              <button
+                type="button"
+                onClick={() => onNewExpense(targetActionDate)}
+                className="btn-primary-sheen btn-tactile inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium"
+                style={{
+                  backgroundColor: 'var(--accent-solid)',
+                  color: 'var(--accent-solid-fg)',
+                }}
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Expense
+              </button>
+              <button
+                type="button"
+                onClick={() => onNewIncome(targetActionDate)}
+                className="btn-tactile inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-medium"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-strong)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Income
+              </button>
+              {period === 'day' && (
+                <button
+                  type="button"
+                  onClick={() => onCloseDay(anchorDate)}
+                  className="btn-tactile inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-medium"
+                  style={{
+                    backgroundColor: 'var(--emerald-soft)',
+                    borderColor: 'var(--emerald-solid)',
+                    color: 'var(--emerald-text)',
+                  }}
+                >
+                  <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                  Close day
+                </button>
+              )}
+            </>
+          ) : (
+            <span
+              data-testid="money-day-locked"
+              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium"
               style={{
-                backgroundColor: activeDay?.closed ? 'var(--bg-subtle)' : 'var(--emerald-soft)',
-                borderColor: activeDay?.closed ? 'var(--border-subtle)' : 'var(--emerald-solid)',
-                color: activeDay?.closed ? 'var(--text-primary)' : 'var(--emerald-text)',
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-muted)',
               }}
             >
-              <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              {activeDay?.closed ? 'Update close' : 'Close day'}
-            </button>
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+              {period === 'day'
+                ? isSelectedDayClosed
+                  ? 'Day closed & locked'
+                  : `Outside ${APP_CONFIG.lateEntryWindows.moneyDays}-day edit window`
+                : "Today's money closed & locked"}
+            </span>
           )}
         </div>
       </div>
 
-      {/* Period Switcher + Date Navigator */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {/* Single Calm Navigation Bar: Period Tabs + Date Stepper */}
+      <div
+        className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border px-3 py-2"
+        style={{
+          backgroundColor: 'var(--bg-surface)',
+          borderColor: 'var(--border-subtle)',
+        }}
+      >
         <div
-          className="inline-flex rounded-lg border p-1 self-start"
-          style={{
-            backgroundColor: 'var(--bg-subtle)',
-            borderColor: 'var(--border-subtle)',
-          }}
+          className="inline-flex rounded-lg p-0.5 self-start"
+          style={{ backgroundColor: 'var(--bg-subtle)' }}
           role="tablist"
           aria-label="Money period view"
         >
@@ -265,7 +386,7 @@ export function MoneyPage({
                 style={{
                   backgroundColor: active ? 'var(--bg-surface)' : 'transparent',
                   color: active ? 'var(--text-primary)' : 'var(--text-muted)',
-                  boxShadow: active ? 'var(--shadow-card)' : 'none',
+                  boxShadow: active ? 'var(--shadow-xs)' : 'none',
                 }}
               >
                 {p}
@@ -274,35 +395,7 @@ export function MoneyPage({
           })}
         </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => navigatePeriod(-1)}
-            aria-label={`Previous ${period}`}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-            }}
-          >
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          </button>
-          <span className="font-mono-num text-sm font-medium min-w-[180px] text-center">
-            {periodFilter.label}
-          </span>
-          <button
-            type="button"
-            onClick={() => navigatePeriod(1)}
-            disabled={anchorDate >= today}
-            aria-label={`Next ${period}`}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border disabled:opacity-40"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-            }}
-          >
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
-          </button>
+        <div className="flex items-center justify-between sm:justify-end gap-2">
           {anchorDate !== today && (
             <button
               type="button"
@@ -311,170 +404,419 @@ export function MoneyPage({
               style={{
                 backgroundColor: 'var(--bg-subtle)',
                 borderColor: 'var(--border-subtle)',
+                color: 'var(--text-secondary)',
               }}
             >
               Today
             </button>
           )}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => navigatePeriod(-1)}
+              aria-label={`Previous ${period}`}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors"
+              style={{
+                backgroundColor: 'var(--bg-canvas)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <span className="font-mono-num text-xs sm:text-sm font-medium min-w-[172px] text-center">
+              {periodFilter.label}
+            </span>
+            <button
+              type="button"
+              onClick={() => navigatePeriod(1)}
+              disabled={anchorDate >= today}
+              aria-label={`Next ${period}`}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border transition-colors disabled:opacity-35"
+              style={{
+                backgroundColor: 'var(--bg-canvas)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* DAY VIEW */}
+      {/* DAY VIEW — Asymmetric 12-Col Command Layout */}
       {period === 'day' ? (
-        <div className="space-y-5">
-          {/* Status + Summary Row */}
-          <Card className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <span
-                  className="rounded-full px-2.5 py-0.5 text-xs font-medium"
-                  style={{
-                    backgroundColor:
-                      visualStatus === 'profit' || visualStatus === 'no-spend'
-                        ? 'var(--emerald-soft)'
-                        : visualStatus === 'loss'
-                          ? 'var(--crimson-soft)'
-                          : 'var(--bg-subtle)',
-                    color:
-                      visualStatus === 'profit' || visualStatus === 'no-spend'
-                        ? 'var(--emerald-text)'
-                        : visualStatus === 'loss'
-                          ? 'var(--crimson-text)'
-                          : 'var(--text-secondary)',
-                  }}
-                >
-                  {visualStatus === 'open'
-                    ? 'Open day'
-                    : visualStatus === 'no-spend'
-                      ? 'Closed · No-spend'
-                      : visualStatus === 'profit'
-                        ? 'Closed · Profit'
-                        : 'Closed · Loss'}
-                </span>
-                {activeDay?.lateEntry && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          {/* LEFT PRIMARY COLUMN (8 cols): Hero Cashflow + Unified Activity Ledger */}
+          <div className="lg:col-span-8 space-y-5 min-w-0">
+            {/* Hero Cashflow Summary */}
+            <Card className="space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span
                     className="rounded-full px-2.5 py-0.5 text-xs font-medium"
                     style={{
-                      backgroundColor: 'var(--amber-soft)',
-                      color: 'var(--amber-text)',
+                      backgroundColor:
+                        visualStatus === 'profit' || visualStatus === 'no-spend'
+                          ? 'var(--emerald-soft)'
+                          : visualStatus === 'loss'
+                            ? 'var(--crimson-soft)'
+                            : 'var(--bg-subtle)',
+                      color:
+                        visualStatus === 'profit' || visualStatus === 'no-spend'
+                          ? 'var(--emerald-text)'
+                          : visualStatus === 'loss'
+                            ? 'var(--crimson-text)'
+                            : 'var(--text-secondary)',
                     }}
                   >
-                    Late entry
+                    {visualStatus === 'open'
+                      ? 'Open day'
+                      : visualStatus === 'no-spend'
+                        ? 'Closed · No-spend'
+                        : visualStatus === 'profit'
+                          ? 'Closed · Profit'
+                          : 'Closed · Loss'}
                   </span>
-                )}
-              </div>
-
-              {activeDay?.closingBalance !== null && activeDay?.closingBalance !== undefined && (
-                <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                  Wallet closing balance:{' '}
-                  <strong className="font-mono-num" style={{ color: 'var(--text-primary)' }}>
-                    {formatMoney(activeDay.closingBalance, currency)}
-                  </strong>
-                </div>
-              )}
-            </div>
-
-            {!activeDay || (!activeDay.closed && dayTotals.entryCount === 0) ? (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 py-2">
-                <div className="flex items-center gap-4">
-                  <EmptyStateIllustration kind="wallet" />
-                  <div className="space-y-1">
-                    <div className="text-sm font-medium">No entries logged yet</div>
-                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                      Open days are never displayed as zero. Add an entry as you spend, or close as a no-spend day in the evening.
-                    </p>
-                  </div>
-                </div>
-                {capStatus && <DailyCapRing status={capStatus} currency={currency} />}
-              </div>
-            ) : (
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 flex-1">
-                  <div>
-                    <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Income</div>
-                    <div className="font-mono-num text-lg font-semibold mt-0.5">
-                      <AnimatedMoney amount={dayTotals.income} currency={currency} />
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Need + Want</div>
-                    <div className="font-mono-num text-lg font-semibold mt-0.5">
-                      <AnimatedMoney amount={dayTotals.spent} currency={currency} />
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Savings</div>
-                    <div
-                      className="font-mono-num text-lg font-semibold mt-0.5"
-                      style={{ color: 'var(--emerald-text)' }}
+                  {activeDay?.lateEntry && (
+                    <span
+                      className="rounded-full px-2.5 py-0.5 text-[11px] font-medium"
+                      style={{
+                        backgroundColor: 'var(--amber-soft)',
+                        color: 'var(--amber-text)',
+                      }}
                     >
-                      <AnimatedMoney amount={dayTotals.savings} currency={currency} />
+                      Late entry
+                    </span>
+                  )}
+                </div>
+
+                <span className="font-mono-num text-xs" style={{ color: 'var(--text-muted)' }}>
+                  {ledgerRows.length} {ledgerRows.length === 1 ? 'entry' : 'entries'}
+                </span>
+              </div>
+
+              {isOpenEmpty ? (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-5 py-3">
+                  <div className="flex items-center gap-4">
+                    <EmptyStateIllustration kind="wallet" />
+                    <div className="space-y-1.5">
+                      <div className="text-base font-semibold tracking-tight">
+                        No entries logged yet
+                      </div>
+                      <p
+                        className="text-xs leading-relaxed max-w-md"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
+                        Open days stay clean instead of showing zero. Log expenses or income during the day, or close as a no-spend day in the evening.
+                      </p>
                     </div>
                   </div>
-                  <div>
-                    <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Day Result</div>
+                  {canEditSelectedDay && (
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => onNewExpense(anchorDate)}
+                        className="btn-tactile inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium"
+                        style={{
+                          backgroundColor: 'var(--accent-solid)',
+                          color: 'var(--accent-solid-fg)',
+                        }}
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        Log expense
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onNewIncome(anchorDate)}
+                        className="btn-tactile inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium"
+                        style={{
+                          backgroundColor: 'var(--bg-canvas)',
+                          borderColor: 'var(--border-strong)',
+                          color: 'var(--text-primary)',
+                        }}
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        Income
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <>
+                  {/* Single Clear Hero Metric */}
+                  <div className="space-y-1.5">
+                    <div
+                      className="text-[11px] font-semibold uppercase tracking-wider"
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {activeDay?.closed ? 'Day Result' : 'Running Net'}
+                    </div>
                     <div
                       data-flip-money-total="true"
                       data-confetti-origin="money"
-                      className="font-mono-num text-lg font-semibold mt-0.5"
+                      className="font-mono-num text-4xl font-semibold tracking-tight leading-none"
                       style={{
                         color:
-                          dayTotals.net >= 0 ? 'var(--emerald-text)' : 'var(--crimson-text)',
+                          dayTotals.net >= 0
+                            ? 'var(--emerald-text)'
+                            : 'var(--crimson-text)',
                       }}
                     >
                       <AnimatedMoney amount={dayTotals.net} currency={currency} showPlusSign />
                     </div>
+                    <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                      {activeDay?.isNoSpend
+                        ? 'Zero spending logged for this closed day.'
+                        : `Income (${formatMoney(dayTotals.income, currency)}) minus Need & Want (${formatMoney(dayTotals.spent, currency)}).`}
+                    </p>
                   </div>
+
+                  {/* Clean 3-Column Cashflow Breakdown */}
+                  <div
+                    className="grid grid-cols-1 sm:grid-cols-3 gap-4 border-t pt-4"
+                    style={{ borderColor: 'var(--border-subtle)' }}
+                  >
+                    <div className="space-y-0.5">
+                      <div
+                        className="inline-flex items-center gap-1 text-xs"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        <ArrowDownLeft
+                          className="h-3.5 w-3.5"
+                          style={{ color: 'var(--emerald-text)' }}
+                          aria-hidden="true"
+                        />
+                        Income
+                      </div>
+                      <div className="font-mono-num text-lg font-semibold">
+                        <AnimatedMoney amount={dayTotals.income} currency={currency} />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div
+                        className="inline-flex items-center gap-1 text-xs"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        <ArrowUpRight
+                          className="h-3.5 w-3.5"
+                          style={{ color: 'var(--text-secondary)' }}
+                          aria-hidden="true"
+                        />
+                        Spending
+                      </div>
+                      <div className="font-mono-num text-lg font-semibold">
+                        <AnimatedMoney amount={dayTotals.spent} currency={currency} />
+                      </div>
+                      {dayTotals.spent > 0 && (
+                        <div className="space-y-1">
+                          <div
+                            className="flex h-1.5 w-full overflow-hidden rounded-full"
+                            style={{ backgroundColor: 'var(--bg-subtle)' }}
+                          >
+                            <div
+                              style={{
+                                width: `${needPct}%`,
+                                backgroundColor: 'var(--accent-solid)',
+                              }}
+                            />
+                            <div
+                              style={{
+                                width: `${wantPct}%`,
+                                backgroundColor: 'var(--amber-solid)',
+                              }}
+                            />
+                          </div>
+                          <div
+                            className="flex justify-between font-mono-num text-[11px]"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            <span>Need {needPct}%</span>
+                            <span>Want {wantPct}%</span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-0.5">
+                      <div
+                        className="inline-flex items-center gap-1 text-xs"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        <PiggyBank
+                          className="h-3.5 w-3.5"
+                          style={{ color: 'var(--emerald-text)' }}
+                          aria-hidden="true"
+                        />
+                        Saved
+                      </div>
+                      <div
+                        className="font-mono-num text-lg font-semibold"
+                        style={{ color: 'var(--emerald-text)' }}
+                      >
+                        <AnimatedMoney amount={dayTotals.savings} currency={currency} />
+                      </div>
+                      <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        Excluded from loss
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+            </Card>
+
+            {/* Unified Activity Ledger (shown when day has entries or is closed) */}
+            {!isOpenEmpty && (
+            <Card className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5">
+                  <h2 className="text-sm font-semibold">Activity</h2>
+                  {ledgerRows.length > 0 && (
+                    <div
+                      className="inline-flex rounded-lg p-0.5 text-[11px]"
+                      style={{ backgroundColor: 'var(--bg-subtle)' }}
+                      role="group"
+                      aria-label="Filter day activity"
+                    >
+                      {(
+                        [
+                          { id: 'all', label: `All (${ledgerRows.length})` },
+                          {
+                            id: 'expenses',
+                            label: `Expenses (${activeDay?.expenses.length ?? 0})`,
+                          },
+                          {
+                            id: 'income',
+                            label: `Income (${activeDay?.incomes.length ?? 0})`,
+                          },
+                        ] as const
+                      ).map((tab) => {
+                        const selected = activityFilter === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => setActivityFilter(tab.id)}
+                            className="rounded-md px-2 py-1 font-medium transition-colors"
+                            style={{
+                              backgroundColor: selected
+                                ? 'var(--bg-surface)'
+                                : 'transparent',
+                              color: selected
+                                ? 'var(--text-primary)'
+                                : 'var(--text-muted)',
+                            }}
+                          >
+                            {tab.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
-                {capStatus && <DailyCapRing status={capStatus} currency={currency} />}
-              </div>
-            )}
-          </Card>
-
-          {activeDay?.advice && (
-            <CoachNoteCard note={activeDay.advice} label="Day coach note" />
-          )}
-
-          {/* Entries Lists */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            {/* Expenses */}
-            <Card className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold">
-                  Expenses ({activeDay?.expenses.length ?? 0})
-                </h2>
                 {canEditSelectedDay && (
-                  <button
-                    type="button"
-                    onClick={() => onNewExpense(anchorDate)}
-                    className="text-xs font-medium"
-                    style={{ color: 'var(--accent-text)' }}
-                  >
-                    + Add expense
-                  </button>
+                  <div className="flex items-center gap-3 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => onNewExpense(anchorDate)}
+                      className="font-medium transition-opacity hover:opacity-80"
+                      style={{ color: 'var(--accent-text)' }}
+                    >
+                      + Expense
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNewIncome(anchorDate)}
+                      className="font-medium transition-opacity hover:opacity-80"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      + Income
+                    </button>
+                  </div>
                 )}
               </div>
 
-              {activeDay && activeDay.expenses.length > 0 ? (
+              {filteredLedger.length > 0 ? (
                 <ul className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-                  {activeDay.expenses.map((exp) => {
+                  {filteredLedger.map((row) => {
+                    if (row.kind === 'income') {
+                      const inc = row.item;
+                      return (
+                        <li
+                          key={`inc-${inc.id}`}
+                          className="flex items-center justify-between gap-3 py-3 text-sm"
+                          style={{ borderColor: 'var(--border-subtle)' }}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div
+                              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
+                              style={{
+                                backgroundColor: 'var(--emerald-soft)',
+                                color: 'var(--emerald-text)',
+                              }}
+                            >
+                              <ArrowDownLeft className="h-4 w-4" aria-hidden="true" />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2">
+                                <span className="font-medium truncate">
+                                  {inc.source || 'Income'}
+                                </span>
+                                <span
+                                  className="rounded px-1.5 py-0.5 text-[10px] font-medium uppercase"
+                                  style={{
+                                    backgroundColor: 'var(--emerald-soft)',
+                                    color: 'var(--emerald-text)',
+                                  }}
+                                >
+                                  Income
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span
+                              className="font-mono-num font-semibold"
+                              style={{ color: 'var(--emerald-text)' }}
+                            >
+                              +{formatMoney(inc.amount, inc.currency)}
+                            </span>
+                            {canEditSelectedDay && (
+                              <button
+                                type="button"
+                                aria-label={`Delete ${inc.source || 'income'}`}
+                                onClick={() => void deleteIncomeFromDay(anchorDate, inc.id)}
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:opacity-80"
+                                style={{ color: 'var(--text-muted)' }}
+                              >
+                                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              </button>
+                            )}
+                          </div>
+                        </li>
+                      );
+                    }
+
+                    const exp = row.item;
                     const cat = categoryMap.get(exp.categoryId);
                     return (
                       <li
-                        key={exp.id}
-                        className="flex items-center justify-between gap-3 py-2.5 text-sm"
+                        key={`exp-${exp.id}`}
+                        className="flex items-center justify-between gap-3 py-3 text-sm"
                         style={{ borderColor: 'var(--border-subtle)' }}
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex items-center gap-3 min-w-0">
                           <div
-                            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
                             style={{ backgroundColor: 'var(--bg-subtle)' }}
                           >
                             <CategoryIcon icon={cat?.icon ?? 'Tag'} color={cat?.color} />
                           </div>
                           <div className="min-w-0">
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
                               <span className="font-medium truncate">
                                 {cat?.name ?? exp.categoryId}
                               </span>
@@ -486,31 +828,42 @@ export function MoneyPage({
                                       ? 'var(--emerald-soft)'
                                       : exp.isUnknown
                                         ? 'var(--amber-soft)'
-                                        : 'var(--bg-subtle)',
+                                        : exp.type === 'want'
+                                          ? 'var(--amber-soft)'
+                                          : 'var(--bg-subtle)',
                                   color:
                                     exp.type === 'savings'
                                       ? 'var(--emerald-text)'
-                                      : exp.isUnknown
+                                      : exp.isUnknown || exp.type === 'want'
                                         ? 'var(--amber-text)'
                                         : 'var(--text-muted)',
                                 }}
                               >
-                                {exp.type}
+                                {exp.isUnknown ? 'Wallet check' : exp.type}
                               </span>
                             </div>
                             {exp.note && (
-                              <div
-                                className="text-xs truncate"
+                              <p
+                                className="text-xs mt-0.5 break-words"
                                 style={{ color: 'var(--text-muted)' }}
                               >
                                 {exp.note}
-                              </div>
+                              </p>
                             )}
                           </div>
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
-                          <span className="font-mono-num font-medium">
+                          <span
+                            className="font-mono-num font-semibold"
+                            style={{
+                              color:
+                                exp.type === 'savings'
+                                  ? 'var(--emerald-text)'
+                                  : 'var(--text-primary)',
+                            }}
+                          >
+                            {exp.type === 'savings' ? '' : '-'}
                             {formatMoney(exp.amount, exp.currency)}
                           </span>
                           {canEditSelectedDay && (
@@ -530,93 +883,234 @@ export function MoneyPage({
                   })}
                 </ul>
               ) : (
-                <div className="flex flex-col items-center justify-center py-8 text-center">
-                  <Wallet className="h-6 w-6 mb-2" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+                <div className="flex flex-col items-center justify-center py-9 text-center space-y-2">
+                  <Wallet
+                    className="h-5 w-5"
+                    style={{ color: 'var(--text-muted)' }}
+                    aria-hidden="true"
+                  />
                   <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                    No expenses logged for this date.
+                    {ledgerRows.length === 0
+                      ? isSelectedDayClosed
+                        ? 'No entries were recorded on this closed day.'
+                        : 'Nothing logged for this date yet.'
+                      : `No ${activityFilter} entries for this date.`}
                   </p>
                 </div>
               )}
             </Card>
+            )}
+          </div>
 
-            {/* Incomes */}
-            <Card className="space-y-3">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold">
-                  Income ({activeDay?.incomes.length ?? 0})
-                </h2>
-                {canEditSelectedDay && (
-                  <button
-                    type="button"
-                    onClick={() => onNewIncome(anchorDate)}
-                    className="text-xs font-medium"
+          {/* RIGHT RAIL (4 cols): Daily/Weekly/Monthly Budgets + Wallet & Lock Status + Calm Coach */}
+          <div className="lg:col-span-4 space-y-5 min-w-0">
+            <BudgetCard
+              period="day"
+              periodKey={dayBudgetKey}
+              spent={dayTotals.spent}
+              currency={currency}
+              today={today}
+              record={dayBudget}
+              previousRecord={prevDayBudget}
+              isDayClosed={isSelectedDayClosed}
+              extraFooter={
+                <div className="space-y-2 text-xs">
+                  <div className="flex items-center justify-between gap-2">
+                    <span style={{ color: 'var(--text-muted)' }}>This week</span>
+                    {weekBudget ? (
+                      <button
+                        type="button"
+                        onClick={() => setPeriod('week')}
+                        className="font-mono-num font-medium transition-opacity hover:opacity-80"
+                        style={{
+                          color:
+                            weekSpent > weekBudget.amount
+                              ? 'var(--crimson-text)'
+                              : 'var(--text-primary)',
+                        }}
+                      >
+                        {formatMoney(weekSpent, weekBudget.currency)} /{' '}
+                        {formatMoney(weekBudget.amount, weekBudget.currency)}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setPeriod('week')}
+                        className="font-medium transition-opacity hover:opacity-80"
+                        style={{ color: 'var(--accent-text)' }}
+                      >
+                        Set weekly →
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span style={{ color: 'var(--text-muted)' }}>This month</span>
+                    {monthBudget ? (
+                      <button
+                        type="button"
+                        onClick={() => setPeriod('month')}
+                        className="font-mono-num font-medium transition-opacity hover:opacity-80"
+                        style={{
+                          color:
+                            monthSpent > monthBudget.amount
+                              ? 'var(--crimson-text)'
+                              : 'var(--text-primary)',
+                        }}
+                      >
+                        {formatMoney(monthSpent, monthBudget.currency)} /{' '}
+                        {formatMoney(monthBudget.amount, monthBudget.currency)}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setPeriod('month')}
+                        className="font-medium transition-opacity hover:opacity-80"
+                        style={{ color: 'var(--accent-text)' }}
+                      >
+                        Set monthly →
+                      </button>
+                    )}
+                  </div>
+                </div>
+              }
+            />
+
+            {/* Wallet & Day Closure Card */}
+            <Card className="space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Scale
+                    className="h-4 w-4"
                     style={{ color: 'var(--accent-text)' }}
-                  >
-                    + Add income
-                  </button>
+                    aria-hidden="true"
+                  />
+                  <h2 className="text-sm font-semibold">Wallet &amp; closure</h2>
+                </div>
+                {isSelectedDayClosed && (
+                  <Lock
+                    className="h-3.5 w-3.5"
+                    style={{ color: 'var(--text-muted)' }}
+                    aria-hidden="true"
+                  />
                 )}
               </div>
 
-              {activeDay && activeDay.incomes.length > 0 ? (
-                <ul className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-                  {activeDay.incomes.map((inc) => (
-                    <li
-                      key={inc.id}
-                      className="flex items-center justify-between gap-3 py-2.5 text-sm"
-                      style={{ borderColor: 'var(--border-subtle)' }}
-                    >
-                      <div className="min-w-0">
-                        <div className="font-medium truncate">
-                          {inc.source || 'Income'}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <span
-                          className="font-mono-num font-medium"
-                          style={{ color: 'var(--emerald-text)' }}
-                        >
-                          +{formatMoney(inc.amount, inc.currency)}
-                        </span>
-                        {canEditSelectedDay && (
-                          <button
-                            type="button"
-                            aria-label={`Delete ${inc.source || 'income'}`}
-                            onClick={() => void deleteIncomeFromDay(anchorDate, inc.id)}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:opacity-80"
-                            style={{ color: 'var(--text-muted)' }}
-                          >
-                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                          </button>
-                        )}
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <div className="flex flex-col items-center justify-center py-8 text-center">
-                  <Wallet className="h-6 w-6 mb-2" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
-                  <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                    No income logged for this date.
-                  </p>
+              {activeDay?.closingBalance !== null && activeDay?.closingBalance !== undefined ? (
+                <div className="space-y-1">
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    Closing wallet balance
+                  </div>
+                  <div className="font-mono-num text-xl font-semibold">
+                    {formatMoney(activeDay.closingBalance, currency)}
+                  </div>
+                  {(activeDay.unknownAmount ?? 0) > 0 && (
+                    <p className="text-xs" style={{ color: 'var(--amber-text)' }}>
+                      Includes {formatMoney(activeDay.unknownAmount ?? 0, currency)} auto-reconciled shortfall.
+                    </p>
+                  )}
                 </div>
+              ) : previousBalance ? (
+                <div className="space-y-1">
+                  <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    Last recorded wallet balance
+                  </div>
+                  <div className="font-mono-num text-lg font-semibold">
+                    {formatMoney(previousBalance.closingBalance, currency)}
+                  </div>
+                  <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    From {formatDateWithYear(previousBalance.date)}
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                  Enter your cash + mobile money total when closing the day to track your running wallet balance.
+                </p>
               )}
+
+              <div
+                className="border-t pt-3.5"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                {isSelectedDayClosed ? (
+                  <div
+                    className="flex items-start gap-2 text-xs"
+                    style={{ color: 'var(--text-muted)' }}
+                  >
+                    <Lock className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>
+                      This day is closed and locked. Entries can no longer be edited or deleted.
+                    </span>
+                  </div>
+                ) : canEditSelectedDay ? (
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      onClick={() => onCloseDay(anchorDate)}
+                      className="btn-tactile flex w-full items-center justify-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition-colors"
+                      style={{
+                        backgroundColor: 'var(--emerald-soft)',
+                        borderColor: 'var(--emerald-solid)',
+                        color: 'var(--emerald-text)',
+                      }}
+                    >
+                      <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                      Close &amp; lock {anchorDate === today ? 'today' : 'this day'}
+                    </button>
+                    <p className="text-[11px] text-center" style={{ color: 'var(--text-muted)' }}>
+                      You can keep editing until you close the day.
+                    </p>
+                  </div>
+                ) : (
+                  <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    This date is outside the {APP_CONFIG.lateEntryWindows.moneyDays}-day late-entry window.
+                  </p>
+                )}
+              </div>
             </Card>
+
+            {/* Calm Coach Insight in the right rail */}
+            {activeDay?.advice && (
+              <CoachNoteCard note={activeDay.advice} label="Day coach note" />
+            )}
           </div>
         </div>
       ) : (
-        <div className="space-y-5">
-          {activePeriodAdvice && (
-            <CoachNoteCard
-              note={activePeriodAdvice.advice}
-              label={`${period} coach note · ${activePeriodAdvice.periodKey}`}
-            />
-          )}
-          <MoneyInsights
-            summary={periodSummary}
-            noSpendStreak={noSpendStreak}
-            periodLabel={periodFilter.label}
-          />
-        </div>
+        <MoneyInsights
+          summary={periodSummary}
+          noSpendStreak={noSpendStreak}
+          periodLabel={periodFilter.label}
+          periodBudgetSlot={
+            period === 'week' ? (
+              <BudgetCard
+                period="week"
+                periodKey={weekBudgetKey}
+                spent={weekSpent}
+                currency={currency}
+                today={today}
+                record={weekBudget}
+                previousRecord={prevWeekBudget}
+              />
+            ) : period === 'month' ? (
+              <BudgetCard
+                period="month"
+                periodKey={monthBudgetKey}
+                spent={monthSpent}
+                currency={currency}
+                today={today}
+                record={monthBudget}
+                previousRecord={prevMonthBudget}
+              />
+            ) : undefined
+          }
+          periodAdviceSlot={
+            activePeriodAdvice ? (
+              <CoachNoteCard
+                note={activePeriodAdvice.advice}
+                label={`${period} coach note · ${activePeriodAdvice.periodKey}`}
+              />
+            ) : undefined
+          }
+        />
       )}
     </div>
   );

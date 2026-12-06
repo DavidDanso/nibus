@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Check, Coffee, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Check, Coffee, Lock, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { Dialog } from '../ui/Dialog';
 import { APP_CONFIG } from '../../config/app-config';
 import { db } from '../../db/database';
@@ -94,6 +94,11 @@ export function CareerLogModal({
   const minDate = addDays(today, -APP_CONFIG.lateEntryWindows.careerDays);
 
   const [selectedDate, setSelectedDate] = useState(initialDate);
+  const existingSelectedGoalDay = useMemo(
+    () => (allGoalDays ?? []).find((d) => d.date === selectedDate),
+    [allGoalDays, selectedDate]
+  );
+  const isSelectedDateLocked = Boolean(existingSelectedGoalDay);
   const [hydrated, setHydrated] = useState(false);
   const [draftStatus, setDraftStatus] = useState<'none' | 'restored' | 'saved'>('none');
 
@@ -350,6 +355,10 @@ export function CareerLogModal({
   const handleUseRestToken = async () => {
     if (!restStatus.canUseRest) return;
     setError(null);
+    if (isSelectedDateLocked) {
+      setError('This career day is closed and locked. Choose an open date to log.');
+      return;
+    }
     if (!canEditCareerDate(selectedDate, today)) {
       setError(`Career logs can only be recorded for today or the past ${APP_CONFIG.lateEntryWindows.careerDays} days.`);
       return;
@@ -363,8 +372,10 @@ export function CareerLogModal({
       });
       onSaved({ goalDay: restDay, justCompletedGoal: false });
       onClose();
-    } catch {
-      setError('Could not save rest day.');
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message ? err.message : 'Could not save rest day.'
+      );
     } finally {
       setSaving(false);
     }
@@ -373,6 +384,11 @@ export function CareerLogModal({
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    if (isSelectedDateLocked) {
+      setError('This career day is closed and locked. Choose an open date to log.');
+      return;
+    }
 
     if (!canEditCareerDate(selectedDate, today)) {
       setError(
@@ -401,8 +417,12 @@ export function CareerLogModal({
       });
       onSaved(res);
       onClose();
-    } catch {
-      setError('Could not save career log. Your draft is still preserved.');
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Could not save career log. Your draft is still preserved.'
+      );
     } finally {
       setSaving(false);
     }
@@ -937,6 +957,23 @@ export function CareerLogModal({
           />
         </section>
 
+        {isSelectedDateLocked && (
+          <div
+            role="status"
+            className="flex items-center gap-2 rounded-lg border px-3.5 py-2.5 text-xs font-medium"
+            style={{
+              backgroundColor: 'var(--bg-subtle)',
+              borderColor: 'var(--border-strong)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              {formatDateWithYear(selectedDate)} is already closed and locked. Closed career days cannot be edited — select an open date above.
+            </span>
+          </div>
+        )}
+
         {error && (
           <p role="alert" className="text-xs font-medium" style={{ color: 'var(--crimson-text)' }}>
             {error}
@@ -951,7 +988,7 @@ export function CareerLogModal({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              disabled={!restStatus.canUseRest || saving}
+              disabled={!restStatus.canUseRest || saving || isSelectedDateLocked}
               onClick={() => void handleUseRestToken()}
               title={
                 restStatus.isStrictMode
@@ -1000,17 +1037,21 @@ export function CareerLogModal({
             </button>
             <button
               type="submit"
-              disabled={saving}
-              className="rounded-lg px-4 py-2 text-sm font-medium transition-opacity hover:opacity-90 disabled:opacity-60"
+              disabled={saving || isSelectedDateLocked}
+              className="rounded-lg px-4 py-2 text-sm font-medium transition-opacity hover:opacity-90 disabled:opacity-60 disabled:cursor-not-allowed"
               style={{
                 backgroundColor: 'var(--accent-solid)',
                 color: 'var(--accent-solid-fg)',
               }}
             >
-              {saving ? 'Saving…' : 'Save & reveal score'}
+              {saving ? 'Closing…' : 'Save & reveal score'}
             </button>
           </div>
         </div>
+        <p className="flex items-center gap-1.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+          <Lock className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span>Drafts auto-save as you work. Submitting closes and locks this career day permanently.</span>
+        </p>
       </form>
     </Dialog>
   );

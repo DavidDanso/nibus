@@ -9,6 +9,7 @@ interface CardProps {
   interactive?: boolean;
   style?: CSSProperties;
   id?: string;
+  'data-testid'?: string;
 }
 
 export function Card({
@@ -17,6 +18,7 @@ export function Card({
   interactive = false,
   style,
   id,
+  'data-testid': testId,
 }: CardProps) {
   const { level, isCoarsePointer } = useMotionLevel();
   const cardRef = useRef<HTMLElement>(null);
@@ -79,6 +81,7 @@ export function Card({
     <section
       ref={cardRef}
       id={id}
+      data-testid={testId}
       onPointerEnter={depthEnabled ? handlePointerEnter : undefined}
       onPointerMove={depthEnabled ? handlePointerMove : undefined}
       onPointerLeave={depthEnabled ? handlePointerLeave : undefined}

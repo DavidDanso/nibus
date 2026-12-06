@@ -1,5 +1,5 @@
 import { db } from './database';
-import type { GoalDay, MoneyDay, PeriodAdvice } from '../domain/types';
+import type { BudgetRecord, GoalDay, MoneyDay, PeriodAdvice } from '../domain/types';
 
 /**
  * Indexed Dexie date-range queries for History.
@@ -25,4 +25,8 @@ export function queryPeriodAdviceById(
   periodKey: string
 ): Promise<PeriodAdvice | undefined> {
   return db.periodAdvice.get(`${feature}:${type}:${periodKey}`);
+}
+
+export function queryAllBudgets(): Promise<BudgetRecord[]> {
+  return db.budgets.toArray();
 }

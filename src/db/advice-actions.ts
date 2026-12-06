@@ -159,12 +159,17 @@ async function generateAndStorePeriodAdvice(params: {
  * Also generates period advice if this day is the last day of a week, month, or year.
  */
 export async function generateMoneyDayAdvice(day: MoneyDay): Promise<AdviceNote> {
-  const settings = await db.settings.get('default');
+  const [settings, dayBudget] = await Promise.all([
+    db.settings.get('default'),
+    db.budgets.get(`day:${day.date}`),
+  ]);
+  const effectiveDailyCap =
+    dayBudget && dayBudget.currency === day.currency ? dayBudget.amount : null;
   const note = adviceForDay(
     {
       feature: 'money',
       day,
-      dailyCap: settings?.dailyCap ?? null,
+      dailyCap: effectiveDailyCap,
     },
     { lastVariantByRule: settings?.lastAdviceVariantByRule }
   );

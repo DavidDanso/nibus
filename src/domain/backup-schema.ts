@@ -2,6 +2,7 @@ import { APP_CONFIG } from '../config/app-config';
 import { SUPPORTED_CURRENCIES } from './currencies';
 import type {
   Badge,
+  BudgetRecord,
   Category,
   CurrencyCode,
   Goal,
@@ -23,6 +24,7 @@ export interface NimbusBackupPayload {
     goalDays: GoalDay[];
     periodAdvice: PeriodAdvice[];
     badges: Badge[];
+    budgets?: BudgetRecord[];
   };
 }
 
@@ -36,6 +38,7 @@ export interface BackupPreview {
   categoriesCount: number;
   badgesCount: number;
   periodAdviceCount: number;
+  budgetsCount: number;
 }
 
 export type BackupValidationResult =
@@ -61,6 +64,7 @@ export function buildBackupPayload(params: {
   goalDays: GoalDay[];
   periodAdvice: PeriodAdvice[];
   badges: Badge[];
+  budgets?: BudgetRecord[];
   exportedAt?: string;
 }): NimbusBackupPayload {
   return {
@@ -75,6 +79,7 @@ export function buildBackupPayload(params: {
       goalDays: params.goalDays.filter((d) => d.demo !== true),
       periodAdvice: params.periodAdvice.filter((p) => p.demo !== true),
       badges: params.badges,
+      budgets: (params.budgets ?? []).filter((b) => b.demo !== true),
     },
   };
 }
@@ -238,6 +243,34 @@ export function validateBackupJson(rawText: string): BackupValidationResult {
     }
   }
 
+  // Optional budgets table (backward-compatible with older backups)
+  let validatedBudgets: BudgetRecord[] = [];
+  if (tables.budgets !== undefined) {
+    if (!Array.isArray(tables.budgets)) {
+      return { ok: false, error: 'Backup contains an invalid "budgets" table.' };
+    }
+    const validPeriods = new Set(['day', 'week', 'month']);
+    for (const b of tables.budgets as unknown[]) {
+      if (
+        !isRecord(b) ||
+        typeof b.id !== 'string' ||
+        typeof b.period !== 'string' ||
+        !validPeriods.has(b.period) ||
+        typeof b.periodKey !== 'string' ||
+        typeof b.amount !== 'number' ||
+        !Number.isFinite(b.amount) ||
+        b.amount <= 0 ||
+        typeof b.currency !== 'string' ||
+        !VALID_CURRENCIES.has(b.currency) ||
+        typeof b.setOnDate !== 'string' ||
+        !DATE_PATTERN.test(b.setOnDate)
+      ) {
+        return { ok: false, error: 'Backup contains a corrupted Budget record.' };
+      }
+    }
+    validatedBudgets = tables.budgets as BudgetRecord[];
+  }
+
   const payload: NimbusBackupPayload = {
     schemaVersion,
     appVersion:
@@ -251,6 +284,7 @@ export function validateBackupJson(rawText: string): BackupValidationResult {
       goalDays: tables.goalDays as GoalDay[],
       periodAdvice: tables.periodAdvice as PeriodAdvice[],
       badges: tables.badges as Badge[],
+      budgets: validatedBudgets,
     },
   };
 
@@ -267,6 +301,7 @@ export function validateBackupJson(rawText: string): BackupValidationResult {
       categoriesCount: payload.tables.categories.length,
       badgesCount: payload.tables.badges.length,
       periodAdviceCount: payload.tables.periodAdvice.length,
+      budgetsCount: validatedBudgets.length,
     },
   };
 }

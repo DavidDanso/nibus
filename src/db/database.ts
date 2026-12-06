@@ -3,6 +3,7 @@ import { APP_CONFIG } from '../config/app-config';
 import { getLocalToday } from '../domain/dates';
 import type {
   Badge,
+  BudgetRecord,
   CareerDraft,
   Category,
   Goal,
@@ -80,6 +81,7 @@ export class NimbusDatabase extends Dexie {
   periodAdvice!: EntityTable<PeriodAdvice, 'id'>;
   badges!: EntityTable<Badge, 'id'>;
   careerDrafts!: EntityTable<CareerDraft, 'date'>;
+  budgets!: EntityTable<BudgetRecord, 'id'>;
 
   constructor(name: string = 'nimbus_db') {
     super(name);
@@ -101,6 +103,17 @@ export class NimbusDatabase extends Dexie {
       periodAdvice: '&id, feature, type, periodKey',
       badges: '&id',
       careerDrafts: '&date',
+    });
+    this.version(3).stores({
+      settings: '&id',
+      categories: '&id, isCustom',
+      moneyDays: '&date, closed',
+      goals: '&id, status',
+      goalDays: '&date, goalId, result',
+      periodAdvice: '&id, feature, type, periodKey',
+      badges: '&id',
+      careerDrafts: '&date',
+      budgets: '&id, period, periodKey',
     });
   }
 }

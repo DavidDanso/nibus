@@ -150,7 +150,7 @@ test.describe('Nimbus Stage A Baseline E2E (production preview + CSP)', () => {
             browserName === 'chromium' &&
             ((route === '/' && width === 1280) ||
               (route === '/' && theme === 'dark' && width === 390) ||
-              (route === '/money' && theme === 'dark' && width === 1280) ||
+              (route === '/money' && width === 1280) ||
               (route === '/career' && theme === 'dark' && width === 1280) ||
               (route === '/history' && theme === 'dark' && width === 1280) ||
               (route === '/settings' && theme === 'light' && width === 820))
@@ -173,9 +173,34 @@ test.describe('Nimbus Stage A Baseline E2E (production preview + CSP)', () => {
     page,
     browserName,
   }) => {
+    test.setTimeout(90_000);
     const telemetry = await attachTelemetry(page);
     await page.setViewportSize({ width: 1280, height: 860 });
     await completeOnboarding(page);
+
+    // 0. On /money, set today's daily budget (locks immediately) and weekly budget (editable for 2 days)
+    await page.goto('/money');
+    await page.getByTestId('budget-input-day').fill('65');
+    await page.getByTestId('budget-submit-day').click();
+    await expect(page.getByTestId('budget-locked-day')).toBeVisible();
+    await expect(page.getByTestId('budget-edit-day')).toHaveCount(0);
+
+    await page.getByRole('tab', { name: 'week' }).click();
+    await page.getByTestId('budget-input-week').fill('400');
+    await page.getByTestId('budget-submit-week').click();
+    await expect(page.getByTestId('budget-edit-week')).toBeVisible();
+    await page.getByTestId('budget-edit-week').click();
+    await page.getByTestId('budget-edit-input-week').fill('450');
+    await page.getByTestId('budget-edit-save-week').click();
+    await expect(page.getByTestId('budget-card-week')).toContainText('450.00');
+
+    await page.getByRole('tab', { name: 'month' }).click();
+    await page.getByTestId('budget-input-month').fill('1500');
+    await page.getByTestId('budget-submit-month').click();
+    await expect(page.getByTestId('budget-edit-month')).toBeVisible();
+
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: /Money Today/i })).toBeVisible();
 
     // 1. Press E -> type amount -> choose category -> Enter logs an expense
     await page.keyboard.press('e');
@@ -222,15 +247,57 @@ test.describe('Nimbus Stage A Baseline E2E (production preview + CSP)', () => {
     await page.keyboard.press('Escape');
     await expect(palette).toBeHidden();
 
-    // 5. Refresh keeps persisted data in IndexedDB
+    // 5. Refresh keeps persisted data in IndexedDB, sidebar is sticky, and closed days are locked
     await page.reload();
     await expect(page).toHaveURL(/\/career$/);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByTestId('career-day-locked')).toBeVisible();
+
+    // Verify desktop sidebar is sticky and stays pinned at top on scroll
+    const sidebar = page.getByTestId('desktop-sidebar');
+    await expect(sidebar).toHaveCSS('position', 'sticky');
+    await page.evaluate(() => window.scrollTo(0, 500));
+    const sidebarTopAfterScroll = await sidebar.evaluate(
+      (el) => Math.round(el.getBoundingClientRect().top)
+    );
+    expect(sidebarTopAfterScroll).toBe(0);
+
+    // Pressing L on an already-closed career day does not open the modal and shows locked toast
+    await page.keyboard.press('l');
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    await expect(page.getByText(/career day is closed and locked/i)).toBeVisible();
+
+    // Visiting /money shows closed & locked state with no delete buttons, and E/C stay blocked
+    await page.goto('/money');
+    await expect(page.getByTestId('money-day-locked')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Delete/i })).toHaveCount(0);
+    if (browserName === 'chromium') {
+      await page.screenshot({
+        path: 'e2e/screenshots/money-redesign-closed-1280.png',
+        fullPage: true,
+      });
+    }
+    await page.keyboard.press('e');
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    await expect(page.getByText(/money day is closed and locked/i)).toBeVisible();
+
+    // Visiting /history shows period budget and all entered days ledger cleanly
+    await page.goto('/history');
+    await expect(page.getByTestId('history-period-budget')).toBeVisible();
+    await expect(page.getByTestId('history-day-ledger')).toBeVisible();
+    await expect(page.getByTestId('history-day-ledger')).toContainText('25.50');
+    if (browserName === 'chromium') {
+      await page.screenshot({
+        path: 'e2e/screenshots/history-ledger-1280.png',
+        fullPage: true,
+      });
+    }
+
     await page.goto('/');
     await expect(page.getByText(/Closed · Loss|Closed · Profit|Closed · No-spend/i)).toBeVisible();
     await expect(page.getByText('Today closed')).toBeVisible();
     await expect(page.getByText('Today logged')).toBeVisible();
-    await expect(page.getByText('4 / 7')).toBeVisible();
+    await expect(page.getByText('5 / 7')).toBeVisible();
 
     await collectCspViolations(page, telemetry);
     assertCleanTelemetry(telemetry, 'keyboard flows & persistence');

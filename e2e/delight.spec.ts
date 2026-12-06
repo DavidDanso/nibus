@@ -202,9 +202,10 @@ test.describe('Nimbus Stage C Delight Pass E2E', () => {
 
     await page.keyboard.press('Control+k');
     await expect(palette).toBeVisible();
-    await palette.getByPlaceholder(/Jump to page/i).fill('Motion level: Subtle');
+    const paletteInput2 = palette.getByPlaceholder(/Jump to page/i);
+    await paletteInput2.fill('Motion level: Subtle');
     await expect(palette.locator('[cmdk-item][aria-selected="true"]')).toContainText('Motion level: Subtle');
-    await page.keyboard.press('Enter');
+    await paletteInput2.press('Enter');
     await expect(palette).toBeHidden();
     await expect(page.locator('html')).toHaveAttribute('data-motion', 'subtle');
 

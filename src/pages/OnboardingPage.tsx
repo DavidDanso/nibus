@@ -117,17 +117,14 @@ export function OnboardingPage() {
         extensions: [],
       };
 
-      await db.transaction('rw', db.settings, db.goals, async () => {
+      await db.transaction('rw', db.settings, db.goals, db.budgets, async () => {
         const existing = await db.settings.get('default');
         await db.settings.update('default', {
           onboardingCompleted: true,
           currency,
           currencyFirstSetAt: today,
           currencyLastChangedAt: null,
-          dailyCap:
-            parsedDailyCap !== null && Number.isFinite(parsedDailyCap) && parsedDailyCap > 0
-              ? parsedDailyCap
-              : null,
+          dailyCap: null,
           starterChecklist: {
             ...(existing?.starterChecklist ?? {
               firstExpense: false,
@@ -143,6 +140,22 @@ export function OnboardingPage() {
         });
         await db.goals.clear();
         await db.goals.add(goal);
+
+        if (
+          parsedDailyCap !== null &&
+          Number.isFinite(parsedDailyCap) &&
+          parsedDailyCap > 0
+        ) {
+          await db.budgets.put({
+            id: `day:${today}`,
+            period: 'day',
+            periodKey: today,
+            amount: Math.round(parsedDailyCap * 100) / 100,
+            currency,
+            setOnDate: today,
+            setAt: new Date().toISOString(),
+          });
+        }
       });
 
       navigate('/', { replace: true });
@@ -298,18 +311,18 @@ export function OnboardingPage() {
           {step === 2 && (
             <div>
               <h1 className="text-xl font-semibold tracking-tight">
-                Set an optional daily spending cap
+                Set today&apos;s optional budget
               </h1>
               <p className="mt-1.5 text-sm" style={{ color: 'var(--text-secondary)' }}>
-                A daily cap adds a calm progress ring on your Dashboard and Money view (neutral → amber → crimson). You can skip or change it anytime.
+                Daily budgets are set fresh each day and lock once set — never carried over to tomorrow. You can also set weekly and monthly budgets anytime on Money.
               </p>
 
               <div className="mt-6">
                 <label htmlFor="daily-cap" className="block text-sm font-medium">
-                  Daily spending cap ({currency}) — optional
+                  Today&apos;s budget ({currency}) — optional
                 </label>
                 <p id="daily-cap-hint" className="mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
-                  Applies to Need + Want expenses. Savings are tracked separately.
+                  Applies to Need + Want expenses for today only. Leave blank to set it on your Dashboard or Money page.
                 </p>
                 <input
                   id="daily-cap"

@@ -19,6 +19,7 @@ import { db, ensureDatabaseSeeded } from './db/database';
 import { syncEndedPeriodAdvice } from './db/advice-actions';
 import { downloadNimbusBackup } from './db/backup';
 import { syncProgression, type ProgressionSyncResult } from './db/progression-actions';
+import { formatDateWithYear } from './domain/dates';
 import { formatMoney } from './domain/currencies';
 import { computeDailyCapStatus, computeDayTotals } from './domain/money';
 import { BADGE_DEFINITIONS } from './domain/progression';
@@ -111,22 +112,24 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
     []
   );
 
-  // Live query for today's state to drive AmbientAurora tone cleanly
+  // Live query for today's state + today's explicit daily budget to drive AmbientAurora tone cleanly
   const todaySnapshot = useLiveQuery(async () => {
-    const [mDay, gDay] = await Promise.all([
+    const [mDay, gDay, dayBudget] = await Promise.all([
       db.moneyDays.get(today),
       db.goalDays.get(today),
+      db.budgets.get(`day:${today}`),
     ]);
-    return { mDay, gDay };
+    return { mDay, gDay, dayBudget };
   }, [today]);
 
   const auroraTone = useMemo(() => {
     const mDay = todaySnapshot?.mDay;
     const gDay = todaySnapshot?.gDay;
+    const dayBudget = todaySnapshot?.dayBudget;
     const totals = mDay ? computeDayTotals(mDay) : null;
     const capStatus =
-      settings.dailyCap !== null
-        ? computeDailyCapStatus(totals?.spent ?? 0, settings.dailyCap)
+      dayBudget && dayBudget.currency === (mDay?.currency ?? settings.currency)
+        ? computeDailyCapStatus(totals?.spent ?? 0, dayBudget.amount)
         : null;
 
     return ambientTone({
@@ -135,7 +138,7 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
       todayMoneyHasEntries: Boolean(totals && (totals.entryCount > 0 || mDay?.closed)),
       capRatio: capStatus?.ratio ?? null,
     });
-  }, [todaySnapshot, settings.dailyCap]);
+  }, [todaySnapshot, settings.currency]);
 
   const isOnboarded = Boolean(settings.onboardingCompleted);
   const soundEnabled = Boolean(settings.sound);
@@ -282,19 +285,52 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
     });
   }, [today, showToast]);
 
-  const openQuickExpense = useCallback((date?: string) => {
-    setQuickAddState({ open: true, mode: 'expense', date });
-  }, []);
+  const openQuickExpense = useCallback(
+    (date?: string) => {
+      const target = date ?? today;
+      void db.moneyDays.get(target).then((day) => {
+        if (day?.closed) {
+          showToast(
+            `${target === today ? "Today's" : formatDateWithYear(target)} money day is closed and locked.`
+          );
+          return;
+        }
+        setQuickAddState({ open: true, mode: 'expense', date: target });
+      });
+    },
+    [showToast, today]
+  );
 
-  const openQuickIncome = useCallback((date?: string) => {
-    setQuickAddState({ open: true, mode: 'income', date });
-  }, []);
+  const openQuickIncome = useCallback(
+    (date?: string) => {
+      const target = date ?? today;
+      void db.moneyDays.get(target).then((day) => {
+        if (day?.closed) {
+          showToast(
+            `${target === today ? "Today's" : formatDateWithYear(target)} money day is closed and locked.`
+          );
+          return;
+        }
+        setQuickAddState({ open: true, mode: 'income', date: target });
+      });
+    },
+    [showToast, today]
+  );
 
   const openCloseDay = useCallback(
     (date?: string) => {
-      setCloseDayState({ open: true, date: date ?? today });
+      const target = date ?? today;
+      void db.moneyDays.get(target).then((day) => {
+        if (day?.closed) {
+          showToast(
+            `${target === today ? "Today's" : formatDateWithYear(target)} money day is already closed and locked.`
+          );
+          return;
+        }
+        setCloseDayState({ open: true, date: target });
+      });
     },
-    [today]
+    [showToast, today]
   );
 
   const openCareerLog = useCallback(
@@ -304,7 +340,16 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
         showToast('Your current goal is complete. Set your next goal on the Career page.');
         return;
       }
-      setCareerLogState({ open: true, date: date ?? today });
+      const target = date ?? today;
+      void db.goalDays.get(target).then((day) => {
+        if (day) {
+          showToast(
+            `${target === today ? "Today's" : formatDateWithYear(target)} career day is closed and locked.`
+          );
+          return;
+        }
+        setCareerLogState({ open: true, date: target });
+      });
     },
     [activeGoal, goToRoute, showToast, today]
   );

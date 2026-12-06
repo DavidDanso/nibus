@@ -1,6 +1,6 @@
 import { Suspense, lazy, useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { CheckCircle2, Scale, ShieldCheck } from 'lucide-react';
+import { CheckCircle2, Lock, Scale, ShieldCheck } from 'lucide-react';
 import { Dialog } from '../ui/Dialog';
 import { db } from '../../db/database';
 import { closeMoneyDay } from '../../db/money-actions';
@@ -94,9 +94,14 @@ export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalPr
   const today = useToday();
   const isEmptySpending = baseExpenses.length === 0;
   const isToday = date === today;
+  const isAlreadyClosed = Boolean(day?.closed && !closedResult);
 
   const submitClose = async (isNoSpend: boolean) => {
     setError(null);
+    if (isAlreadyClosed) {
+      setError('This day is already closed and locked.');
+      return;
+    }
     if (actualInput.trim() !== '') {
       if (parsedActual === null || !Number.isFinite(parsedActual) || parsedActual < 0) {
         setError('Enter a valid non-negative wallet balance, or leave blank to skip Wallet Check.');
@@ -116,8 +121,12 @@ export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalPr
       });
       onClosed?.(result.day, result.walletCheck, result.progression);
       setClosedResult(result);
-    } catch {
-      setError('Could not close the day. Please try again.');
+    } catch (err) {
+      setError(
+        err instanceof Error && err.message
+          ? err.message
+          : 'Could not close the day. Please try again.'
+      );
     } finally {
       setSaving(false);
     }
@@ -156,6 +165,37 @@ export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalPr
         >
           <CloseDayRitual day={closedResult.day} onDone={onClose} />
         </Suspense>
+      ) : isAlreadyClosed ? (
+        <div className="space-y-4">
+          <div
+            className="flex items-start gap-2.5 rounded-lg border px-4 py-3.5 text-sm"
+            style={{
+              backgroundColor: 'var(--bg-canvas)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <Lock className="h-4 w-4 shrink-0 mt-0.5" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+            <div className="space-y-1">
+              <div className="font-semibold">Day closed &amp; locked</div>
+              <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+                {isToday ? 'Today' : formatDateWithYear(date)} has already been closed. Closed days cannot be edited or re-closed.
+              </p>
+            </div>
+          </div>
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg px-4 py-2 text-sm font-medium"
+              style={{
+                backgroundColor: 'var(--accent-solid)',
+                color: 'var(--accent-solid-fg)',
+              }}
+            >
+              Done
+            </button>
+          </div>
+        </div>
       ) : (
       <form onSubmit={handleSubmit} className="space-y-5">
         {/* Summary Grid */}
@@ -399,7 +439,12 @@ export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalPr
           </p>
         )}
 
-        <div className="flex items-center justify-end gap-2 pt-2">
+        <p className="flex items-center gap-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+          <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>Closing locks this day permanently — you can only edit entries before closing.</span>
+        </p>
+
+        <div className="flex items-center justify-end gap-2 pt-1">
           <button
             type="button"
             onClick={onClose}

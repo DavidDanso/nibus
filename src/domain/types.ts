@@ -212,6 +212,23 @@ export interface Badge {
   earnedAt: string;
 }
 
+export type BudgetPeriod = 'day' | 'week' | 'month';
+
+export interface BudgetRecord {
+  /** Primary key: `${period}:${periodKey}` (e.g. `day:2026-12-06`, `week:2026-W49`, `month:2026-12`) */
+  id: string;
+  period: BudgetPeriod;
+  /** Local date `YYYY-MM-DD`, ISO week `YYYY-Www`, or month `YYYY-MM` */
+  periodKey: string;
+  amount: number;
+  currency: CurrencyCode;
+  /** Local YYYY-MM-DD when first set (anchors the 2-day edit window for week/month) */
+  setOnDate: string;
+  setAt: string;
+  updatedAt?: string;
+  demo?: boolean;
+}
+
 export interface CareerDraft {
   date: string; // YYYY-MM-DD (primary key)
   goalId: string;

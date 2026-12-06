@@ -8,6 +8,7 @@ import {
   Clock,
   Coffee,
   ExternalLink,
+  Lock,
   PenLine,
   Target,
 } from 'lucide-react';
@@ -106,6 +107,14 @@ export function CareerPage({
     [allGoalDays, selectedDate, currentGoal?.id]
   );
 
+  const todayCareerDay = useMemo(
+    () =>
+      (allGoalDays ?? []).find(
+        (d) => d.date === today && d.goalId === currentGoal?.id
+      ),
+    [allGoalDays, today, currentGoal?.id]
+  );
+
   const yesterdayTask = useMemo(
     () => getYesterdayCommittedTask(allGoalDays ?? [], selectedDate),
     [allGoalDays, selectedDate]
@@ -167,7 +176,9 @@ export function CareerPage({
   }
 
   const canEditSelected =
-    currentGoal.status === 'active' && canEditCareerDate(selectedDate, today);
+    currentGoal.status === 'active' &&
+    !selectedDay &&
+    canEditCareerDate(selectedDate, today);
 
   const shouldAnimateReveal = Boolean(
     lastSavedDay &&
@@ -238,10 +249,42 @@ export function CareerPage({
               <Award className="h-4 w-4" aria-hidden="true" />
               Set next goal
             </button>
-          ) : (
+          ) : selectedDay ? (
+            <div className="flex items-center gap-2">
+              <span
+                data-testid="career-day-locked"
+                className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                  color: 'var(--text-muted)',
+                }}
+              >
+                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                {selectedDate === today ? 'Today closed & locked' : 'Day closed & locked'}
+              </span>
+              {selectedDate !== today && !todayCareerDay && (
+                <button
+                  type="button"
+                  onClick={() => onOpenLog(today)}
+                  className="inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-opacity hover:opacity-90"
+                  style={{
+                    backgroundColor: 'var(--accent-solid)',
+                    color: 'var(--accent-solid-fg)',
+                  }}
+                >
+                  <PenLine className="h-4 w-4" aria-hidden="true" />
+                  Log today
+                  <kbd className="font-mono-num ml-1 rounded bg-white/15 px-1.5 py-0.5 text-[11px]">
+                    L
+                  </kbd>
+                </button>
+              )}
+            </div>
+          ) : canEditSelected ? (
             <button
               type="button"
-              onClick={() => onOpenLog(canEditSelected ? selectedDate : today)}
+              onClick={() => onOpenLog(selectedDate)}
               className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-opacity hover:opacity-90"
               style={{
                 backgroundColor: 'var(--accent-solid)',
@@ -249,11 +292,23 @@ export function CareerPage({
               }}
             >
               <PenLine className="h-4 w-4" aria-hidden="true" />
-              {selectedDay ? 'Edit log' : 'Log career day'}
+              Log career day
               <kbd className="font-mono-num ml-1 rounded bg-white/15 px-1.5 py-0.5 text-[11px]">
                 L
               </kbd>
             </button>
+          ) : (
+            <span
+              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-muted)',
+              }}
+            >
+              <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+              Outside 7-day log window
+            </span>
           )}
         </div>
       </div>

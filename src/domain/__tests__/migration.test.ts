@@ -7,8 +7,8 @@ import {
   createDefaultSettings,
 } from '../../db/database';
 
-describe('db/database — Dexie schema v1 -> v2 upgrade without data loss', () => {
-  it('opens a database created at schema version 1 and upgrades cleanly to version 2 preserving all records', async () => {
+describe('db/database — Dexie schema v1 -> v3 upgrade without data loss', () => {
+  it('opens a database created at schema version 1 and upgrades cleanly to version 3 preserving all records', async () => {
     const dbName = `nimbus_migration_${Date.now()}`;
 
     // 1. Create and populate a v1 database (before careerDrafts existed)
@@ -56,20 +56,20 @@ describe('db/database — Dexie schema v1 -> v2 upgrade without data loss', () =
     });
     v1Db.close();
 
-    // 2. Re-open the same IndexedDB with the current v2 NimbusDatabase class
-    const v2Db = new NimbusDatabase(dbName);
+    // 2. Re-open the same IndexedDB with the current v3 NimbusDatabase class
+    const v3Db = new NimbusDatabase(dbName);
     try {
-      await v2Db.open();
-      expect(v2Db.verno).toBe(2);
+      await v3Db.open();
+      expect(v3Db.verno).toBe(3);
 
       // All v1 records must survive intact
-      expect((await v2Db.settings.get('default'))?.currency).toBe('GHS');
-      expect(await v2Db.categories.count()).toBe(DEFAULT_CATEGORIES.length);
-      expect((await v2Db.moneyDays.get('2026-11-15'))?.closingBalance).toBe(300);
-      expect((await v2Db.goals.get('legacy-goal'))?.jobTitle).toBe('Cloud Engineer');
+      expect((await v3Db.settings.get('default'))?.currency).toBe('GHS');
+      expect(await v3Db.categories.count()).toBe(DEFAULT_CATEGORIES.length);
+      expect((await v3Db.moneyDays.get('2026-11-15'))?.closingBalance).toBe(300);
+      expect((await v3Db.goals.get('legacy-goal'))?.jobTitle).toBe('Cloud Engineer');
 
       // New v2 careerDrafts table must be operational
-      await v2Db.careerDrafts.put({
+      await v3Db.careerDrafts.put({
         date: '2026-12-05',
         goalId: 'legacy-goal',
         activities: [],
@@ -88,11 +88,23 @@ describe('db/database — Dexie schema v1 -> v2 upgrade without data loss', () =
         tomorrowTask: '',
         updatedAt: '2026-12-05T18:00:00Z',
       });
-      expect((await v2Db.careerDrafts.get('2026-12-05'))?.proofNote).toBe(
+      expect((await v3Db.careerDrafts.get('2026-12-05'))?.proofNote).toBe(
         'Draft survives upgrade'
       );
+
+      // New v3 budgets table must be operational
+      await v3Db.budgets.put({
+        id: 'day:2026-12-06',
+        period: 'day',
+        periodKey: '2026-12-06',
+        amount: 65,
+        currency: 'GHS',
+        setOnDate: '2026-12-06',
+        setAt: '2026-12-06T08:00:00Z',
+      });
+      expect((await v3Db.budgets.get('day:2026-12-06'))?.amount).toBe(65);
     } finally {
-      await v2Db.delete();
+      await v3Db.delete();
     }
   });
 });
