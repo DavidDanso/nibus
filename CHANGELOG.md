@@ -2,6 +2,13 @@
 
 All notable releases of Nimbus are documented in this file.
 
+## v1.2.0 — 2026-12-06
+- **Sticky sidebar:** Desktop navigation sidebar now stays pinned (`position: sticky`, full viewport height) while scrolling any page.
+- **Closed-day edit lock (Money & Career):** Entries and drafts can be edited freely until a day is closed; once closed, Money and Career days are permanently read-only across the database, keyboard shortcuts, modals, Dashboard, Money, Career, and History.
+- **Redesigned Money dashboard:** Rebuilt `MoneyPage` and `MoneyInsights` into a calm 12-column editorial layout featuring a single Hero Cashflow focal figure, inline Need/Want split bar, unified filterable Activity ledger, right-rail Guardrails & Wallet card, and right-rail Coach Note.
+- **Per-period budgets (Day, Week, Month) with zero carryover:** Added Dexie v3 `budgets` table and backup/restore support. Daily budgets are set fresh each day and lock immediately once set; weekly and monthly budgets are editable for 2 days after setting and lock permanently from day 3 onward.
+- **Lossless History ledger:** Added `HistoryDayLedger` and period budget cards across Day, Week, Month, and Year views so every entered Money and Career day (with expandable entries, budgets, search, and Year monthly breakdown) is always visible.
+
 ## v1.1.2 — 2026-12-05
 - Pinned Node.js version (`26.13.1`) via `.nvmrc` and `package.json` `engines`, and documented `NODE_VERSION` for Cloudflare Pages in `README.md`.
 - Added GitHub Actions CI workflow (`.github/workflows/ci.yml`) running `npm ci`, `npm test`, and `npm run build` on pushes and pull requests to `main`.

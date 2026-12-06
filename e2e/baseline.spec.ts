@@ -41,6 +41,10 @@ async function attachTelemetry(page: Page): Promise<Telemetry> {
     if (type === 'error') {
       telemetry.consoleErrors.push(text);
     } else if (type === 'warning') {
+      // Ignore WebKit's benign Vite modulepreload timing warning under slow CPU load
+      if (text.includes('was preloaded using link preload but not used')) {
+        return;
+      }
       telemetry.consoleWarnings.push(text);
     }
   });
