@@ -6,7 +6,7 @@ import { MOTION_SPRINGS } from '../../motion/tokens';
 
 interface StreakFlameProps {
   streak: number;
-  variant: 'money' | 'career';
+  variant: 'money' | 'career' | 'ember';
   isBroken?: boolean;
 }
 
@@ -20,10 +20,27 @@ export function StreakFlame({ streak, variant, isBroken = false }: StreakFlamePr
   const id = useId().replace(/:/g, '');
   const tier = getStreakFlameTier(streak);
 
-  const outerStart = variant === 'career' ? '#047857' : '#0F766E';
-  const outerEnd = variant === 'career' ? '#34D399' : '#2DD4BF';
-  const innerFill = tier.hasInnerHighlight ? '#FEF08A' : variant === 'career' ? '#A7F3D0' : '#99F6E4';
-  const bgSoft = variant === 'career' ? 'var(--emerald-soft)' : 'var(--accent-soft)';
+  const isEmber = variant === 'ember';
+  const outerStart = isEmber
+    ? 'rgba(255, 255, 255, 0.96)'
+    : variant === 'career'
+      ? 'var(--emerald-solid)'
+      : 'var(--accent-solid)';
+  const outerEnd = isEmber
+    ? '#FFFFFF'
+    : variant === 'career'
+      ? 'var(--emerald-text)'
+      : 'var(--spark)';
+  const innerFill = isEmber
+    ? 'rgba(255, 255, 255, 0.65)'
+    : tier.hasInnerHighlight
+      ? 'var(--amber-solid)'
+      : 'var(--bg-surface)';
+  const bgSoft = isEmber
+    ? 'rgba(255, 255, 255, 0.16)'
+    : variant === 'career'
+      ? 'var(--emerald-soft)'
+      : 'var(--accent-soft)';
   const dim = isBroken || tier.tier === 'none';
 
   return (
@@ -33,22 +50,21 @@ export function StreakFlame({ streak, variant, isBroken = false }: StreakFlamePr
       animate={{ scale: 1 }}
       transition={MOTION_SPRINGS.pop}
       data-flame-tier={tier.tier}
-      className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-lg"
+      className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-control)]"
       style={{
-        backgroundColor: dim ? 'var(--bg-subtle)' : bgSoft,
-        opacity: dim ? 0.55 : 1,
+        backgroundColor: dim ? (isEmber ? 'rgba(255, 255, 255, 0.14)' : 'var(--bg-subtle)') : bgSoft,
+        opacity: dim && !isEmber ? 0.6 : 1,
       }}
     >
       {/* Ambient soft glow for tiers >= 7 days (static CSS box-shadow, no animation) */}
       {!dim && tier.hasGlow && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 rounded-lg"
+          className="pointer-events-none absolute inset-0 rounded-[var(--radius-control)]"
           style={{
-            boxShadow:
-              variant === 'career'
-                ? '0 0 14px rgba(52, 211, 153, 0.32)'
-                : '0 0 14px rgba(45, 212, 191, 0.3)',
+            boxShadow: isEmber
+              ? '0 0 16px rgba(255, 255, 255, 0.34)'
+              : '0 0 14px color-mix(in srgb, var(--accent-solid) 26%, transparent)',
           }}
         />
       )}
@@ -74,7 +90,8 @@ export function StreakFlame({ streak, variant, isBroken = false }: StreakFlamePr
         {dim ? (
           <path
             d="M12.2 3.6C12.2 3.6 17 7.6 17 12.8C17 16.2 14.8 19 12 19C9.2 19 7 16.2 7 12.8C7 10.6 8.1 8.8 9.2 7.5C9.2 9.1 10.1 10.1 10.8 10.4C10.5 8.1 11.2 5.4 12.2 3.6Z"
-            stroke="var(--text-muted)"
+            stroke={isEmber ? '#FFFFFF' : 'var(--text-muted)'}
+            strokeOpacity={isEmber ? 0.8 : 1}
             strokeWidth="1.6"
             strokeLinejoin="round"
           />
@@ -89,11 +106,11 @@ export function StreakFlame({ streak, variant, isBroken = false }: StreakFlamePr
             <path
               d="M12.1 9.1C12.1 9.1 15 11.6 15 14.4C15 16.3 13.7 17.8 12 17.8C10.3 17.8 9 16.3 9 14.4C9 12.9 9.9 11.4 10.8 10.6C10.9 11.4 11.3 11.9 11.7 12.1C11.6 10.9 11.8 9.9 12.1 9.1Z"
               fill={innerFill}
-              fillOpacity="0.88"
+              fillOpacity={isEmber ? 0.5 : 0.78}
             />
             {/* 14+ day inner highlight core */}
             {tier.hasInnerHighlight && (
-              <ellipse cx="12" cy="15.4" rx="1.4" ry="2" fill="#FFFFFF" fillOpacity="0.92" />
+              <ellipse cx="12" cy="15.4" rx="1.4" ry="2" fill="#FFFFFF" fillOpacity="0.95" />
             )}
           </>
         )}

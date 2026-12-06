@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { EmptyStateIllustration } from '../components/ui/EmptyStateIllustration';
+import { StatusChip } from '../components/ui/StatusChip';
 import { CoachNoteCard } from '../components/advice/CoachNoteCard';
 import { JourneyBar } from '../components/career/JourneyBar';
 import { ScoreRevealMeter } from '../components/career/ScoreRevealMeter';
@@ -196,16 +197,10 @@ export function CareerPage({
               {currentGoal.jobTitle}
             </h1>
             {progress.isCompleted && (
-              <span
-                className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium"
-                style={{
-                  backgroundColor: 'var(--emerald-soft)',
-                  color: 'var(--emerald-text)',
-                }}
-              >
+              <StatusChip variant="emerald">
                 <Award className="h-3.5 w-3.5" aria-hidden="true" />
                 Completed
-              </span>
+              </StatusChip>
             )}
           </div>
           <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -240,42 +235,26 @@ export function CareerPage({
             <button
               type="button"
               onClick={onOpenCompletionModal}
-              className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium"
-              style={{
-                backgroundColor: 'var(--emerald-solid)',
-                color: '#ffffff',
-              }}
+              className="btn-ink btn-primary-sheen btn-tactile inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold"
             >
               <Award className="h-4 w-4" aria-hidden="true" />
               Set next goal
             </button>
           ) : selectedDay ? (
             <div className="flex items-center gap-2">
-              <span
-                data-testid="career-day-locked"
-                className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-muted)',
-                }}
-              >
+              <StatusChip variant="neutral" data-testid="career-day-locked" className="py-1.5 px-3">
                 <Lock className="h-3.5 w-3.5" aria-hidden="true" />
                 {selectedDate === today ? 'Today closed & locked' : 'Day closed & locked'}
-              </span>
+              </StatusChip>
               {selectedDate !== today && !todayCareerDay && (
                 <button
                   type="button"
                   onClick={() => onOpenLog(today)}
-                  className="inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-opacity hover:opacity-90"
-                  style={{
-                    backgroundColor: 'var(--accent-solid)',
-                    color: 'var(--accent-solid-fg)',
-                  }}
+                  className="btn-ink btn-primary-sheen btn-tactile inline-flex items-center gap-2 px-3.5 py-2 text-sm font-semibold"
                 >
                   <PenLine className="h-4 w-4" aria-hidden="true" />
                   Log today
-                  <kbd className="font-mono-num ml-1 rounded bg-white/15 px-1.5 py-0.5 text-[11px]">
+                  <kbd className="font-mono-num ml-1 rounded border border-current/25 px-1.5 py-0.5 text-[11px] opacity-80">
                     L
                   </kbd>
                 </button>
@@ -285,30 +264,19 @@ export function CareerPage({
             <button
               type="button"
               onClick={() => onOpenLog(selectedDate)}
-              className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-opacity hover:opacity-90"
-              style={{
-                backgroundColor: 'var(--accent-solid)',
-                color: 'var(--accent-solid-fg)',
-              }}
+              className="btn-ink btn-primary-sheen btn-tactile inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold"
             >
               <PenLine className="h-4 w-4" aria-hidden="true" />
               Log career day
-              <kbd className="font-mono-num ml-1 rounded bg-white/15 px-1.5 py-0.5 text-[11px]">
+              <kbd className="font-mono-num ml-1 rounded border border-current/25 px-1.5 py-0.5 text-[11px] opacity-80">
                 L
               </kbd>
             </button>
           ) : (
-            <span
-              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--text-muted)',
-              }}
-            >
+            <StatusChip variant="neutral" className="py-1.5 px-3">
               <Lock className="h-3.5 w-3.5" aria-hidden="true" />
               Outside 7-day log window
-            </span>
+            </StatusChip>
           )}
         </div>
       </div>
@@ -412,17 +380,7 @@ export function CareerPage({
                   <h3 className="text-sm font-semibold">
                     Activities logged ({selectedDay.activities.length})
                   </h3>
-                  {selectedDay.lateEntry && (
-                    <span
-                      className="rounded-full px-2 py-0.5 text-[11px] font-medium"
-                      style={{
-                        backgroundColor: 'var(--amber-soft)',
-                        color: 'var(--amber-text)',
-                      }}
-                    >
-                      Late entry
-                    </span>
-                  )}
+                  {selectedDay.lateEntry && <StatusChip variant="amber">Late entry</StatusChip>}
                 </div>
                 {selectedDay.activities.length > 0 ? (
                   <ul className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
@@ -575,11 +533,7 @@ export function CareerPage({
               <button
                 type="button"
                 onClick={() => onOpenLog(selectedDate)}
-                className="inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-medium"
-                style={{
-                  backgroundColor: 'var(--accent-solid)',
-                  color: 'var(--accent-solid-fg)',
-                }}
+                className="btn-ink btn-primary-sheen btn-tactile inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold"
               >
                 <PenLine className="h-3.5 w-3.5" aria-hidden="true" />
                 Log this day

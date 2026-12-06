@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CoachNoteCard } from '../advice/CoachNoteCard';
 import { AnimatedMoney } from '../ui/AnimatedNumber';
+import { StatusChip } from '../ui/StatusChip';
 import { computeDayTotals } from '../../domain/money';
 import type { MoneyDay } from '../../domain/types';
 import { useMotionLevel } from '../../motion/MotionProvider';
@@ -26,7 +27,7 @@ export function CloseDayRitual({ day, onDone }: CloseDayRitualProps) {
 
   const totals = computeDayTotals(day);
   const isPositiveOrZero = totals.net >= 0;
-  const ringStroke = isPositiveOrZero ? 'var(--emerald-solid)' : 'rgba(190, 18, 60, 0.55)';
+  const ringStroke = isPositiveOrZero ? 'var(--emerald-solid)' : 'var(--crimson-solid)';
   const netColor = isPositiveOrZero ? 'var(--emerald-text)' : 'var(--crimson-text)';
 
   const handleSkip = useCallback(() => {
@@ -169,7 +170,7 @@ export function CloseDayRitual({ day, onDone }: CloseDayRitualProps) {
               cx="56"
               cy="56"
               r="49"
-              stroke="var(--border-subtle)"
+              stroke="var(--track-inactive)"
               strokeWidth="4"
             />
             <circle
@@ -193,13 +194,9 @@ export function CloseDayRitual({ day, onDone }: CloseDayRitualProps) {
         </div>
 
         {/* Drawn checkmark + "Day sealed" */}
-        <div
-          className="ritual-sealed-badge mt-3 inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold"
-          style={{
-            backgroundColor: isPositiveOrZero ? 'var(--emerald-soft)' : 'var(--bg-subtle)',
-            borderColor: isPositiveOrZero ? 'var(--emerald-solid)' : 'var(--border-strong)',
-            color: isPositiveOrZero ? 'var(--emerald-text)' : 'var(--text-primary)',
-          }}
+        <StatusChip
+          variant={isPositiveOrZero ? 'emerald' : 'neutral'}
+          className="ritual-sealed-badge mt-3 py-1 px-3"
         >
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
             <path
@@ -212,7 +209,7 @@ export function CloseDayRitual({ day, onDone }: CloseDayRitualProps) {
             />
           </svg>
           <span>Day sealed</span>
-        </div>
+        </StatusChip>
       </div>
 
       {day.advice && (
@@ -225,11 +222,7 @@ export function CloseDayRitual({ day, onDone }: CloseDayRitualProps) {
         <button
           type="button"
           onClick={onDone}
-          className="btn-primary-sheen btn-tactile rounded-lg px-4 py-2 text-sm font-medium"
-          style={{
-            backgroundColor: 'var(--accent-solid)',
-            color: 'var(--accent-solid-fg)',
-          }}
+          className="btn-ink btn-primary-sheen btn-tactile px-4 py-2 text-sm font-semibold"
         >
           Done
         </button>

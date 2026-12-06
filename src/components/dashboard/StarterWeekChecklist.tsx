@@ -85,7 +85,7 @@ export function StarterWeekChecklist({ status }: StarterWeekChecklistProps) {
                         animate={{ x: s.x, y: s.y, scale: 0, opacity: 0 }}
                         transition={{ duration: 0.55, delay: idx * 0.02, ease: MOTION_EASINGS.out }}
                         className="absolute h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[1px]"
-                        style={{ backgroundColor: idx % 2 === 0 ? '#34D399' : '#FBBF24' }}
+                        style={{ backgroundColor: idx % 2 === 0 ? 'var(--emerald-solid)' : 'var(--amber-solid)' }}
                       />
                     ))}
                   </span>
@@ -95,7 +95,7 @@ export function StarterWeekChecklist({ status }: StarterWeekChecklistProps) {
 
             <div
               className="h-1.5 w-full overflow-hidden rounded-full"
-              style={{ backgroundColor: 'var(--bg-subtle)' }}
+              style={{ backgroundColor: 'var(--track-inactive)' }}
             >
               <motion.div
                 animate={{ scaleX: pct / 100 }}
@@ -107,7 +107,7 @@ export function StarterWeekChecklist({ status }: StarterWeekChecklistProps) {
                 className="h-full w-full rounded-full"
                 style={{
                   transformOrigin: 'left center',
-                  backgroundColor: celebratingCollapse ? 'var(--emerald-solid)' : 'var(--accent-solid)',
+                  backgroundColor: celebratingCollapse ? 'var(--emerald-solid)' : 'var(--spark)',
                 }}
               />
             </div>
@@ -116,7 +116,7 @@ export function StarterWeekChecklist({ status }: StarterWeekChecklistProps) {
               {status.items.map((item) => (
                 <li
                   key={item.key}
-                  className="flex items-center gap-2 rounded-lg border px-2.5 py-2 text-xs transition-colors"
+                  className="flex items-center gap-2 rounded-[var(--radius-control)] border px-2.5 py-2 text-xs transition-colors"
                   style={{
                     backgroundColor: item.done ? 'var(--emerald-soft)' : 'var(--bg-canvas)',
                     borderColor: item.done ? 'var(--emerald-solid)' : 'var(--border-subtle)',

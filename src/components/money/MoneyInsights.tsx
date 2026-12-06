@@ -10,9 +10,12 @@ import {
 import { Cell, Pie, PieChart, ResponsiveContainer, Sector, Tooltip } from 'recharts';
 import { Card } from '../ui/Card';
 import { AnimatedMoney } from '../ui/AnimatedNumber';
+import { StatusChip } from '../ui/StatusChip';
+import { resolveCategoryColor } from '../../domain/contrast';
 import { formatMoney } from '../../domain/currencies';
 import { formatDateWithYear } from '../../domain/dates';
 import type { MoneyPeriodSummary } from '../../domain/money';
+import { useResolvedTheme } from '../../hooks/useTheme';
 import { useMotionLevel } from '../../motion/MotionProvider';
 import { MOTION_DURATIONS } from '../../motion/tokens';
 
@@ -32,6 +35,7 @@ export function MoneyInsights({
   periodAdviceSlot,
 }: MoneyInsightsProps) {
   const { level } = useMotionLevel();
+  const resolvedTheme = useResolvedTheme();
   const [hoveredSlice, setHoveredSlice] = useState<{
     currency: string;
     index: number;
@@ -70,16 +74,9 @@ export function MoneyInsights({
   return (
     <div className="space-y-6">
       {summary.byCurrency.length > 1 && (
-        <div
-          className="inline-flex items-center rounded-lg border px-3 py-1.5 text-xs font-medium"
-          style={{
-            backgroundColor: 'var(--amber-soft)',
-            borderColor: 'var(--border-subtle)',
-            color: 'var(--amber-text)',
-          }}
-        >
+        <StatusChip variant="amber" className="py-1">
           Multiple currencies recorded in {periodLabel} — shown separately without FX conversion.
-        </div>
+        </StatusChip>
       )}
 
       {summary.byCurrency.map((agg, groupIdx) => (
@@ -108,13 +105,13 @@ export function MoneyInsights({
                       Net result · {periodLabel}
                     </div>
                     <div
-                      className="font-mono-num text-3xl sm:text-4xl font-semibold tracking-tight leading-none"
+                      className="font-mono-num text-3xl sm:text-4xl font-bold tracking-tight leading-none"
                       style={{
                         color:
                           agg.net >= 0 ? 'var(--emerald-text)' : 'var(--crimson-text)',
                       }}
                     >
-                      <AnimatedMoney amount={agg.net} currency={agg.currency} showPlusSign />
+                      <AnimatedMoney amount={agg.net} currency={agg.currency} showPlusSign dimCents="muted" />
                     </div>
                     <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
                       Income minus Need &amp; Want spending. Savings stays separate from loss.
@@ -190,7 +187,7 @@ export function MoneyInsights({
                       <div className="space-y-1">
                         <div
                           className="flex h-1.5 w-full overflow-hidden rounded-full"
-                          style={{ backgroundColor: 'var(--bg-subtle)' }}
+                          style={{ backgroundColor: 'var(--track-inactive)' }}
                         >
                           <div
                             style={{
@@ -293,16 +290,20 @@ export function MoneyInsights({
                               );
                             }}
                           >
-                            {agg.categoryBreakdown.map((entry) => (
-                              <Cell key={entry.categoryId} fill={entry.color} stroke="none" />
+                            {agg.categoryBreakdown.map((entry, idx) => (
+                              <Cell
+                                key={entry.categoryId}
+                                fill={resolveCategoryColor(entry.categoryId, resolvedTheme, entry.color, idx)}
+                                stroke="none"
+                              />
                             ))}
                           </Pie>
                           <Tooltip
                             formatter={(val) => formatMoney(Number(val ?? 0), agg.currency)}
                             contentStyle={{
-                              backgroundColor: 'var(--bg-surface)',
-                              borderColor: 'var(--border-subtle)',
-                              borderRadius: '8px',
+                              backgroundColor: 'var(--bg-elevated)',
+                              borderColor: 'var(--border-strong)',
+                              borderRadius: '10px',
                               fontSize: '12px',
                               color: 'var(--text-primary)',
                             }}
@@ -337,13 +338,20 @@ export function MoneyInsights({
                     </div>
 
                     <ul className="sm:col-span-7 space-y-3 text-xs">
-                      {agg.categoryBreakdown.slice(0, 6).map((item) => (
+                      {agg.categoryBreakdown.slice(0, 6).map((item, idx) => {
+                        const swatchColor = resolveCategoryColor(
+                          item.categoryId,
+                          resolvedTheme,
+                          item.color,
+                          idx
+                        );
+                        return (
                         <li key={item.categoryId} className="space-y-1">
                           <div className="flex items-center justify-between gap-2">
                             <span className="flex items-center gap-2 min-w-0">
                               <span
                                 className="h-2.5 w-2.5 shrink-0 rounded-full"
-                                style={{ backgroundColor: item.color }}
+                                style={{ backgroundColor: swatchColor }}
                                 aria-hidden="true"
                               />
                               <span className="font-medium truncate">{item.name}</span>
@@ -363,18 +371,19 @@ export function MoneyInsights({
                           </div>
                           <div
                             className="h-1.5 w-full overflow-hidden rounded-full"
-                            style={{ backgroundColor: 'var(--bg-subtle)' }}
+                            style={{ backgroundColor: 'var(--track-inactive)' }}
                           >
                             <div
                               className="h-full rounded-full"
                               style={{
                                 width: `${Math.max(item.sharePercent, 2)}%`,
-                                backgroundColor: item.color,
+                                backgroundColor: swatchColor,
                               }}
                             />
                           </div>
                         </li>
-                      ))}
+                        );
+                      })}
                     </ul>
                   </div>
                 ) : (

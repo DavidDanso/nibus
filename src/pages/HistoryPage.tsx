@@ -284,7 +284,7 @@ export function HistoryPage({
         </div>
 
         <div
-          className="inline-flex rounded-lg border p-1 self-start"
+          className="inline-flex rounded-[var(--radius-control)] border p-1 self-start"
           style={{
             backgroundColor: 'var(--bg-subtle)',
             borderColor: 'var(--border-subtle)',
@@ -328,7 +328,7 @@ export function HistoryPage({
       {/* Period Filter + Date Navigation */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div
-          className="inline-flex rounded-lg border p-1 self-start"
+          className="inline-flex rounded-[var(--radius-control)] border p-1 self-start"
           style={{
             backgroundColor: 'var(--bg-subtle)',
             borderColor: 'var(--border-subtle)',
@@ -589,11 +589,7 @@ export function HistoryPage({
                   <button
                     type="button"
                     onClick={() => onNewExpense(today)}
-                    className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium"
-                    style={{
-                      backgroundColor: 'var(--accent-solid)',
-                      color: 'var(--accent-solid-fg)',
-                    }}
+                    className="btn-ink btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold"
                   >
                     <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     Log your first expense
@@ -630,11 +626,7 @@ export function HistoryPage({
                 <button
                   type="button"
                   onClick={() => onLogCareer(today)}
-                  className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium"
-                  style={{
-                    backgroundColor: 'var(--accent-solid)',
-                    color: 'var(--accent-solid-fg)',
-                  }}
+                  className="btn-ink btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold"
                 >
                   <PenLine className="h-3.5 w-3.5" aria-hidden="true" />
                   Log your first day

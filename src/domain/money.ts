@@ -1,4 +1,5 @@
 import { APP_CONFIG } from '../config/app-config';
+import { CATEGORY_COLORS } from './contrast';
 import { addDays, diffDays, getIsoWeekKey } from './dates';
 import { addMoney, fromMinorUnits, subMoney, sumMoney, toMinorUnits } from './money-math';
 import type { Category, CurrencyCode, ExpenseEntry, IncomeEntry, MoneyDay } from './types';
@@ -329,7 +330,7 @@ export function detectMoneyLeaks(
       leaks.push({
         categoryId: bucket.categoryId,
         name: cat?.name ?? bucket.categoryId,
-        color: cat?.color ?? '#64748B',
+        color: cat?.color ?? CATEGORY_COLORS.light.other,
         weekKey: bucket.weekKey,
         count: bucket.count,
         totalAmount: fromMinorUnits(bucket.totalMinor),
@@ -421,7 +422,7 @@ export function computePeriodAggregates(
         return {
           categoryId,
           name: cat?.name ?? categoryId,
-          color: cat?.color ?? '#64748B',
+          color: cat?.color ?? CATEGORY_COLORS.light.other,
           amount: fromMinorUnits(data.minor),
           count: data.count,
           sharePercent: spentMinor > 0 ? Math.round((data.minor / spentMinor) * 100) : 0,

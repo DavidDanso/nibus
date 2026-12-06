@@ -1,16 +1,20 @@
 import { CalendarClock, TrendingDown, TrendingUp } from 'lucide-react';
 import { Card } from '../ui/Card';
 import { AnimatedMoney } from '../ui/AnimatedNumber';
+import { StatusChip } from '../ui/StatusChip';
+import { resolveCategoryColor } from '../../domain/contrast';
 import { formatMoney } from '../../domain/currencies';
 import { formatDateWithYear } from '../../domain/dates';
 import type { CareerPeriodSummary } from '../../domain/history';
 import type { MoneyPeriodSummary } from '../../domain/money';
+import { useResolvedTheme } from '../../hooks/useTheme';
 
 export function MoneyHistorySummaryCard({
   summary,
 }: {
   summary: MoneyPeriodSummary;
 }) {
+  const resolvedTheme = useResolvedTheme();
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2.5 text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -33,16 +37,7 @@ export function MoneyHistorySummaryCard({
           </strong>
         </span>
         {summary.byCurrency.length > 1 && (
-          <span
-            className="rounded-md border px-2.5 py-1"
-            style={{
-              backgroundColor: 'var(--amber-soft)',
-              borderColor: 'var(--border-subtle)',
-              color: 'var(--amber-text)',
-            }}
-          >
-            Mixed currencies shown separately
-          </span>
+          <StatusChip variant="amber">Mixed currencies shown separately</StatusChip>
         )}
       </div>
 
@@ -92,7 +87,7 @@ export function MoneyHistorySummaryCard({
               <div className="font-medium">Need vs Want</div>
               {agg.spent > 0 ? (
                 <>
-                  <div className="flex h-2 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--bg-subtle)' }}>
+                  <div className="flex h-2 overflow-hidden rounded-full" style={{ backgroundColor: 'var(--track-inactive)' }}>
                     <div style={{ width: `${agg.needSharePercent}%`, backgroundColor: 'var(--accent-solid)' }} />
                     <div style={{ width: `${agg.wantSharePercent}%`, backgroundColor: 'var(--amber-solid)' }} />
                   </div>
@@ -142,7 +137,13 @@ export function MoneyHistorySummaryCard({
                   <span className="inline-flex items-center gap-1.5">
                     <span
                       className="h-2.5 w-2.5 rounded-full"
-                      style={{ backgroundColor: agg.topCategory.color }}
+                      style={{
+                        backgroundColor: resolveCategoryColor(
+                          agg.topCategory.categoryId,
+                          resolvedTheme,
+                          agg.topCategory.color
+                        ),
+                      }}
                       aria-hidden="true"
                     />
                     <span className="font-medium">{agg.topCategory.name}</span>
@@ -203,7 +204,7 @@ export function CareerHistorySummaryCard({
         </div>
         <div>
           <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Rest days</div>
-          <div className="font-mono-num text-lg font-semibold mt-0.5" style={{ color: 'var(--amber-text)' }}>
+          <div className="font-mono-num text-lg font-semibold mt-0.5" style={{ color: 'var(--heatmap-periwinkle)' }}>
             {summary.restDays}
           </div>
         </div>

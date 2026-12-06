@@ -17,7 +17,7 @@ export function PageSkeleton() {
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <div
-          className="rounded-xl border p-5 space-y-4"
+          className="rounded-[var(--radius-card)] border p-5 space-y-4"
           style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
         >
           <Skeleton className="h-5 w-32" />
@@ -25,7 +25,7 @@ export function PageSkeleton() {
           <Skeleton className="h-14 w-full" />
         </div>
         <div
-          className="rounded-xl border p-5 space-y-4"
+          className="rounded-[var(--radius-card)] border p-5 space-y-4"
           style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
         >
           <Skeleton className="h-5 w-32" />

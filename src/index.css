@@ -80,7 +80,9 @@
   --hero-harbor-chip-bg: #FFFFFF;
   --hero-harbor-chip-emerald: #0A7550;
   --hero-harbor-chip-brand: #1A56C4;
+  --hero-harbor-chip-neutral: #0E1B2E;
   --hero-ember: linear-gradient(160deg, #8F2F0A 0%, #C94A14 60%, #E8662B 100%);
+  --hero-ember-chip-text: #8F2F0A;
 
   /* Subtle accent gradients for refined highlights */
   --gradient-accent-subtle: light-dark(

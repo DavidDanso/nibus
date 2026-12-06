@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Card } from '../ui/Card';
 import { AnimatedNumber } from '../ui/AnimatedNumber';
@@ -32,8 +33,28 @@ export function JourneyBar({
   highlightNewestGreen = false,
 }: JourneyBarProps) {
   const { level } = useMotionLevel();
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [trackWidth, setTrackWidth] = useState<number>(0);
+
+  useEffect(() => {
+    const el = trackRef.current;
+    if (!el) return;
+    const update = () => setTrackWidth(el.clientWidth);
+    update();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   const segments = Array.from({ length: progress.greensNeeded }, (_, i) => i);
-  const compactSegments = progress.greensNeeded > 45;
+  const gapPx = progress.greensNeeded > 60 ? 2 : 3;
+  const computedSegmentWidth =
+    trackWidth > 0 && progress.greensNeeded > 0
+      ? (trackWidth - gapPx * Math.max(0, progress.greensNeeded - 1)) / progress.greensNeeded
+      : 6;
+  const useContinuousFallback = trackWidth > 0 && computedSegmentWidth < 3;
+
   const pct = Math.min(100, Math.max(0, progress.completionPercent));
   const animateMotion = level !== 'off';
 
@@ -108,77 +129,104 @@ export function JourneyBar({
         {pct > 0 && level === 'full' && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute top-[21px] left-0 h-5 rounded-md opacity-25 blur-[6px]"
+            className="pointer-events-none absolute top-[21px] left-0 h-5 rounded-md opacity-20 blur-[6px]"
             style={{
               width: `${pct}%`,
-              background: 'linear-gradient(90deg, transparent, #10B981)',
+              background: 'linear-gradient(90deg, transparent, var(--emerald-solid))',
             }}
           />
         )}
 
         <div
+          ref={trackRef}
           role="progressbar"
           aria-label="Career goal emerald progress"
           aria-valuenow={progress.greensCount}
           aria-valuemin={0}
           aria-valuemax={progress.greensNeeded}
-          className={`relative flex w-full items-center ${compactSegments ? 'gap-[2px]' : 'gap-1'}`}
+          className="relative w-full"
         >
-          {segments.map((idx) => {
-            const filled = idx < progress.greensCount;
-            const isNewest = highlightNewestGreen && idx === progress.greensCount - 1;
-            return (
-              <div
-                key={idx}
-                className="relative h-5 flex-1 rounded-[4px]"
-                style={{ backgroundColor: 'var(--bg-subtle)' }}
-              >
-                <div className="h-full w-full overflow-hidden rounded-[4px]">
-                  {filled && (
-                    <motion.div
-                      initial={isNewest && animateMotion ? { scaleX: 0 } : false}
-                      animate={{ scaleX: 1 }}
-                      transition={{
-                        duration: MOTION_DURATIONS.medium,
-                        ease: MOTION_EASINGS.out,
-                      }}
-                      style={{
-                        transformOrigin: 'left center',
-                        background:
-                          'linear-gradient(90deg, #047857 0%, #0F766E 55%, #10B981 100%)',
-                      }}
-                      className={`h-full w-full ${level === 'full' ? 'bar-sheen-sweep' : ''}`}
-                    />
-                  )}
-                </div>
-
-                {/* Tiny Framer Motion sparkle burst on newly earned green (<= 10 particles, full level only) */}
-                {isNewest && level === 'full' && (
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute left-1/2 top-1/2 z-20"
+          {useContinuousFallback ? (
+            <div
+              className="relative h-5 w-full overflow-hidden rounded-[var(--radius-chip)]"
+              style={{ backgroundColor: 'var(--track-inactive)' }}
+            >
+              <motion.div
+                initial={highlightNewestGreen && animateMotion ? { scaleX: 0 } : false}
+                animate={{ scaleX: pct / 100 }}
+                transition={{
+                  duration: MOTION_DURATIONS.medium,
+                  ease: MOTION_EASINGS.out,
+                }}
+                style={{
+                  transformOrigin: 'left center',
+                  backgroundColor: 'var(--emerald-solid)',
+                }}
+                className={`h-full w-full rounded-[var(--radius-chip)] ${level === 'full' ? 'bar-sheen-sweep' : ''}`}
+              />
+            </div>
+          ) : (
+            <div
+              className="relative flex w-full items-center"
+              style={{ gap: `${gapPx}px` }}
+            >
+              {segments.map((idx) => {
+                const filled = idx < progress.greensCount;
+                const isNewest = highlightNewestGreen && idx === progress.greensCount - 1;
+                return (
+                  <div
+                    key={idx}
+                    className="relative h-5 flex-1 rounded-[2px]"
+                    style={{ backgroundColor: 'var(--track-inactive)' }}
                   >
-                    {SPARKLE_VECTORS.map((vec, pIdx) => (
-                      <motion.span
-                        key={pIdx}
-                        initial={{ x: 0, y: 0, scale: 0.4, opacity: 1 }}
-                        animate={{ x: vec.x, y: vec.y, scale: 0, opacity: 0 }}
-                        transition={{
-                          duration: 0.55,
-                          delay: pIdx * 0.015,
-                          ease: MOTION_EASINGS.out,
-                        }}
-                        className="absolute h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[1px]"
-                        style={{
-                          backgroundColor: pIdx % 3 === 0 ? '#FBBF24' : '#34D399',
-                        }}
-                      />
-                    ))}
-                  </span>
-                )}
-              </div>
-            );
-          })}
+                    <div className="h-full w-full overflow-hidden rounded-[2px]">
+                      {filled && (
+                        <motion.div
+                          initial={isNewest && animateMotion ? { scaleY: 0 } : false}
+                          animate={{ scaleY: 1 }}
+                          transition={{
+                            duration: MOTION_DURATIONS.medium,
+                            ease: MOTION_EASINGS.out,
+                          }}
+                          style={{
+                            transformOrigin: 'bottom center',
+                            backgroundColor: 'var(--emerald-solid)',
+                          }}
+                          className={`h-full w-full ${level === 'full' ? 'bar-sheen-sweep' : ''}`}
+                        />
+                      )}
+                    </div>
+
+                    {/* Tiny Framer Motion sparkle burst on newly earned green (<= 10 particles, full level only) */}
+                    {isNewest && level === 'full' && (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute left-1/2 top-1/2 z-20"
+                      >
+                        {SPARKLE_VECTORS.map((vec, pIdx) => (
+                          <motion.span
+                            key={pIdx}
+                            initial={{ x: 0, y: 0, scale: 0.4, opacity: 1 }}
+                            animate={{ x: vec.x, y: vec.y, scale: 0, opacity: 0 }}
+                            transition={{
+                              duration: 0.55,
+                              delay: pIdx * 0.015,
+                              ease: MOTION_EASINGS.out,
+                            }}
+                            className="absolute h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[1px]"
+                            style={{
+                              backgroundColor:
+                                pIdx % 3 === 0 ? 'var(--amber-solid)' : 'var(--emerald-solid)',
+                            }}
+                          />
+                        ))}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {/* 25%, 50%, 75%, 100% Milestone Notches */}
@@ -200,7 +248,7 @@ export function JourneyBar({
                     backgroundColor: passed ? 'var(--emerald-solid)' : 'var(--border-strong)',
                     boxShadow:
                       passed && level === 'full'
-                        ? '0 0 8px rgba(16, 185, 129, 0.55)'
+                        ? '0 0 8px color-mix(in srgb, var(--emerald-solid) 50%, transparent)'
                         : 'none',
                   }}
                 />
@@ -234,7 +282,7 @@ export function JourneyBar({
                   : marker.status === 'red'
                     ? 'var(--crimson-solid)'
                     : marker.status === 'rest'
-                      ? 'var(--amber-solid)'
+                      ? 'var(--heatmap-periwinkle)'
                       : 'var(--border-strong)';
               const label =
                 marker.status === 'green'
@@ -293,7 +341,7 @@ export function JourneyBar({
               Red
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-[2px] border" style={{ borderColor: 'var(--amber-solid)' }} />
+              <span className="h-2 w-2 rounded-[2px] border" style={{ borderColor: 'var(--heatmap-periwinkle)' }} />
               Rest
             </span>
             <span className="inline-flex items-center gap-1">

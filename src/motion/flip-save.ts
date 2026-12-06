@@ -77,8 +77,8 @@ export async function runSaveFlipAnimation({
       coin.setAttribute('viewBox', '0 0 16 16');
       coin.setAttribute('fill', 'none');
       coin.innerHTML =
-        '<circle cx="8" cy="8" r="6.5" stroke="#047857" stroke-width="1.5" fill="rgba(5,150,105,0.16)"/>' +
-        '<circle cx="8" cy="8" r="3" stroke="#D97706" stroke-width="1.2"/>';
+        '<circle cx="8" cy="8" r="6.5" stroke="var(--emerald-solid)" stroke-width="1.5" fill="var(--emerald-soft)"/>' +
+        '<circle cx="8" cy="8" r="3" stroke="var(--amber-solid)" stroke-width="1.2"/>';
       pill.appendChild(coin);
     }
 

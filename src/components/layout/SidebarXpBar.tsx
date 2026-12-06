@@ -38,7 +38,7 @@ export function SidebarXpBar({ collapsed }: { collapsed: boolean }) {
         onClick={() => setBadgesOpen(true)}
         data-confetti-origin="badge"
         aria-label={`Level ${levelInfo.level} ${levelInfo.name}, ${levelInfo.xp} XP, ${badges.length} of 6 badges earned. Open badges.`}
-        className={`btn-tactile relative w-full overflow-hidden rounded-lg border text-left transition-colors hover:opacity-95 ${
+        className={`btn-tactile relative w-full overflow-hidden rounded-[var(--radius-control)] border text-left transition-colors hover:opacity-95 ${
           collapsed ? 'p-2 flex flex-col items-center gap-1' : 'px-2.5 py-2 space-y-1.5'
         }`}
         style={{
@@ -56,27 +56,38 @@ export function SidebarXpBar({ collapsed }: { collapsed: boolean }) {
               animate={{ scale: 1.4, opacity: 0 }}
               exit={{ opacity: 0 }}
               transition={{ duration: 0.65, ease: MOTION_EASINGS.out }}
-              className="pointer-events-none absolute inset-0 rounded-lg border-2"
-              style={{ borderColor: 'var(--emerald-solid)' }}
+              className="pointer-events-none absolute inset-0 rounded-[var(--radius-control)] border-2"
+              style={{ borderColor: 'var(--spark)' }}
             />
           )}
         </AnimatePresence>
 
         {collapsed ? (
           <>
-            <Award className="h-4 w-4" style={{ color: 'var(--accent-text)' }} aria-hidden="true" />
-            <span className="font-mono-num text-[10px] font-semibold">
+            <Award className="h-4 w-4" style={{ color: 'var(--spark)' }} aria-hidden="true" />
+            <span className="font-mono-num text-[10px] font-semibold" style={{ color: 'var(--spark)' }}>
               L{levelInfo.level}
             </span>
           </>
         ) : (
           <>
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-semibold truncate">{levelInfo.name}</span>
-              <span className="font-mono-num text-[11px]" style={{ color: 'var(--text-muted)' }}>
+            <div className="flex items-center justify-between gap-1.5 text-xs">
+              <span className="inline-flex items-center gap-1.5 min-w-0">
+                <span
+                  className="font-mono-num inline-flex items-center rounded-[var(--radius-chip)] px-1.5 py-0.5 text-[10px] font-bold shrink-0"
+                  style={{
+                    backgroundColor: 'var(--bg-subtle)',
+                    color: 'var(--spark)',
+                  }}
+                >
+                  L{levelInfo.level}
+                </span>
+                <span className="font-semibold truncate">{levelInfo.name}</span>
+              </span>
+              <span className="font-mono-num text-[11px] shrink-0" style={{ color: 'var(--text-muted)' }}>
                 {levelInfo.nextLevelMinXp !== null ? (
                   <>
-                    <AnimatedNumber value={levelInfo.xp} />/{levelInfo.nextLevelMinXp} XP
+                    <AnimatedNumber value={levelInfo.xp} />/{levelInfo.nextLevelMinXp}
                   </>
                 ) : (
                   <>
@@ -87,7 +98,7 @@ export function SidebarXpBar({ collapsed }: { collapsed: boolean }) {
             </div>
             <div
               className="h-1.5 w-full overflow-hidden rounded-full"
-              style={{ backgroundColor: 'var(--bg-subtle)' }}
+              style={{ backgroundColor: 'var(--track-inactive)' }}
             >
               <motion.div
                 animate={{ scaleX: levelInfo.progressPercent / 100 }}
@@ -99,13 +110,13 @@ export function SidebarXpBar({ collapsed }: { collapsed: boolean }) {
                 className={`h-full w-full rounded-full ${motionLevel === 'full' ? 'bar-sheen-sweep' : ''}`}
                 style={{
                   transformOrigin: 'left center',
-                  background: 'linear-gradient(90deg, var(--accent-solid), #14B8A6)',
+                  backgroundColor: 'var(--spark)',
                 }}
               />
             </div>
             <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--text-muted)' }}>
               <span className="inline-flex items-center gap-1">
-                <Award className="h-3 w-3" style={{ color: 'var(--emerald-text)' }} aria-hidden="true" />
+                <Award className="h-3 w-3" style={{ color: 'var(--spark)' }} aria-hidden="true" />
                 Badges
               </span>
               <span className="font-mono-num">
@@ -143,13 +154,13 @@ export function SidebarXpBar({ collapsed }: { collapsed: boolean }) {
             </div>
             <div
               className="h-2 w-full overflow-hidden rounded-full"
-              style={{ backgroundColor: 'var(--bg-subtle)' }}
+              style={{ backgroundColor: 'var(--track-inactive)' }}
             >
               <div
                 className={`h-full rounded-full ${motionLevel === 'full' ? 'bar-sheen-sweep' : ''}`}
                 style={{
                   width: `${levelInfo.progressPercent}%`,
-                  background: 'linear-gradient(90deg, var(--accent-solid), #14B8A6)',
+                  backgroundColor: 'var(--spark)',
                 }}
               />
             </div>

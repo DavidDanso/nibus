@@ -14,15 +14,15 @@ interface DailyCapRingProps {
 }
 
 /**
- * Interpolates smoothly between teal -> amber -> steady muted rose as spending approaches/exceeds cap.
+ * Maps daily cap ratio onto Harbor & Sky semantic tokens:
+ * brand (<75%) -> amber (75%-100%) -> rose (>100%).
  * Never flashes; emits a single gentle pulse once when crossing 90%.
  */
 function interpolateCapStroke(ratio: number): string {
   const r = Math.max(0, ratio);
   if (r < 0.75) return 'var(--accent-solid)';
-  if (r < 0.9) return '#D97706';
-  if (r <= 1) return '#B45309';
-  return '#BE123C';
+  if (r <= 1) return 'var(--amber-solid)';
+  return 'var(--crimson-solid)';
 }
 
 export function DailyCapRing({
@@ -80,7 +80,7 @@ export function DailyCapRing({
             cy={size / 2}
             r={radius}
             fill="none"
-            stroke="var(--border-subtle)"
+            stroke="var(--track-inactive)"
             strokeWidth={strokeWidth}
           />
           <circle

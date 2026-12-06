@@ -71,7 +71,7 @@ function PaletteRow({
       value={value}
       keywords={keywords}
       onSelect={onSelect}
-      className="relative flex cursor-pointer items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm outline-none select-none"
+      className="relative flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-control)] px-3 py-2 text-sm outline-none select-none"
       style={{
         color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
       }}
@@ -82,13 +82,13 @@ function PaletteRow({
             layoutId="cmdk-active-highlight"
             aria-hidden="true"
             transition={MOTION_SPRINGS.indicator}
-            className="pointer-events-none absolute inset-0 rounded-lg"
+            className="pointer-events-none absolute inset-0 rounded-[var(--radius-control)]"
             style={{ backgroundColor: 'var(--accent-soft)' }}
           />
         ) : (
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 rounded-lg"
+            className="pointer-events-none absolute inset-0 rounded-[var(--radius-control)]"
             style={{ backgroundColor: 'var(--accent-soft)' }}
           />
         ))}
@@ -185,7 +185,7 @@ export function CommandPalette({
           transition={{ duration: MOTION_DURATIONS.micro, ease: MOTION_EASINGS.out }}
           className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[12vh]"
           style={{
-            backgroundColor: 'rgba(11, 13, 17, 0.52)',
+            backgroundColor: 'rgba(10, 18, 32, 0.56)',
             backdropFilter: 'blur(4px)',
           }}
           onMouseDown={(e) => {
@@ -197,7 +197,7 @@ export function CommandPalette({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={animateUi ? { opacity: 0, scale: 0.98, y: -4 } : undefined}
             transition={{ duration: MOTION_DURATIONS.fast, ease: MOTION_EASINGS.out }}
-            className="w-full max-w-[560px] overflow-hidden rounded-2xl border"
+            className="w-full max-w-[560px] overflow-hidden rounded-[var(--radius-dialog)] border"
             style={{
               backgroundColor: 'var(--bg-glass)',
               backdropFilter: 'blur(18px) saturate(150%)',
@@ -423,7 +423,7 @@ export function CommandPalette({
                     type="date"
                     value={dateJump}
                     onChange={(e) => setDateJump(e.target.value)}
-                    className="compact-target font-mono-num rounded-md border px-2 py-1 text-xs"
+                    className="compact-target font-mono-num rounded-[var(--radius-control)] border px-2 py-1 text-xs"
                     style={{
                       backgroundColor: 'var(--bg-surface)',
                       borderColor: 'var(--border-strong)',
@@ -432,11 +432,7 @@ export function CommandPalette({
                   />
                   <button
                     type="submit"
-                    className="compact-target rounded-md px-2.5 py-1 text-xs font-medium"
-                    style={{
-                      backgroundColor: 'var(--accent-solid)',
-                      color: 'var(--accent-solid-fg)',
-                    }}
+                    className="compact-target btn-ink btn-tactile px-2.5 py-1 text-xs font-medium"
                   >
                     Open
                   </button>

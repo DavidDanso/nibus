@@ -1,6 +1,7 @@
 import { Suspense, lazy } from 'react';
 import { Card } from '../ui/Card';
 import { Skeleton } from '../ui/Skeleton';
+import { StatusChip } from '../ui/StatusChip';
 import type { GoalDay } from '../../domain/types';
 
 const ScoreRevealGsap = lazy(() => import('./ScoreRevealGsap'));
@@ -21,15 +22,7 @@ export function ScoreRevealMeter({
       <Card className="space-y-2">
         <div className="flex items-center justify-between">
           <h2 className="text-base font-semibold">Rest Day</h2>
-          <span
-            className="rounded-full px-2.5 py-0.5 text-xs font-medium"
-            style={{
-              backgroundColor: 'var(--amber-soft)',
-              color: 'var(--amber-text)',
-            }}
-          >
-            Rest token used
-          </span>
+          <StatusChip variant="brand">Rest token used</StatusChip>
         </div>
         <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
           Skipped intentionally — neither green nor red, and your career streak remains intact.

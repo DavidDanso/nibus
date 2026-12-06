@@ -83,12 +83,12 @@ export function Dialog({
       ref={dialogRef}
       aria-labelledby={titleId}
       {...({ closedby: 'any' } as Record<string, string>)}
-      className={`${maxWidthClass} rounded-xl`}
+      className={`${maxWidthClass} rounded-[var(--radius-dialog)]`}
     >
       <div
-        className="rounded-xl border p-6"
+        className="rounded-[var(--radius-dialog)] border p-6"
         style={{
-          backgroundColor: 'var(--bg-surface)',
+          backgroundColor: 'var(--bg-elevated)',
           borderColor: 'var(--border-subtle)',
           boxShadow: 'var(--shadow-modal)',
         }}
@@ -108,7 +108,7 @@ export function Dialog({
             type="button"
             onClick={() => dialogRef.current?.close()}
             aria-label="Close dialog"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border transition-colors hover:opacity-80"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] border transition-colors hover:opacity-80"
             style={{
               backgroundColor: 'var(--bg-subtle)',
               borderColor: 'var(--border-subtle)',

@@ -133,6 +133,19 @@ Nimbus is tuned to feel calm, tactile, and alive without blocking keyboard workf
 - **View Transitions API**: Used with progressive enhancement for route cross-fade + 8 px slide and circular theme-switch reveals from the toggle button (with graceful fallback when unsupported or Motion `off`).
 - **Why no Three.js / React Three Fiber / Lottie / Rive / tsparticles:** A 3D scene or heavy canvas particle engine would add hundreds of KB gzipped, drain laptop battery, require WebGL fallbacks, and make a daily utility app slower rather than better. If a 3D celebration is ever wanted later, it should be a single lazy-loaded scene reserved strictly for Goal Completion.
 
+### Harbor & Sky Design System
+- **Typography:** Local `@fontsource/manrope` (weights `400`, `500`, `600`, `700`) for UI text and `@fontsource/jetbrains-mono` (`400`, `500`, `600`, tabular numerals) for all money, score, percentage, and date numerals. Zero external font requests (`assetsInlineLimit: 0` + strict `font-src 'self'` CSP).
+- **Radius scale:** Cards `12px` (`--radius-card`), hero cards `14px` (`--radius-hero`), buttons & inputs `10px` (`--radius-control`), category pastel tiles `8px` (`--radius-tile`), status chips fully rounded (`--radius-chip`), dialogs & drawers `14px` (`--radius-dialog`).
+- **Color tokens (CSS ↔ TypeScript parity verified by `src/domain/__tests__/contrast.test.ts`):**
+  - **Light theme:** canvas `#F3F7FB`, sidebar `#E8EFF6`, surface `#FFFFFF`, elevated `#FFFFFF`, border `#DCE5EF`, text `#0E1B2E`, muted `#51627A`, brand fill/focus `#1D63E0`, brand text `#1A56C4`, ink primary button `#16151F` / `#FFFFFF` (hover `#282736`), inactive track `#E5ECF4`, spark aqua `#0A7FA3`, emerald `#0B7F58`, rose `#C9254A`, amber fill `#C77A00` / text `#9A5B00` (chips `#8A5200`).
+  - **Dark theme:** canvas `#0A1220`, sidebar `#070D18`, surface `#121C2F`, elevated `#1A2640`, border `#26344F`, text `#EAF1FA`, muted `#9DB0C9`, brand fill/text/focus `#7DB2FF` (`#2F6FE0` when holding white text), inverted ink primary button `#F4F4FA` / `#16151F`, inactive track `#26344F`, spark aqua `#35C9E8`, emerald `#6EEBB8`, rose `#EE5575` (chip text `#F27C95`), amber `#F2B544`.
+  - **Status chips & pastel tiles:** Soft-tinted pills (`StatusChip`) for deltas, Emerald/Crimson verdicts, cap status, Rest day, and Coach Note tones (dark tints computed directly from `#121C2F` in `src/domain/contrast.ts`). Dashboard weekly spending top-6 categories render in six pastel tiles (`sky`, `aqua`, `periwinkle`, `mist`, `sand`, `blush`).
+  - **CVD & contrast guardrails:** Automated WCAG 2.2 AA contrast tests cover every surface/text/chip/tile/category/hero pair in both themes, plus Machado et al. (2009) deuteranopia & protanopia CIE Lab ΔE regression tests (`≥ 15` light, `≥ 20` dark) alongside non-color heatmap glyphs and ARIA labels.
+- **Hero gradient & text rules:**
+  - **Harbor hero** (`Money Today`, `GoalCompleteShowcase` backdrop): `linear-gradient(135deg, #0B3D91 0%, #1D63E0 55%, #2E86F0 100%)` with white text. Small text sits on stops 1–2 (`≥ 4.5:1`); large numerals (`≥ 24px`) or text inside white pills (`#FFFFFF` with `#0A7550` emerald or `#1A56C4` brand text) may span stop 3 (`≥ 3:1`). Dimmed cents on Harbor use `#E0ECFD` (`≥ 3:1` across all three stops).
+  - **Ember hero** (`Career Streak`, milestone & level-up cards): `linear-gradient(160deg, #8F2F0A 0%, #C94A14 60%, #E8662B 100%)` with white flame icon and white text (same contrast rule across stops 1–3; action pills use white background with `#8F2F0A` text).
+  - Both gradients are identical in light and dark mode and remain completely static at `subtle` and `off` motion levels.
+
 ### Shared Tokens & Ownership Rule
 - **Single source of truth:** All durations, easing curves, spring presets, particle caps, and celebration palette values live in **[src/motion/tokens.ts](src/motion/tokens.ts)** (`MOTION_DURATIONS`, `MOTION_EASINGS`, `MOTION_SPRINGS`, `MOTION_LIMITS`). Surface, elevation (`--shadow-xs` → `--shadow-lg`), and subtle gradient tokens live in **[src/index.css](src/index.css)** and are contrast-audited by `src/domain/__tests__/contrast.test.ts`.
 - **Strict ownership rule:** Framer Motion owns component enter/exit, layout transitions, hover, and press. GSAP owns sequenced timelines, Flip flights, and DrawSVG drawing. **Never animate the same CSS property on the same DOM element with both libraries.**
@@ -147,7 +160,9 @@ Controlled in **Settings → Appearance → Motion** (`settings.motionLevel`, op
 - **Tab visibility:** Ambient loops (aurora, flame flicker, bar sheen) pause automatically whenever `document.hidden` is true.
 
 ### Third-party licenses
-Dependencies added in the Delight Pass (`v1.1.0`):
+Key bundled & UI dependencies:
+- **`@fontsource/manrope`** (`^5.3.2`) — SIL Open Font License 1.1 (OFL-1.1)
+- **`@fontsource/jetbrains-mono`** (`^5.3.0`) — SIL Open Font License 1.1 (OFL-1.1)
 - **`gsap`** (`3.15.1`, pinned) — GSAP Standard "no charge" license (free including commercial use; see https://gsap.com/standard-license)
 - **`@gsap/react`** (`2.1.2`, pinned) — GSAP Standard License (see https://gsap.com/standard-license)
 - **`@number-flow/react`** (`^0.6.2`) — MIT

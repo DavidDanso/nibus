@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Check, Coffee, Lock, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { Dialog } from '../ui/Dialog';
+import { StatusChip } from '../ui/StatusChip';
 import { APP_CONFIG } from '../../config/app-config';
 import { db } from '../../db/database';
 import {
@@ -464,23 +465,11 @@ export function CareerLogModal({
               >
                 {liveEvaluation.score} / 100
               </span>
-              <span
-                className="rounded-full px-2 py-0.5 text-[11px] font-medium"
-                style={{
-                  backgroundColor:
-                    liveEvaluation.result === 'green'
-                      ? 'var(--emerald-soft)'
-                      : 'var(--crimson-soft)',
-                  color:
-                    liveEvaluation.result === 'green'
-                      ? 'var(--emerald-text)'
-                      : 'var(--crimson-text)',
-                }}
-              >
+              <StatusChip variant={liveEvaluation.result === 'green' ? 'emerald' : 'rose'}>
                 {liveEvaluation.result === 'green'
-                  ? `Green (${SCORING_CONFIG.greenThreshold}+)`
-                  : `Red (<${SCORING_CONFIG.greenThreshold})`}
-              </span>
+                  ? `Emerald (${SCORING_CONFIG.greenThreshold}+)`
+                  : `Crimson (<${SCORING_CONFIG.greenThreshold})`}
+              </StatusChip>
             </div>
 
             <div className="flex items-center gap-2">
@@ -1027,10 +1016,10 @@ export function CareerLogModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg border px-3.5 py-2 text-sm font-medium"
+              className="btn-tactile rounded-[var(--radius-control)] border px-3.5 py-2 text-sm font-medium"
               style={{
-                backgroundColor: 'var(--bg-subtle)',
-                borderColor: 'var(--border-subtle)',
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-strong)',
               }}
             >
               Close
@@ -1038,11 +1027,7 @@ export function CareerLogModal({
             <button
               type="submit"
               disabled={saving || isSelectedDateLocked}
-              className="rounded-lg px-4 py-2 text-sm font-medium transition-opacity hover:opacity-90 disabled:opacity-60 disabled:cursor-not-allowed"
-              style={{
-                backgroundColor: 'var(--accent-solid)',
-                color: 'var(--accent-solid-fg)',
-              }}
+              className="btn-ink btn-primary-sheen btn-tactile px-4 py-2 text-sm font-semibold disabled:opacity-60 disabled:cursor-not-allowed"
             >
               {saving ? 'Closing…' : 'Save & reveal score'}
             </button>

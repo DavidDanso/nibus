@@ -38,13 +38,16 @@ import {
 } from '../domain/currencies';
 import { formatDateWithYear } from '../domain/dates';
 import { useStoragePersistence } from '../hooks/useStoragePersistence';
-import { useTheme } from '../hooks/useTheme';
+import { CATEGORY_COLORS, CATEGORY_COLOR_ORDER, resolveCategoryColor } from '../domain/contrast';
+import { useResolvedTheme, useTheme } from '../hooks/useTheme';
 import { useToday } from '../hooks/useToday';
 import { useMotionLevel } from '../motion/MotionProvider';
 import { switchThemeWithReveal } from '../motion/view-transitions';
 import type { CurrencyCode, ExpenseType, MotionLevel, ThemePreference } from '../domain/types';
 
-const CUSTOM_COLORS = ['#0F766E', '#2563EB', '#7C3AED', '#DB2777', '#D97706', '#059669'];
+const CUSTOM_COLORS = CATEGORY_COLOR_ORDER.slice(0, 6).map(
+  (key) => CATEGORY_COLORS.light[key]
+);
 
 export function SettingsPage() {
   const today = useToday();
@@ -74,6 +77,7 @@ export function SettingsPage() {
   });
 
   const { theme, systemScheme, setTheme } = useTheme(settings?.theme ?? 'system');
+  const resolvedTheme = useResolvedTheme();
   const { level: effectiveMotionLevel, osPrefersReduced } = useMotionLevel();
   const storage = useStoragePersistence(false);
 
@@ -449,7 +453,7 @@ export function SettingsPage() {
             onClick={() => void toggleSound()}
             className="compact-target inline-flex h-7 w-12 items-center rounded-full border p-0.5 transition-colors"
             style={{
-              backgroundColor: settings.sound ? 'var(--accent-solid)' : 'var(--bg-subtle)',
+              backgroundColor: settings.sound ? 'var(--accent-solid)' : 'var(--track-inactive)',
               borderColor: 'var(--border-strong)',
             }}
           >
@@ -476,11 +480,7 @@ export function SettingsPage() {
           <button
             type="button"
             onClick={() => void handleExport()}
-            className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-medium"
-            style={{
-              backgroundColor: 'var(--accent-solid)',
-              color: 'var(--accent-solid-fg)',
-            }}
+            className="btn-ink btn-primary-sheen btn-tactile inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             Export JSON backup
@@ -489,10 +489,11 @@ export function SettingsPage() {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-xs font-medium"
+            className="btn-tactile inline-flex items-center gap-2 rounded-[var(--radius-control)] border px-4 py-2 text-xs font-semibold"
             style={{
-              backgroundColor: 'var(--bg-subtle)',
+              backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-strong)',
+              color: 'var(--text-primary)',
             }}
           >
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
@@ -808,11 +809,7 @@ export function SettingsPage() {
               <button
                 type="button"
                 onClick={() => void handleAddSkill()}
-                className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium"
-                style={{
-                  backgroundColor: 'var(--accent-solid)',
-                  color: 'var(--accent-solid-fg)',
-                }}
+                className="btn-ink btn-tactile inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 Add skill
@@ -921,11 +918,7 @@ export function SettingsPage() {
           <div className="sm:col-span-2">
             <button
               type="submit"
-              className="w-full inline-flex items-center justify-center gap-1 rounded-lg px-3 py-2 text-xs font-medium"
-              style={{
-                backgroundColor: 'var(--accent-solid)',
-                color: 'var(--accent-solid-fg)',
-              }}
+              className="btn-ink btn-tactile w-full inline-flex items-center justify-center gap-1 px-3 py-2 text-xs font-semibold"
             >
               <Plus className="h-3.5 w-3.5" aria-hidden="true" />
               Add
@@ -949,7 +942,10 @@ export function SettingsPage() {
                 borderColor: 'var(--border-subtle)',
               }}
             >
-              <CategoryIcon icon={cat.icon} color={cat.color} />
+              <CategoryIcon
+                icon={cat.icon}
+                color={resolveCategoryColor(cat.id, resolvedTheme, cat.color)}
+              />
               <span>{cat.name}</span>
               <span className="text-[10px] uppercase" style={{ color: 'var(--text-muted)' }}>
                 {cat.defaultType}
@@ -1005,11 +1001,7 @@ export function SettingsPage() {
               type="button"
               disabled={demoBusy}
               onClick={() => void handleLoadDemo()}
-              className="rounded-lg px-3.5 py-2 text-xs font-medium disabled:opacity-60"
-              style={{
-                backgroundColor: 'var(--accent-solid)',
-                color: 'var(--accent-solid-fg)',
-              }}
+              className="btn-ink btn-tactile px-3.5 py-2 text-xs font-semibold disabled:opacity-60"
             >
               {demoBusy ? 'Working…' : 'Load demo data'}
             </button>
@@ -1113,11 +1105,7 @@ export function SettingsPage() {
                 type="button"
                 disabled={importing}
                 onClick={() => void handleConfirmImport()}
-                className="rounded-lg px-4 py-2 text-xs font-medium disabled:opacity-60"
-                style={{
-                  backgroundColor: 'var(--accent-solid)',
-                  color: 'var(--accent-solid-fg)',
-                }}
+                className="btn-ink btn-tactile px-4 py-2 text-xs font-semibold disabled:opacity-60"
               >
                 {importing ? 'Restoring…' : 'Download safety copy & restore'}
               </button>

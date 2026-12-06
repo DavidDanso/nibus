@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
 import { ArrowRight, Compass } from 'lucide-react';
+import { StatusChip } from '../ui/StatusChip';
 import type { AdviceNote } from '../../domain/types';
 import { useMotionLevel } from '../../motion/MotionProvider';
 import { MOTION_DURATIONS, MOTION_EASINGS } from '../../motion/tokens';
@@ -13,19 +14,19 @@ export function CoachNoteCard({ note, label = 'Coach note' }: CoachNoteCardProps
   const { level } = useMotionLevel();
   const animate = level !== 'off';
 
+  const chipVariant =
+    note.tone === 'positive'
+      ? 'emerald'
+      : note.tone === 'caution'
+        ? 'amber'
+        : 'brand';
+
   const accentColor =
     note.tone === 'positive'
       ? 'var(--emerald-text)'
       : note.tone === 'caution'
         ? 'var(--amber-text)'
         : 'var(--accent-text)';
-
-  const softBg =
-    note.tone === 'positive'
-      ? 'var(--emerald-soft)'
-      : note.tone === 'caution'
-        ? 'var(--amber-soft)'
-        : 'var(--accent-soft)';
 
   const leftBorder =
     note.tone === 'positive'
@@ -39,7 +40,7 @@ export function CoachNoteCard({ note, label = 'Coach note' }: CoachNoteCardProps
       key={`${note.ruleId}-${note.variantIndex}-${note.headline}`}
       aria-label={label}
       aria-live="polite"
-      className="rounded-xl border p-4 sm:p-5 space-y-3"
+      className="rounded-[var(--radius-card)] border p-4 sm:p-5 space-y-3"
       style={{
         backgroundColor: 'var(--bg-surface)',
         borderColor: 'var(--border-subtle)',
@@ -49,20 +50,10 @@ export function CoachNoteCard({ note, label = 'Coach note' }: CoachNoteCardProps
       }}
     >
       <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <span
-            className="inline-flex h-6 w-6 items-center justify-center rounded-md"
-            style={{ backgroundColor: softBg, color: accentColor }}
-          >
-            <Compass className="h-3.5 w-3.5" aria-hidden="true" />
-          </span>
-          <span
-            className="text-xs font-semibold uppercase tracking-wide"
-            style={{ color: accentColor }}
-          >
-            {label}
-          </span>
-        </div>
+        <StatusChip variant={chipVariant} className="uppercase tracking-wide text-[11px]">
+          <Compass className="h-3.5 w-3.5" aria-hidden="true" />
+          {label}
+        </StatusChip>
       </div>
 
       <div className="space-y-1.5">
@@ -97,7 +88,7 @@ export function CoachNoteCard({ note, label = 'Coach note' }: CoachNoteCardProps
           delay: animate ? 0.13 : 0,
           ease: MOTION_EASINGS.out,
         }}
-        className="relative flex items-start gap-2.5 overflow-hidden rounded-lg border py-2 pl-3.5 pr-3 text-xs"
+        className="relative flex items-start gap-2.5 overflow-hidden rounded-[var(--radius-control)] border py-2 pl-3.5 pr-3 text-xs"
         style={{
           backgroundColor: 'var(--bg-canvas)',
           borderColor: 'var(--border-subtle)',

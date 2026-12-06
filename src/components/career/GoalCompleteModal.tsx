@@ -313,10 +313,10 @@ export function GoalCompleteModal({
             <button
               type="button"
               onClick={() => setShowNextForm(false)}
-              className="rounded-lg border px-3.5 py-2 text-xs font-medium"
+              className="btn-tactile rounded-[var(--radius-control)] border px-3.5 py-2 text-xs font-medium"
               style={{
-                backgroundColor: 'var(--bg-subtle)',
-                borderColor: 'var(--border-subtle)',
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-strong)',
               }}
             >
               Back
@@ -324,11 +324,7 @@ export function GoalCompleteModal({
             <button
               type="submit"
               disabled={saving}
-              className="rounded-lg px-4 py-2 text-xs font-medium"
-              style={{
-                backgroundColor: 'var(--accent-solid)',
-                color: 'var(--accent-solid-fg)',
-              }}
+              className="btn-ink btn-primary-sheen btn-tactile px-4 py-2 text-xs font-semibold"
             >
               {saving ? 'Creating…' : 'Start next goal'}
             </button>

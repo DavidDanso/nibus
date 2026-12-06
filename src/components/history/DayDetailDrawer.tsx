@@ -80,9 +80,9 @@ export function DayDetailDrawer({
       className="m-0 mt-auto max-w-none w-full lg:mt-0 lg:ml-auto lg:h-dvh lg:max-h-dvh lg:w-[500px] p-0 bg-transparent"
     >
       <div
-        className="flex flex-col max-h-[88dvh] lg:h-dvh lg:max-h-dvh rounded-t-2xl lg:rounded-none lg:rounded-l-2xl border-t lg:border-t-0 lg:border-l overflow-hidden"
+        className="flex flex-col max-h-[88dvh] lg:h-dvh lg:max-h-dvh rounded-t-[var(--radius-dialog)] lg:rounded-none lg:rounded-l-[var(--radius-dialog)] border-t lg:border-t-0 lg:border-l overflow-hidden"
         style={{
-          backgroundColor: 'var(--bg-surface)',
+          backgroundColor: 'var(--bg-elevated)',
           borderColor: 'var(--border-subtle)',
           boxShadow: 'var(--shadow-modal)',
         }}
@@ -103,7 +103,7 @@ export function DayDetailDrawer({
             type="button"
             onClick={() => dialogRef.current?.close()}
             aria-label="Close day detail panel"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] border"
             style={{
               backgroundColor: 'var(--bg-subtle)',
               borderColor: 'var(--border-subtle)',

@@ -25,39 +25,80 @@ interface AnimatedMoneyProps {
   amount: number;
   currency: CurrencyCode;
   showPlusSign?: boolean;
+  /**
+   * Dims the fractional cents portion using the muted-text token (or Harbor hero cents color)
+   * rather than opacity. Use ONLY for large figures >= 24px.
+   */
+  dimCents?: 'muted' | 'hero';
   className?: string;
+}
+
+function splitMoneyFraction(plainText: string): { head: string; fraction: string } | null {
+  const match = plainText.match(/^(.*?)(\.\d+)([^\d]*)$/);
+  if (!match) return null;
+  return {
+    head: match[1],
+    fraction: `${match[2]}${match[3]}`,
+  };
 }
 
 /**
  * Displays a currency amount with digit-by-digit NumberFlow rolling.
  * Normalizes through integer minor units before formatting with Intl currency rules.
+ * Supports dimmed cents via NumberFlow CSS parts (`::part(fraction)`) with a clean static fallback.
  * Falls back to plain text when effective motion level is 'off'.
  */
 export function AnimatedMoney({
   amount,
   currency,
   showPlusSign = false,
+  dimCents,
   className = '',
 }: AnimatedMoneyProps) {
   const { level } = useMotionLevel();
   const spec = getMoneyDisplaySpec(amount, currency, { showPlusSign });
 
+  const centsColor =
+    dimCents === 'hero'
+      ? 'var(--hero-harbor-cents)'
+      : dimCents === 'muted'
+        ? 'var(--text-muted)'
+        : undefined;
+
   if (level === 'off') {
+    const split = dimCents ? splitMoneyFraction(spec.plainText) : null;
+    if (split && centsColor) {
+      return (
+        <span className={`font-mono-num ${className}`}>
+          {split.head}
+          <span style={{ color: centsColor }}>{split.fraction}</span>
+        </span>
+      );
+    }
     return <span className={`font-mono-num ${className}`}>{spec.plainText}</span>;
   }
 
+  const dimClass =
+    dimCents === 'hero'
+      ? 'nimbus-dimmed-cents-hero'
+      : dimCents === 'muted'
+        ? 'nimbus-dimmed-cents'
+        : '';
+
   return (
-    <NumberFlow
-      value={spec.value}
-      locales={spec.locales}
-      format={spec.format as Format}
-      trend={DIRECTIONAL_TREND}
-      respectMotionPreference={false}
-      transformTiming={TRANSFORM_TIMING}
-      spinTiming={SPIN_TIMING}
-      opacityTiming={OPACITY_TIMING}
-      className={`font-mono-num ${className}`}
-    />
+    <span className={`inline-flex items-baseline ${dimClass}`}>
+      <NumberFlow
+        value={spec.value}
+        locales={spec.locales}
+        format={spec.format as Format}
+        trend={DIRECTIONAL_TREND}
+        respectMotionPreference={false}
+        transformTiming={TRANSFORM_TIMING}
+        spinTiming={SPIN_TIMING}
+        opacityTiming={OPACITY_TIMING}
+        className={`font-mono-num ${className}`}
+      />
+    </span>
   );
 }
 

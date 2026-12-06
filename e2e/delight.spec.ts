@@ -186,7 +186,7 @@ test.describe('Nimbus Stage C Delight Pass E2E', () => {
     expect(finalScore).toBeGreaterThanOrEqual(75);
 
     await page.screenshot({
-      path: 'e2e/screenshots/career-score-reveal-1280.png',
+      path: 'e2e/screenshots/career-light-1280.png',
       fullPage: true,
     });
 

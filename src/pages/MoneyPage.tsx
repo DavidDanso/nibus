@@ -16,6 +16,7 @@ import {
 import { Card } from '../components/ui/Card';
 import { AnimatedMoney } from '../components/ui/AnimatedNumber';
 import { EmptyStateIllustration } from '../components/ui/EmptyStateIllustration';
+import { StatusChip } from '../components/ui/StatusChip';
 import { CoachNoteCard } from '../components/advice/CoachNoteCard';
 import { BudgetCard } from '../components/money/BudgetCard';
 import { CategoryIcon } from '../components/money/CategoryIcon';
@@ -28,7 +29,9 @@ import {
   getPreviousBudgetPeriodKey,
   makeBudgetId,
 } from '../domain/budgets';
+import { resolveCategoryColor } from '../domain/contrast';
 import { formatMoney } from '../domain/currencies';
+import { useResolvedTheme } from '../hooks/useTheme';
 import {
   addDays,
   formatDateWithYear,
@@ -69,6 +72,7 @@ export function MoneyPage({
   onCloseDay,
 }: MoneyPageProps) {
   const today = useToday();
+  const resolvedTheme = useResolvedTheme();
   const [period, setPeriod] = useState<PeriodView>('day');
   const [anchorDate, setAnchorDate] = useState(today);
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>('all');
@@ -300,11 +304,7 @@ export function MoneyPage({
               <button
                 type="button"
                 onClick={() => onNewExpense(targetActionDate)}
-                className="btn-primary-sheen btn-tactile inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-sm font-medium"
-                style={{
-                  backgroundColor: 'var(--accent-solid)',
-                  color: 'var(--accent-solid-fg)',
-                }}
+                className="btn-ink btn-primary-sheen btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold"
               >
                 <Plus className="h-4 w-4" aria-hidden="true" />
                 Expense
@@ -312,7 +312,7 @@ export function MoneyPage({
               <button
                 type="button"
                 onClick={() => onNewIncome(targetActionDate)}
-                className="btn-tactile inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-medium"
+                className="btn-tactile inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border px-3.5 py-2 text-sm font-semibold"
                 style={{
                   backgroundColor: 'var(--bg-surface)',
                   borderColor: 'var(--border-strong)',
@@ -326,7 +326,7 @@ export function MoneyPage({
                 <button
                   type="button"
                   onClick={() => onCloseDay(anchorDate)}
-                  className="btn-tactile inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-sm font-medium"
+                  className="btn-tactile inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border px-3.5 py-2 text-sm font-semibold"
                   style={{
                     backgroundColor: 'var(--emerald-soft)',
                     borderColor: 'var(--emerald-solid)',
@@ -339,29 +339,21 @@ export function MoneyPage({
               )}
             </>
           ) : (
-            <span
-              data-testid="money-day-locked"
-              className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
-                color: 'var(--text-muted)',
-              }}
-            >
+            <StatusChip variant="neutral" data-testid="money-day-locked" className="py-1.5 px-3">
               <Lock className="h-3.5 w-3.5" aria-hidden="true" />
               {period === 'day'
                 ? isSelectedDayClosed
                   ? 'Day closed & locked'
                   : `Outside ${APP_CONFIG.lateEntryWindows.moneyDays}-day edit window`
                 : "Today's money closed & locked"}
-            </span>
+            </StatusChip>
           )}
         </div>
       </div>
 
       {/* Single Calm Navigation Bar: Period Tabs + Date Stepper */}
       <div
-        className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-xl border px-3 py-2"
+        className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-[var(--radius-card)] border px-3 py-2"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',
@@ -452,22 +444,14 @@ export function MoneyPage({
             <Card className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span
-                    className="rounded-full px-2.5 py-0.5 text-xs font-medium"
-                    style={{
-                      backgroundColor:
-                        visualStatus === 'profit' || visualStatus === 'no-spend'
-                          ? 'var(--emerald-soft)'
-                          : visualStatus === 'loss'
-                            ? 'var(--crimson-soft)'
-                            : 'var(--bg-subtle)',
-                      color:
-                        visualStatus === 'profit' || visualStatus === 'no-spend'
-                          ? 'var(--emerald-text)'
-                          : visualStatus === 'loss'
-                            ? 'var(--crimson-text)'
-                            : 'var(--text-secondary)',
-                    }}
+                  <StatusChip
+                    variant={
+                      visualStatus === 'profit' || visualStatus === 'no-spend'
+                        ? 'emerald'
+                        : visualStatus === 'loss'
+                          ? 'rose'
+                          : 'neutral'
+                    }
                   >
                     {visualStatus === 'open'
                       ? 'Open day'
@@ -476,18 +460,8 @@ export function MoneyPage({
                         : visualStatus === 'profit'
                           ? 'Closed · Profit'
                           : 'Closed · Loss'}
-                  </span>
-                  {activeDay?.lateEntry && (
-                    <span
-                      className="rounded-full px-2.5 py-0.5 text-[11px] font-medium"
-                      style={{
-                        backgroundColor: 'var(--amber-soft)',
-                        color: 'var(--amber-text)',
-                      }}
-                    >
-                      Late entry
-                    </span>
-                  )}
+                  </StatusChip>
+                  {activeDay?.lateEntry && <StatusChip variant="amber">Late entry</StatusChip>}
                 </div>
 
                 <span className="font-mono-num text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -516,11 +490,7 @@ export function MoneyPage({
                       <button
                         type="button"
                         onClick={() => onNewExpense(anchorDate)}
-                        className="btn-tactile inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium"
-                        style={{
-                          backgroundColor: 'var(--accent-solid)',
-                          color: 'var(--accent-solid-fg)',
-                        }}
+                        className="btn-ink btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
                       >
                         <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                         Log expense
@@ -528,9 +498,9 @@ export function MoneyPage({
                       <button
                         type="button"
                         onClick={() => onNewIncome(anchorDate)}
-                        className="btn-tactile inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium"
+                        className="btn-tactile inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border px-3 py-1.5 text-xs font-semibold"
                         style={{
-                          backgroundColor: 'var(--bg-canvas)',
+                          backgroundColor: 'var(--bg-surface)',
                           borderColor: 'var(--border-strong)',
                           color: 'var(--text-primary)',
                         }}
@@ -554,7 +524,7 @@ export function MoneyPage({
                     <div
                       data-flip-money-total="true"
                       data-confetti-origin="money"
-                      className="font-mono-num text-4xl font-semibold tracking-tight leading-none"
+                      className="font-mono-num text-4xl font-bold tracking-tight leading-none"
                       style={{
                         color:
                           dayTotals.net >= 0
@@ -562,7 +532,12 @@ export function MoneyPage({
                             : 'var(--crimson-text)',
                       }}
                     >
-                      <AnimatedMoney amount={dayTotals.net} currency={currency} showPlusSign />
+                      <AnimatedMoney
+                        amount={dayTotals.net}
+                        currency={currency}
+                        showPlusSign
+                        dimCents="muted"
+                      />
                     </div>
                     <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
                       {activeDay?.isNoSpend
@@ -612,7 +587,7 @@ export function MoneyPage({
                         <div className="space-y-1">
                           <div
                             className="flex h-1.5 w-full overflow-hidden rounded-full"
-                            style={{ backgroundColor: 'var(--bg-subtle)' }}
+                            style={{ backgroundColor: 'var(--track-inactive)' }}
                           >
                             <div
                               style={{
@@ -810,10 +785,13 @@ export function MoneyPage({
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <div
-                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
+                            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[var(--radius-tile)]"
                             style={{ backgroundColor: 'var(--bg-subtle)' }}
                           >
-                            <CategoryIcon icon={cat?.icon ?? 'Tag'} color={cat?.color} />
+                            <CategoryIcon
+                              icon={cat?.icon ?? 'Tag'}
+                              color={resolveCategoryColor(exp.categoryId, resolvedTheme, cat?.color)}
+                            />
                           </div>
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5">

@@ -4,24 +4,28 @@ import { MOTION_DURATIONS } from '../../motion/tokens';
 
 interface AmbientAuroraProps {
   tone: AmbientTone;
+  resolvedTheme: 'light' | 'dark';
 }
 
-const TONE_PALETTES: Record<AmbientTone, [string, string, string]> = {
-  neutral: [
-    'radial-gradient(circle, rgba(15, 118, 110, 0.14) 0%, rgba(15, 118, 110, 0) 70%)',
-    'radial-gradient(circle, rgba(59, 130, 246, 0.10) 0%, rgba(59, 130, 246, 0) 70%)',
-    'radial-gradient(circle, rgba(148, 163, 184, 0.12) 0%, rgba(148, 163, 184, 0) 70%)',
-  ],
-  emerald: [
-    'radial-gradient(circle, rgba(4, 120, 87, 0.18) 0%, rgba(4, 120, 87, 0) 70%)',
-    'radial-gradient(circle, rgba(20, 184, 166, 0.14) 0%, rgba(20, 184, 166, 0) 70%)',
-    'radial-gradient(circle, rgba(16, 185, 129, 0.11) 0%, rgba(16, 185, 129, 0) 70%)',
-  ],
-  amber: [
-    'radial-gradient(circle, rgba(217, 119, 6, 0.16) 0%, rgba(217, 119, 6, 0) 70%)',
-    'radial-gradient(circle, rgba(245, 158, 11, 0.12) 0%, rgba(245, 158, 11, 0) 70%)',
-    'radial-gradient(circle, rgba(15, 118, 110, 0.09) 0%, rgba(15, 118, 110, 0) 70%)',
-  ],
+/**
+ * Harbor & Sky ambient aurora colors (full motion only, behind solid surfaces):
+ * - neutral: #2E86F0 and #1A9CC2
+ * - emerald: #3DD39A (dark) / #0B8F63 (light)
+ * - amber: #F2B544
+ * - never rose or crimson
+ * Opacity ~0.10 in light, ~0.14 in dark.
+ */
+const TONE_RGB: Record<'light' | 'dark', Record<AmbientTone, [string, string, string]>> = {
+  light: {
+    neutral: ['46, 134, 240', '26, 156, 194', '46, 134, 240'],
+    emerald: ['11, 143, 99', '26, 156, 194', '11, 143, 99'],
+    amber: ['242, 181, 68', '46, 134, 240', '242, 181, 68'],
+  },
+  dark: {
+    neutral: ['46, 134, 240', '26, 156, 194', '46, 134, 240'],
+    emerald: ['61, 211, 154', '26, 156, 194', '61, 211, 154'],
+    amber: ['242, 181, 68', '46, 134, 240', '242, 181, 68'],
+  },
 };
 
 const TONES: readonly AmbientTone[] = ['neutral', 'emerald', 'amber'];
@@ -31,16 +35,18 @@ const TONES: readonly AmbientTone[] = ['neutral', 'emerald', 'amber'];
  * (64s–88s transform-only loops) behind solid card surfaces.
  * - Active ONLY at motion level 'full'.
  * - Crossfades smoothly between tones over 1.2s (compositor-only opacity).
- * - Never renders crimson (no shaming).
+ * - Never renders crimson/rose (no shaming).
  * - Pauses automatically when the browser tab is hidden.
  */
-export function AmbientAurora({ tone }: AmbientAuroraProps) {
+export function AmbientAurora({ tone, resolvedTheme }: AmbientAuroraProps) {
   const { level, isTabHidden } = useMotionLevel();
 
   if (level !== 'full') return null;
 
   const [d1, d2, d3] = MOTION_DURATIONS.auroraLoopSeconds;
   const playState = isTabHidden ? 'paused' : 'running';
+  const alpha = resolvedTheme === 'dark' ? 0.14 : 0.1;
+  const alphaSoft = resolvedTheme === 'dark' ? 0.11 : 0.08;
 
   return (
     <div
@@ -50,7 +56,7 @@ export function AmbientAurora({ tone }: AmbientAuroraProps) {
     >
       {TONES.map((layerTone) => {
         const active = layerTone === tone;
-        const [g1, g2, g3] = TONE_PALETTES[layerTone];
+        const [c1, c2, c3] = TONE_RGB[resolvedTheme][layerTone];
         return (
           <div
             key={layerTone}
@@ -63,7 +69,7 @@ export function AmbientAurora({ tone }: AmbientAuroraProps) {
             <div
               className="aurora-orb aurora-orb-1"
               style={{
-                background: g1,
+                background: `radial-gradient(circle, rgba(${c1}, ${alpha}) 0%, rgba(${c1}, 0) 70%)`,
                 animationDuration: `${d1}s`,
                 animationPlayState: playState,
               }}
@@ -71,7 +77,7 @@ export function AmbientAurora({ tone }: AmbientAuroraProps) {
             <div
               className="aurora-orb aurora-orb-2"
               style={{
-                background: g2,
+                background: `radial-gradient(circle, rgba(${c2}, ${alphaSoft}) 0%, rgba(${c2}, 0) 70%)`,
                 animationDuration: `${d2}s`,
                 animationPlayState: playState,
               }}
@@ -79,7 +85,7 @@ export function AmbientAurora({ tone }: AmbientAuroraProps) {
             <div
               className="aurora-orb aurora-orb-3"
               style={{
-                background: g3,
+                background: `radial-gradient(circle, rgba(${c3}, ${alphaSoft}) 0%, rgba(${c3}, 0) 70%)`,
                 animationDuration: `${d3}s`,
                 animationPlayState: playState,
               }}

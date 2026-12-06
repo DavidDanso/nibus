@@ -178,7 +178,7 @@ export function OnboardingPage() {
         <div className="mb-8 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <rect width="24" height="24" rx="6" fill="var(--accent-solid)" />
+              <rect width="24" height="24" rx="6" fill="var(--brand-fill-white)" />
               <path
                 d="M6.5 14.5C6.5 12.8431 7.84315 11.5 9.5 11.5C9.68 11.5 9.856 11.516 10.027 11.546C10.562 9.93 12.086 8.75 13.875 8.75C16.084 8.75 17.875 10.541 17.875 12.75C17.875 12.84 17.872 12.929 17.866 13.017C18.54 13.41 19 14.14 19 14.98C19 16.234 17.984 17.25 16.73 17.25H9.25C7.731 17.25 6.5 16.019 6.5 14.5Z"
                 fill="#FFFFFF"
@@ -203,7 +203,7 @@ export function OnboardingPage() {
                   className="h-1.5 rounded-full transition-colors"
                   style={{
                     backgroundColor:
-                      done || active ? 'var(--accent-solid)' : 'var(--border-subtle)',
+                      done || active ? 'var(--accent-solid)' : 'var(--track-inactive)',
                   }}
                 />
                 <div className="flex items-center gap-1.5 text-xs font-medium">
@@ -229,7 +229,7 @@ export function OnboardingPage() {
 
         {/* Main Card */}
         <main
-          className="rounded-xl border p-6 sm:p-8"
+          className="rounded-[var(--radius-card)] border p-6 sm:p-8"
           style={{
             backgroundColor: 'var(--bg-surface)',
             borderColor: 'var(--border-subtle)',
@@ -295,11 +295,7 @@ export function OnboardingPage() {
                 <button
                   type="button"
                   onClick={() => setStep(2)}
-                  className="inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition-opacity hover:opacity-90"
-                  style={{
-                    backgroundColor: 'var(--accent-solid)',
-                    color: 'var(--accent-solid-fg)',
-                  }}
+                  className="btn-ink btn-primary-sheen btn-tactile inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold"
                 >
                   Continue
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -372,11 +368,7 @@ export function OnboardingPage() {
                   <button
                     type="button"
                     onClick={() => setStep(3)}
-                    className="inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition-opacity hover:opacity-90"
-                    style={{
-                      backgroundColor: 'var(--accent-solid)',
-                      color: 'var(--accent-solid-fg)',
-                    }}
+                    className="btn-ink btn-primary-sheen btn-tactile inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold"
                   >
                     Continue
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -652,11 +644,7 @@ export function OnboardingPage() {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-medium transition-opacity hover:opacity-90 disabled:opacity-60"
-                  style={{
-                    backgroundColor: 'var(--accent-solid)',
-                    color: 'var(--accent-solid-fg)',
-                  }}
+                  className="btn-ink btn-primary-sheen btn-tactile inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold disabled:opacity-60"
                 >
                   {saving ? 'Saving…' : 'Confirm & open Nimbus'}
                   <Check className="h-4 w-4" aria-hidden="true" />

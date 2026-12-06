@@ -85,7 +85,7 @@ export function Card({
       onPointerEnter={depthEnabled ? handlePointerEnter : undefined}
       onPointerMove={depthEnabled ? handlePointerMove : undefined}
       onPointerLeave={depthEnabled ? handlePointerLeave : undefined}
-      className={`relative rounded-xl border p-5 ${depthEnabled ? 'nimbus-depth-card' : ''} ${className}`}
+      className={`relative rounded-[var(--radius-card)] border p-5 ${depthEnabled ? 'nimbus-depth-card' : ''} ${className}`}
       style={{
         backgroundColor: 'var(--bg-surface)',
         borderColor: 'var(--border-subtle)',

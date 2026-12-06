@@ -92,11 +92,7 @@ export function GoalAtRiskCard({ goal, progress, onUpdated }: GoalAtRiskCardProp
           <button
             type="button"
             onClick={() => setMode('deadline')}
-            className="inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium"
-            style={{
-              backgroundColor: 'var(--accent-solid)',
-              color: 'var(--accent-solid-fg)',
-            }}
+            className="btn-ink btn-tactile inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold"
           >
             <CalendarPlus className="h-3.5 w-3.5" aria-hidden="true" />
             Extend deadline
@@ -104,10 +100,11 @@ export function GoalAtRiskCard({ goal, progress, onUpdated }: GoalAtRiskCardProp
           <button
             type="button"
             onClick={() => setMode('target')}
-            className="inline-flex items-center gap-1.5 rounded-lg border px-3.5 py-2 text-xs font-medium"
+            className="btn-tactile inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border px-3.5 py-2 text-xs font-semibold"
             style={{
-              backgroundColor: 'var(--bg-subtle)',
+              backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-strong)',
+              color: 'var(--text-primary)',
             }}
           >
             <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
@@ -139,21 +136,17 @@ export function GoalAtRiskCard({ goal, progress, onUpdated }: GoalAtRiskCardProp
           <button
             type="submit"
             disabled={saving}
-            className="rounded-lg px-3.5 py-2 text-xs font-medium"
-            style={{
-              backgroundColor: 'var(--accent-solid)',
-              color: 'var(--accent-solid-fg)',
-            }}
+            className="btn-ink btn-tactile px-3.5 py-2 text-xs font-semibold"
           >
             {saving ? 'Saving…' : 'Save new deadline'}
           </button>
           <button
             type="button"
             onClick={() => setMode('none')}
-            className="rounded-lg border px-3 py-2 text-xs font-medium"
+            className="btn-tactile rounded-[var(--radius-control)] border px-3 py-2 text-xs font-medium"
             style={{
-              backgroundColor: 'var(--bg-subtle)',
-              borderColor: 'var(--border-subtle)',
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-strong)',
             }}
           >
             Cancel
@@ -186,21 +179,17 @@ export function GoalAtRiskCard({ goal, progress, onUpdated }: GoalAtRiskCardProp
           <button
             type="submit"
             disabled={saving}
-            className="rounded-lg px-3.5 py-2 text-xs font-medium"
-            style={{
-              backgroundColor: 'var(--accent-solid)',
-              color: 'var(--accent-solid-fg)',
-            }}
+            className="btn-ink btn-tactile px-3.5 py-2 text-xs font-semibold"
           >
             {saving ? 'Saving…' : 'Save daily target'}
           </button>
           <button
             type="button"
             onClick={() => setMode('none')}
-            className="rounded-lg border px-3 py-2 text-xs font-medium"
+            className="btn-tactile rounded-[var(--radius-control)] border px-3 py-2 text-xs font-medium"
             style={{
-              backgroundColor: 'var(--bg-subtle)',
-              borderColor: 'var(--border-subtle)',
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-strong)',
             }}
           >
             Cancel

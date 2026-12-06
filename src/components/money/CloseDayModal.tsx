@@ -186,11 +186,7 @@ export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalPr
             <button
               type="button"
               onClick={onClose}
-              className="rounded-lg px-4 py-2 text-sm font-medium"
-              style={{
-                backgroundColor: 'var(--accent-solid)',
-                color: 'var(--accent-solid-fg)',
-              }}
+              className="btn-ink btn-tactile px-4 py-2 text-sm font-semibold"
             >
               Done
             </button>
@@ -275,11 +271,7 @@ export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalPr
               type="button"
               disabled={saving}
               onClick={() => void submitClose(true)}
-              className="shrink-0 rounded-lg px-3.5 py-2 text-xs font-semibold transition-opacity hover:opacity-90"
-              style={{
-                backgroundColor: 'var(--emerald-solid)',
-                color: '#ffffff',
-              }}
+              className="btn-ink btn-tactile shrink-0 px-3.5 py-2 text-xs font-semibold"
             >
               I spent nothing today
             </button>
@@ -448,10 +440,10 @@ export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalPr
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border px-3.5 py-2 text-sm font-medium"
+            className="btn-tactile rounded-[var(--radius-control)] border px-3.5 py-2 text-sm font-medium"
             style={{
-              backgroundColor: 'var(--bg-subtle)',
-              borderColor: 'var(--border-subtle)',
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-strong)',
             }}
           >
             Cancel
@@ -459,11 +451,7 @@ export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalPr
           <button
             type="submit"
             disabled={saving}
-            className="rounded-lg px-4 py-2 text-sm font-medium transition-opacity hover:opacity-90 disabled:opacity-60"
-            style={{
-              backgroundColor: 'var(--accent-solid)',
-              color: 'var(--accent-solid-fg)',
-            }}
+            className="btn-ink btn-primary-sheen btn-tactile px-4 py-2 text-sm font-semibold disabled:opacity-60"
           >
             {saving ? 'Closing…' : 'Close day'}
           </button>

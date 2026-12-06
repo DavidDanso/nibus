@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CheckCircle2, Info } from 'lucide-react';
 import { Card } from '../ui/Card';
+import { StatusChip } from '../ui/StatusChip';
 import { SCORING_CONFIG } from '../../domain/scoring';
 import type { GoalDay } from '../../domain/types';
 import { useMotionLevel } from '../../motion/MotionProvider';
@@ -52,7 +53,6 @@ export function ScoreRevealGsap({
   previousDayScore = null,
 }: ScoreRevealGsapProps) {
   const { level } = useMotionLevel();
-  const gradId = useId().replace(/:/g, '');
   const scopeRef = useRef<HTMLDivElement>(null);
   const timelineRef = useRef<gsap.core.Timeline | null>(null);
 
@@ -222,10 +222,9 @@ export function ScoreRevealGsap({
   const arcTotalLen = (240 / 360) * 2 * Math.PI * RADIUS;
   const staticDashOffset = arcTotalLen * (1 - clampedScore / 100);
 
-  const activeGradient = crossedThreshold ? `url(#${gradId}-emerald)` : `url(#${gradId}-crimson)`;
+  const activeStroke = crossedThreshold ? 'var(--emerald-solid)' : 'var(--crimson-solid)';
   const accentColor = isGreen ? 'var(--emerald-solid)' : 'var(--crimson-solid)';
   const accentText = isGreen ? 'var(--emerald-text)' : 'var(--crimson-text)';
-  const softBg = isGreen ? 'var(--emerald-soft)' : 'var(--crimson-soft)';
 
   // Keep unused helper referenced cleanly if needed later
   void describeArc;
@@ -235,11 +234,12 @@ export function ScoreRevealGsap({
       ref={scopeRef}
       role="region"
       aria-label={`Career day verdict: ${isGreen ? 'Emerald' : 'Crimson'} day, score ${day.score} out of 100`}
-      className="rounded-xl"
+      className="rounded-[var(--radius-card)]"
       style={
         isGreen
           ? {
-              boxShadow: '0 0 0 1px var(--emerald-solid), 0 8px 24px rgba(4, 120, 87, 0.12)',
+              boxShadow:
+                '0 0 0 1px var(--emerald-solid), 0 8px 24px color-mix(in srgb, var(--emerald-solid) 14%, transparent)',
             }
           : undefined
       }
@@ -261,7 +261,7 @@ export function ScoreRevealGsap({
             type="button"
             data-testid="skip-score-reveal"
             onClick={handleSkip}
-            className="compact-target absolute right-4 top-4 z-10 rounded-md border px-2.5 py-1 text-xs font-medium"
+            className="compact-target absolute right-4 top-4 z-10 rounded-[var(--radius-control)] border px-2.5 py-1 text-xs font-medium"
             style={{
               backgroundColor: 'var(--bg-subtle)',
               borderColor: 'var(--border-strong)',
@@ -283,31 +283,19 @@ export function ScoreRevealGsap({
               fill="none"
               aria-hidden="true"
             >
-              <defs>
-                <linearGradient id={`${gradId}-emerald`} x1="0%" y1="100%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#0F766E" />
-                  <stop offset="55%" stopColor="#047857" />
-                  <stop offset="100%" stopColor="#34D399" />
-                </linearGradient>
-                <linearGradient id={`${gradId}-crimson`} x1="0%" y1="100%" x2="100%" y2="0%">
-                  <stop offset="0%" stopColor="#64748B" />
-                  <stop offset="100%" stopColor="#BE123C" />
-                </linearGradient>
-              </defs>
-
               {/* Background Track */}
               <path
                 d={GAUGE_PATH}
-                stroke="var(--bg-subtle)"
+                stroke="var(--track-inactive)"
                 strokeWidth="10"
                 strokeLinecap="round"
               />
 
-              {/* Active Score Arc */}
+              {/* Active Score Arc (rose below 75, emerald at or above 75) */}
               <path
                 className="gauge-arc-fill"
                 d={GAUGE_PATH}
-                stroke={activeGradient}
+                stroke={activeStroke}
                 strokeWidth="10"
                 strokeLinecap="round"
                 style={
@@ -335,7 +323,7 @@ export function ScoreRevealGsap({
                 x2={NOTCH_OUTER.x}
                 y2={NOTCH_OUTER.y}
                 stroke={crossedThreshold ? 'var(--emerald-text)' : 'var(--text-primary)'}
-                strokeWidth="2.2"
+                strokeWidth="2.4"
                 strokeLinecap="round"
               />
             </svg>
@@ -343,7 +331,7 @@ export function ScoreRevealGsap({
             {/* Center Score Number */}
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center pt-1">
               <span
-                className="font-mono-num text-3xl font-semibold tracking-tight leading-none"
+                className="font-mono-num text-3xl font-bold tracking-tight leading-none"
                 style={{ color: crossedThreshold ? 'var(--emerald-text)' : accentText }}
                 data-testid="score-reveal-number"
               >
@@ -361,38 +349,25 @@ export function ScoreRevealGsap({
           {/* Verdict + Delta + Explanation */}
           <div className="flex-1 space-y-2.5 text-center sm:text-left">
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-              <span
-                className="reveal-verdict-chip inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold"
-                style={{
-                  backgroundColor: softBg,
-                  borderColor: accentColor,
-                  color: accentText,
-                }}
+              <StatusChip
+                variant={isGreen ? 'emerald' : 'rose'}
+                className="reveal-verdict-chip py-1 px-3"
               >
                 {isGreen && <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />}
                 {isGreen ? 'Emerald day' : 'Crimson day'}
-              </span>
+              </StatusChip>
 
               {delta !== null && (
-                <span
-                  className="reveal-verdict-chip font-mono-num inline-flex items-center rounded-full border px-2.5 py-1 text-[11px] font-medium"
-                  style={{
-                    backgroundColor: 'var(--bg-canvas)',
-                    borderColor: 'var(--border-subtle)',
-                    color:
-                      delta > 0
-                        ? 'var(--emerald-text)'
-                        : delta < 0
-                          ? 'var(--text-secondary)'
-                          : 'var(--text-muted)',
-                  }}
+                <StatusChip
+                  variant={delta > 0 ? 'emerald' : delta < 0 ? 'rose' : 'neutral'}
+                  className="reveal-verdict-chip font-mono-num py-1"
                 >
                   {delta > 0
                     ? `+${delta} vs yesterday`
                     : delta < 0
                       ? `${delta} vs yesterday`
                       : 'Same as yesterday'}
-                </span>
+                </StatusChip>
               )}
             </div>
 
@@ -414,7 +389,7 @@ export function ScoreRevealGsap({
             return (
               <div
                 key={p.key}
-                className="reveal-pillar-card rounded-lg border p-3.5 space-y-2"
+                className="reveal-pillar-card rounded-[var(--radius-control)] border p-3.5 space-y-2"
                 style={{
                   backgroundColor: 'var(--bg-canvas)',
                   borderColor: 'var(--border-subtle)',
@@ -428,7 +403,7 @@ export function ScoreRevealGsap({
                 </div>
                 <div
                   className="h-1.5 w-full overflow-hidden rounded-full"
-                  style={{ backgroundColor: 'var(--bg-subtle)' }}
+                  style={{ backgroundColor: 'var(--track-inactive)' }}
                 >
                   <div
                     className="reveal-pillar-bar h-full rounded-full"

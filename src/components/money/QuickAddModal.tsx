@@ -6,7 +6,9 @@ import { CategoryIcon } from './CategoryIcon';
 import { APP_CONFIG } from '../../config/app-config';
 import { db } from '../../db/database';
 import { addExpenseToDay, addIncomeToDay } from '../../db/money-actions';
+import { resolveCategoryColor } from '../../domain/contrast';
 import { CURRENCY_MAP } from '../../domain/currencies';
+import { useResolvedTheme } from '../../hooks/useTheme';
 import {
   addDays,
   formatDateWithYear,
@@ -41,6 +43,7 @@ export function QuickAddModal({
   );
 
   const today = useToday();
+  const resolvedTheme = useResolvedTheme();
   const { level: motionLevel } = useMotionLevel();
   const minDate = addDays(today, -APP_CONFIG.lateEntryWindows.moneyDays);
   const currency: CurrencyCode = settings?.currency ?? 'GHS';
@@ -268,7 +271,10 @@ export function QuickAddModal({
                         color: selected ? 'var(--accent-text)' : 'var(--text-primary)',
                       }}
                     >
-                      <CategoryIcon icon={cat.icon} color={cat.color} />
+                      <CategoryIcon
+                        icon={cat.icon}
+                        color={resolveCategoryColor(cat.id, resolvedTheme, cat.color, idx)}
+                      />
                       <span>{cat.name}</span>
                     </button>
                   );
@@ -426,10 +432,10 @@ export function QuickAddModal({
           <button
             type="button"
             onClick={onClose}
-            className="rounded-lg border px-3.5 py-2 text-sm font-medium"
+            className="btn-tactile rounded-[var(--radius-control)] border px-3.5 py-2 text-sm font-medium"
             style={{
-              backgroundColor: 'var(--bg-subtle)',
-              borderColor: 'var(--border-subtle)',
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-strong)',
               color: 'var(--text-primary)',
             }}
           >
@@ -438,11 +444,7 @@ export function QuickAddModal({
           <button
             type="submit"
             disabled={saving || isSelectedDateClosed}
-            className="rounded-lg px-4 py-2 text-sm font-medium transition-opacity hover:opacity-90 disabled:opacity-60 disabled:cursor-not-allowed"
-            style={{
-              backgroundColor: 'var(--accent-solid)',
-              color: 'var(--accent-solid-fg)',
-            }}
+            className="btn-ink btn-primary-sheen btn-tactile px-4 py-2 text-sm font-semibold disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {saving ? 'Saving…' : mode === 'expense' ? 'Save expense' : 'Save income'}
           </button>

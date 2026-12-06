@@ -53,7 +53,7 @@ export class ErrorBoundary extends Component<
         style={{ backgroundColor: 'var(--bg-canvas)' }}
       >
         <main
-          className="w-full max-w-[500px] rounded-xl border p-6 sm:p-8 space-y-5"
+          className="w-full max-w-[500px] rounded-[var(--radius-card)] border p-6 sm:p-8 space-y-5"
           style={{
             backgroundColor: 'var(--bg-surface)',
             borderColor: 'var(--border-subtle)',
@@ -97,11 +97,7 @@ export class ErrorBoundary extends Component<
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium"
-              style={{
-                backgroundColor: 'var(--accent-solid)',
-                color: 'var(--accent-solid-fg)',
-              }}
+              className="btn-ink btn-tactile inline-flex items-center gap-2 px-4 py-2 text-sm font-medium"
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
               Reload Nimbus
@@ -109,9 +105,9 @@ export class ErrorBoundary extends Component<
             <button
               type="button"
               onClick={() => void this.handleExportData()}
-              className="inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium"
+              className="btn-tactile inline-flex items-center gap-2 rounded-[var(--radius-control)] border px-4 py-2 text-sm font-medium"
               style={{
-                backgroundColor: 'var(--bg-subtle)',
+                backgroundColor: 'var(--bg-surface)',
                 borderColor: 'var(--border-strong)',
               }}
             >
@@ -143,7 +139,7 @@ export function StorageUnavailableScreen() {
       style={{ backgroundColor: 'var(--bg-canvas)' }}
     >
       <main
-        className="w-full max-w-[500px] rounded-xl border p-6 sm:p-8 space-y-4"
+        className="w-full max-w-[500px] rounded-[var(--radius-card)] border p-6 sm:p-8 space-y-4"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',

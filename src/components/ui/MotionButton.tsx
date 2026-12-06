@@ -26,20 +26,26 @@ export function SuccessMorphButton({
   const { level } = useMotionLevel();
   const animateMotion = level !== 'off';
 
-  const variantClass = variant === 'primary' ? 'btn-primary-sheen btn-tactile' : 'btn-tactile';
+  const variantClass =
+    variant === 'primary'
+      ? `${succeeded ? '' : 'btn-ink'} btn-primary-sheen btn-tactile`
+      : 'btn-tactile border';
 
   return (
     <button
       {...rest}
-      className={`relative inline-flex items-center justify-center gap-1.5 overflow-hidden rounded-lg font-medium ${variantClass} ${className}`}
+      className={`relative inline-flex items-center justify-center gap-1.5 overflow-hidden rounded-[var(--radius-control)] font-medium ${variantClass} ${className}`}
       style={{
         ...(variant === 'primary'
-          ? {
-              backgroundColor: succeeded ? 'var(--emerald-solid)' : 'var(--accent-solid)',
-              color: 'var(--accent-solid-fg)',
-            }
+          ? succeeded
+            ? {
+                backgroundColor: 'var(--emerald-soft)',
+                color: 'var(--emerald-text)',
+                border: '1px solid var(--emerald-solid)',
+              }
+            : {}
           : {
-              backgroundColor: 'var(--bg-subtle)',
+              backgroundColor: 'var(--bg-surface)',
               borderColor: 'var(--border-strong)',
               color: 'var(--text-primary)',
             }),

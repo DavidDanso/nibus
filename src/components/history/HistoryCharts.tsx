@@ -12,8 +12,10 @@ import {
   YAxis,
 } from 'recharts';
 import { Card } from '../ui/Card';
+import { resolveCategoryColor } from '../../domain/contrast';
 import { formatMoney } from '../../domain/currencies';
 import { SCORING_CONFIG } from '../../domain/scoring';
+import { useResolvedTheme } from '../../hooks/useTheme';
 import type {
   CareerDailyChartPoint,
   CareerMonthlyChartPoint,
@@ -26,9 +28,9 @@ import { useMotionLevel } from '../../motion/MotionProvider';
 import { MOTION_DURATIONS } from '../../motion/tokens';
 
 const TOOLTIP_STYLE = {
-  backgroundColor: 'var(--bg-surface)',
-  borderColor: 'var(--border-subtle)',
-  borderRadius: '8px',
+  backgroundColor: 'var(--bg-elevated)',
+  borderColor: 'var(--border-strong)',
+  borderRadius: '10px',
   fontSize: '12px',
   color: 'var(--text-primary)',
 };
@@ -41,6 +43,7 @@ export function MoneyDayCategoryChart({
   currency: CurrencyCode;
 }) {
   const { level } = useMotionLevel();
+  const resolvedTheme = useResolvedTheme();
   const animate = level !== 'off';
   if (categories.length === 0) return null;
 
@@ -67,8 +70,8 @@ export function MoneyDayCategoryChart({
             <YAxis
               type="category"
               dataKey="name"
-              width={96}
-              tick={{ fill: 'var(--text-secondary)', fontSize: 11 }}
+              width={104}
+              tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
               axisLine={{ stroke: 'var(--border-subtle)' }}
             />
             <Tooltip
@@ -82,8 +85,11 @@ export function MoneyDayCategoryChart({
               animationDuration={MOTION_DURATIONS.chartMs}
               animationEasing="ease-out"
             >
-              {categories.map((entry) => (
-                <Cell key={entry.categoryId} fill={entry.color} />
+              {categories.map((entry, idx) => (
+                <Cell
+                  key={entry.categoryId}
+                  fill={resolveCategoryColor(entry.categoryId, resolvedTheme, entry.color, idx)}
+                />
               ))}
             </Bar>
           </BarChart>
@@ -190,7 +196,7 @@ export function CareerDayPillarsChart({ day }: { day: GoalDay }) {
             <CartesianGrid strokeDasharray="3 3" stroke="var(--border-subtle)" vertical={false} />
             <XAxis
               dataKey="name"
-              tick={{ fill: 'var(--text-secondary)', fontSize: 11 }}
+              tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
               axisLine={{ stroke: 'var(--border-subtle)' }}
             />
             <YAxis
@@ -203,7 +209,7 @@ export function CareerDayPillarsChart({ day }: { day: GoalDay }) {
             <Bar
               dataKey="max"
               name="Max possible"
-              fill="var(--bg-subtle)"
+              fill="var(--track-inactive)"
               radius={[4, 4, 0, 0]}
               isAnimationActive={animate}
               animationBegin={0}
@@ -263,12 +269,12 @@ export function CareerDailyScoreLineChart({
             />
             <ReferenceLine
               y={SCORING_CONFIG.greenThreshold}
-              stroke="var(--emerald-solid)"
+              stroke="var(--accent-text)"
               strokeDasharray="4 4"
               label={{
                 value: '75 green',
                 position: 'insideTopRight',
-                fill: 'var(--emerald-text)',
+                fill: 'var(--accent-text)',
                 fontSize: 11,
               }}
             />
@@ -330,7 +336,7 @@ export function CareerMonthlyAvgChart({
             />
             <ReferenceLine
               y={SCORING_CONFIG.greenThreshold}
-              stroke="var(--emerald-solid)"
+              stroke="var(--accent-text)"
               strokeDasharray="4 4"
             />
             <Tooltip
@@ -351,7 +357,7 @@ export function CareerMonthlyAvgChart({
                   key={entry.monthKey}
                   fill={
                     entry.avgScore === null
-                      ? 'var(--bg-subtle)'
+                      ? 'var(--track-inactive)'
                       : entry.avgScore >= SCORING_CONFIG.greenThreshold
                         ? 'var(--emerald-solid)'
                         : 'var(--crimson-solid)'

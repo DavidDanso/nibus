@@ -56,7 +56,7 @@ function NimbusMark() {
       aria-hidden="true"
       className="shrink-0"
     >
-      <rect width="24" height="24" rx="6" fill="var(--accent-solid)" />
+      <rect width="24" height="24" rx="6" fill="var(--brand-fill-white)" />
       <path
         d="M6.5 14.5C6.5 12.8431 7.84315 11.5 9.5 11.5C9.68 11.5 9.856 11.516 10.027 11.546C10.562 9.93 12.086 8.75 13.875 8.75C16.084 8.75 17.875 10.541 17.875 12.75C17.875 12.84 17.872 12.929 17.866 13.017C18.54 13.41 19 14.14 19 14.98C19 16.234 17.984 17.25 16.73 17.25H9.25C7.731 17.25 6.5 16.019 6.5 14.5Z"
         fill="#FFFFFF"
@@ -105,15 +105,11 @@ export function AppShell({
 
   return (
     <div className="relative min-h-screen flex flex-col lg:flex-row">
-      <AmbientAurora tone={auroraTone} />
+      <AmbientAurora tone={auroraTone} resolvedTheme={resolvedTheme} />
 
       <a
         href="#main-content"
-        className="visually-hidden fixed top-3 left-3 z-50 rounded-lg px-3 py-2 text-sm font-medium"
-        style={{
-          backgroundColor: 'var(--accent-solid)',
-          color: 'var(--accent-solid-fg)',
-        }}
+        className="visually-hidden btn-ink fixed top-3 left-3 z-50 px-3 py-2 text-sm font-medium"
       >
         Skip to main content
       </a>
@@ -122,7 +118,7 @@ export function AppShell({
       <aside
         data-testid="desktop-sidebar"
         className={`hidden lg:sticky lg:top-0 lg:z-20 lg:flex lg:h-dvh lg:self-start lg:flex-col lg:shrink-0 border-r transition-[width] duration-200 ${
-          collapsed ? 'w-[68px]' : 'w-[236px]'
+          collapsed ? 'w-[68px]' : 'w-[244px]'
         }`}
         style={{
           backgroundColor: 'var(--bg-sidebar)',
@@ -162,7 +158,7 @@ export function AppShell({
             type="button"
             onClick={onOpenCommandPalette}
             aria-label="Open command palette"
-            className={`btn-tactile flex w-full items-center rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
+            className={`btn-tactile flex w-full items-center rounded-[var(--radius-control)] border px-2.5 py-1.5 text-xs font-medium ${
               collapsed ? 'justify-center' : 'justify-between'
             }`}
             style={{
@@ -202,7 +198,7 @@ export function AppShell({
                     onClick={handleNavClick(item.to)}
                     title={collapsed ? item.label : undefined}
                     className={({ isActive }) =>
-                      `relative flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors ${
+                      `relative flex items-center gap-2.5 rounded-[var(--radius-control)] px-2.5 py-2 text-sm font-medium transition-colors ${
                         collapsed ? 'justify-center' : 'justify-between'
                       } ${isActive ? '' : 'hover:opacity-90'}`
                     }
@@ -218,31 +214,41 @@ export function AppShell({
                               layoutId="sidebar-active-pill"
                               aria-hidden="true"
                               transition={MOTION_SPRINGS.indicator}
-                              className="pointer-events-none absolute inset-0 rounded-lg border"
+                              className="pointer-events-none absolute inset-0 rounded-[var(--radius-control)] border"
                               style={{
-                                backgroundColor: 'var(--bg-surface)',
+                                backgroundColor: 'var(--bg-elevated)',
                                 borderColor: 'var(--border-subtle)',
                                 boxShadow: 'var(--shadow-xs)',
                               }}
-                            />
+                            >
+                              <span
+                                className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full"
+                                style={{ backgroundColor: 'var(--accent-solid)' }}
+                              />
+                            </motion.span>
                           ) : (
                             <span
                               aria-hidden="true"
-                              className="pointer-events-none absolute inset-0 rounded-lg border"
+                              className="pointer-events-none absolute inset-0 rounded-[var(--radius-control)] border"
                               style={{
-                                backgroundColor: 'var(--bg-surface)',
+                                backgroundColor: 'var(--bg-elevated)',
                                 borderColor: 'var(--border-subtle)',
                                 boxShadow: 'var(--shadow-xs)',
                               }}
-                            />
+                            >
+                              <span
+                                className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full"
+                                style={{ backgroundColor: 'var(--accent-solid)' }}
+                              />
+                            </span>
                           ))}
-                        <span className="relative z-10 flex items-center gap-2.5">
+                        <span className="relative z-10 flex items-center gap-2.5 min-w-0">
                           <Icon
                             className="h-4 w-4 shrink-0"
                             style={{ color: isActive ? 'var(--accent-text)' : undefined }}
                             aria-hidden="true"
                           />
-                          {!collapsed && <span>{item.label}</span>}
+                          {!collapsed && <span className="truncate">{item.label}</span>}
                         </span>
                         {!collapsed && item.shortcut && (
                           <kbd
@@ -403,27 +409,24 @@ export function AppShell({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={level !== 'off' ? { opacity: 0, y: -6 } : undefined}
               transition={{ duration: MOTION_DURATIONS.normal, ease: MOTION_EASINGS.out }}
-              className={`pointer-events-auto relative flex items-center justify-between gap-3 overflow-hidden rounded-xl border px-4 py-3 text-sm ${
+              className={`pointer-events-auto relative flex items-center justify-between gap-3 overflow-hidden rounded-[var(--radius-hero)] px-4 py-3 text-sm text-white ${
                 milestoneBanner.isBadge && level === 'full' ? 'bar-sheen-sweep' : ''
               }`}
               style={{
-                backgroundColor: 'var(--bg-surface)',
-                backgroundImage: 'var(--gradient-emerald-subtle)',
-                borderColor: 'var(--emerald-solid)',
+                background: 'var(--hero-ember)',
                 boxShadow: 'var(--shadow-md)',
               }}
             >
               <div className="flex items-start gap-2.5">
                 <Award
-                  className="h-4 w-4 shrink-0 mt-0.5"
-                  style={{ color: 'var(--emerald-text)' }}
+                  className="h-4 w-4 shrink-0 mt-0.5 text-white"
                   aria-hidden="true"
                 />
                 <div>
-                  <div className="font-semibold" style={{ color: 'var(--emerald-text)' }}>
+                  <div className="font-semibold text-white">
                     {milestoneBanner.title}
                   </div>
-                  <div className="text-xs mt-0.5" style={{ color: 'var(--text-secondary)' }}>
+                  <div className="text-xs mt-0.5 text-white/95">
                     {milestoneBanner.subtitle}
                   </div>
                 </div>
@@ -432,8 +435,8 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={onDismissMilestone}
-                  className="compact-target text-xs font-medium underline underline-offset-2 shrink-0"
-                  style={{ color: 'var(--emerald-text)' }}
+                  className="compact-target rounded-[var(--radius-chip)] bg-white px-2.5 py-0.5 text-xs font-semibold shrink-0"
+                  style={{ color: 'var(--hero-ember-chip-text)' }}
                 >
                   Dismiss
                 </button>
@@ -452,10 +455,9 @@ export function AppShell({
               animate={{ opacity: 1, y: 0 }}
               exit={level !== 'off' ? { opacity: 0, y: -4 } : undefined}
               transition={{ duration: MOTION_DURATIONS.fast, ease: MOTION_EASINGS.out }}
-              className="pointer-events-auto flex items-center justify-between gap-3 rounded-lg border px-4 py-2.5 text-sm"
+              className="pointer-events-auto flex items-center justify-between gap-3 rounded-[var(--radius-card)] border px-4 py-2.5 text-sm"
               style={{
-                backgroundColor: 'var(--bg-surface)',
-                backgroundImage: 'var(--gradient-accent-subtle)',
+                backgroundColor: 'var(--bg-elevated)',
                 borderColor: 'var(--border-strong)',
                 color: 'var(--text-primary)',
                 boxShadow: 'var(--shadow-md)',

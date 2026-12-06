@@ -149,15 +149,15 @@ test.describe('Nimbus Stage A Baseline E2E (production preview + CSP)', () => {
           );
           expect(overflow, `${route} ${theme} ${width}px overflow`).toBeLessThanOrEqual(1);
 
-          // Save representative screenshots for visual review (Chromium canonical set)
+          // Save canonical Harbor & Sky screenshot set (light & dark at 1280px, plus Dashboard at 390px)
           if (
             browserName === 'chromium' &&
-            ((route === '/' && width === 1280) ||
-              (route === '/' && theme === 'dark' && width === 390) ||
-              (route === '/money' && width === 1280) ||
-              (route === '/career' && theme === 'dark' && width === 1280) ||
-              (route === '/history' && theme === 'dark' && width === 1280) ||
-              (route === '/settings' && theme === 'light' && width === 820))
+            ((width === 1280 &&
+              (route === '/' ||
+                route === '/money' ||
+                route === '/history' ||
+                route === '/settings')) ||
+              (route === '/' && width === 390))
           ) {
             const slug = route === '/' ? 'dashboard' : route.slice(1);
             await page.screenshot({
@@ -239,17 +239,37 @@ test.describe('Nimbus Stage A Baseline E2E (production preview + CSP)', () => {
     await expect(page).toHaveURL(/\/career$/);
     await expect(page.getByText(/Saved .*\/100/i)).toBeVisible();
 
-    // 4. Ctrl+K opens the command palette
+    // 4. Ctrl+K opens the command palette (capture light & dark at 1280px in Chromium)
     await page.keyboard.press('Control+k');
     const palette = page.getByRole('dialog', { name: 'Command palette' });
     await expect(palette).toBeVisible();
     if (browserName === 'chromium') {
       await page.screenshot({
-        path: 'e2e/screenshots/command-palette-1280.png',
+        path: 'e2e/screenshots/command-palette-light-1280.png',
       });
     }
     await page.keyboard.press('Escape');
     await expect(palette).toBeHidden();
+
+    // Switch to dark theme and capture dark Command Palette + Career score reveal screenshots
+    if (browserName === 'chromium') {
+      await page.getByTestId('sidebar-theme-toggle').click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+      await page.screenshot({
+        path: 'e2e/screenshots/career-dark-1280.png',
+        fullPage: true,
+      });
+      await page.keyboard.press('Control+k');
+      await expect(palette).toBeVisible();
+      await page.screenshot({
+        path: 'e2e/screenshots/command-palette-dark-1280.png',
+      });
+      await page.keyboard.press('Escape');
+      await expect(palette).toBeHidden();
+      // Restore light theme for subsequent checks
+      await page.getByTestId('sidebar-theme-toggle').click();
+      await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+    }
 
     // 5. Refresh keeps persisted data in IndexedDB, sidebar is sticky, and closed days are locked
     await page.reload();
@@ -299,8 +319,9 @@ test.describe('Nimbus Stage A Baseline E2E (production preview + CSP)', () => {
 
     await page.goto('/');
     await expect(page.getByText(/Closed · Loss|Closed · Profit|Closed · No-spend/i)).toBeVisible();
-    await expect(page.getByText('Today closed')).toBeVisible();
-    await expect(page.getByText('Today logged')).toBeVisible();
+    await expect(page.getByTestId('money-streak-chip')).toContainText('1d streak');
+    await expect(page.getByTestId('hero-career-streak')).toContainText('Today logged');
+    await expect(page.getByTestId('spending-by-category-card')).toContainText('Transport');
     await expect(page.getByText('5 / 7')).toBeVisible();
 
     await collectCspViolations(page, telemetry);

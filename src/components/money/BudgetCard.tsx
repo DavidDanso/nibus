@@ -1,6 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Clock, Lock, Pencil, ShieldCheck } from 'lucide-react';
 import { Card } from '../ui/Card';
+import { StatusChip } from '../ui/StatusChip';
 import { DailyCapRing } from './DailyCapRing';
 import { setOrUpdateBudget } from '../../db/budget-actions';
 import { CURRENCY_MAP, formatMoney } from '../../domain/currencies';
@@ -125,39 +126,23 @@ export function BudgetCard({
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-semibold">{heading}</h2>
         {progress ? (
-          <span
-            className="rounded-full px-2 py-0.5 text-[11px] font-medium"
-            style={{
-              backgroundColor:
-                progress.state === 'red'
-                  ? 'var(--crimson-soft)'
-                  : progress.state === 'amber'
-                    ? 'var(--amber-soft)'
-                    : 'var(--emerald-soft)',
-              color:
-                progress.state === 'red'
-                  ? 'var(--crimson-text)'
-                  : progress.state === 'amber'
-                    ? 'var(--amber-text)'
-                    : 'var(--emerald-text)',
-            }}
+          <StatusChip
+            variant={
+              progress.state === 'red'
+                ? 'rose'
+                : progress.state === 'amber'
+                  ? 'amber'
+                  : 'emerald'
+            }
           >
             {progress.state === 'red'
               ? 'Over budget'
               : progress.state === 'amber'
                 ? 'Near limit'
                 : 'On track'}
-          </span>
+          </StatusChip>
         ) : (
-          <span
-            className="rounded-full px-2 py-0.5 text-[11px] font-medium"
-            style={{
-              backgroundColor: 'var(--bg-subtle)',
-              color: 'var(--text-muted)',
-            }}
-          >
-            {lockStatus.statusLabel}
-          </span>
+          <StatusChip variant="neutral">{lockStatus.statusLabel}</StatusChip>
         )}
       </div>
 
@@ -188,7 +173,7 @@ export function BudgetCard({
                   placeholder="0.00"
                   value={amountInput}
                   onChange={(e) => setAmountInput(e.target.value)}
-                  className="font-mono-num w-full rounded-lg border py-2 pr-2.5 pl-9 text-sm font-semibold"
+                  className="font-mono-num w-full rounded-[var(--radius-control)] border py-2 pr-2.5 pl-9 text-sm font-semibold"
                   style={{
                     backgroundColor: 'var(--bg-canvas)',
                     borderColor: 'var(--border-strong)',
@@ -200,11 +185,7 @@ export function BudgetCard({
                 type="submit"
                 disabled={saving}
                 data-testid={`budget-submit-${period}`}
-                className="btn-tactile shrink-0 rounded-lg px-3.5 py-2 text-xs font-semibold transition-opacity hover:opacity-90 disabled:opacity-60"
-                style={{
-                  backgroundColor: 'var(--accent-solid)',
-                  color: 'var(--accent-solid-fg)',
-                }}
+                className="btn-ink btn-tactile shrink-0 px-3.5 py-2 text-xs font-semibold disabled:opacity-60"
               >
                 {saving ? 'Setting…' : 'Set'}
               </button>
@@ -270,7 +251,7 @@ export function BudgetCard({
               <div className="space-y-1.5">
                 <div
                   className="h-1.5 w-full overflow-hidden rounded-full"
-                  style={{ backgroundColor: 'var(--bg-subtle)' }}
+                  style={{ backgroundColor: 'var(--track-inactive)' }}
                 >
                   <div
                     className="h-full rounded-full transition-[width] duration-300"
@@ -353,11 +334,7 @@ export function BudgetCard({
                   type="submit"
                   disabled={saving}
                   data-testid={`budget-edit-save-${period}`}
-                  className="rounded-lg px-3 py-1.5 text-xs font-semibold"
-                  style={{
-                    backgroundColor: 'var(--accent-solid)',
-                    color: 'var(--accent-solid-fg)',
-                  }}
+                  className="btn-ink btn-tactile px-3 py-1.5 text-xs font-semibold"
                 >
                   Save
                 </button>
@@ -367,10 +344,10 @@ export function BudgetCard({
                     setEditing(false);
                     setError(null);
                   }}
-                  className="rounded-lg border px-2.5 py-1.5 text-xs font-medium"
+                  className="btn-tactile rounded-[var(--radius-control)] border px-2.5 py-1.5 text-xs font-medium"
                   style={{
-                    backgroundColor: 'var(--bg-subtle)',
-                    borderColor: 'var(--border-subtle)',
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-strong)',
                   }}
                 >
                   Cancel

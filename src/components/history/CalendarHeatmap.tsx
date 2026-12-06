@@ -52,15 +52,15 @@ function getMoneyCellVisual(status: MoneyHeatmapStatus) {
     case 'no-spend':
       return {
         label: 'No-spend',
-        bg: 'var(--accent-soft)',
-        border: 'var(--accent-solid)',
-        color: 'var(--accent-text)',
+        bg: 'color-mix(in srgb, var(--heatmap-sky) 16%, var(--bg-surface))',
+        border: 'var(--heatmap-sky)',
+        color: 'var(--heatmap-sky)',
         icon: ShieldCheck,
       };
     case 'open':
       return {
         label: 'Open',
-        bg: 'var(--bg-subtle)',
+        bg: 'var(--track-inactive)',
         border: 'var(--border-strong)',
         color: 'var(--text-secondary)',
         icon: Circle,
@@ -99,9 +99,9 @@ function getCareerCellVisual(status: CareerHeatmapStatus) {
     case 'rest':
       return {
         label: 'Rest token',
-        bg: 'var(--amber-soft)',
-        border: 'var(--amber-solid)',
-        color: 'var(--amber-text)',
+        bg: 'color-mix(in srgb, var(--heatmap-periwinkle) 16%, var(--bg-surface))',
+        border: 'var(--heatmap-periwinkle)',
+        color: 'var(--heatmap-periwinkle)',
         icon: Moon,
       };
     case 'unlogged':
@@ -276,7 +276,7 @@ function DayCellButton({
           onMoveFocus(addDays(date, -7));
         }
       }}
-      className={`compact-target relative flex flex-col items-center justify-center rounded-lg border transition-colors ${
+      className={`compact-target relative flex flex-col items-center justify-center rounded-[var(--radius-tile)] border transition-colors ${
         compact ? 'h-7 w-full text-[10px]' : 'min-h-[52px] sm:min-h-[58px] p-1.5 text-xs'
       }`}
       style={{
@@ -340,7 +340,7 @@ function DayCellButton({
       {hovered && (
         <span
           role="tooltip"
-          className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-left text-[11px]"
+          className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-1.5 -translate-x-1/2 whitespace-nowrap rounded-[var(--radius-control)] border px-2.5 py-1.5 text-left text-[11px]"
           style={{
             backgroundColor: 'var(--bg-elevated)',
             borderColor: 'var(--border-strong)',

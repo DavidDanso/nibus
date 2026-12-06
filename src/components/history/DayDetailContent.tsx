@@ -10,8 +10,11 @@ import {
 import { CoachNoteCard } from '../advice/CoachNoteCard';
 import { CategoryIcon } from '../money/CategoryIcon';
 import { EmptyStateIllustration } from '../ui/EmptyStateIllustration';
+import { StatusChip } from '../ui/StatusChip';
 import { computeBudgetProgress } from '../../domain/budgets';
+import { resolveCategoryColor } from '../../domain/contrast';
 import { formatMoney } from '../../domain/currencies';
+import { useResolvedTheme } from '../../hooks/useTheme';
 import { formatDateWithYear } from '../../domain/dates';
 import {
   getEditEligibility,
@@ -56,6 +59,7 @@ export function DayDetailContent({
   onEditMoneyClose,
   onEditCareerLog,
 }: DayDetailContentProps) {
+  const resolvedTheme = useResolvedTheme();
   const isClosed = feature === 'money' ? Boolean(moneyDay?.closed) : Boolean(goalDay);
   const eligibility = getEditEligibility(feature, date, today, isClosed);
   const categoryMap = new Map(categories.map((c) => [c.id, c]));
@@ -70,41 +74,20 @@ export function DayDetailContent({
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
-            <span
-              className="rounded-full px-2.5 py-0.5 text-xs font-medium capitalize"
-              style={{
-                backgroundColor:
-                  status === 'profit' || status === 'no-spend'
-                    ? 'var(--emerald-soft)'
-                    : status === 'loss'
-                      ? 'var(--crimson-soft)'
-                      : 'var(--bg-subtle)',
-                color:
-                  status === 'profit' || status === 'no-spend'
-                    ? 'var(--emerald-text)'
-                    : status === 'loss'
-                      ? 'var(--crimson-text)'
-                      : 'var(--text-secondary)',
-              }}
+            <StatusChip
+              variant={
+                status === 'profit' || status === 'no-spend'
+                  ? 'emerald'
+                  : status === 'loss'
+                    ? 'rose'
+                    : 'neutral'
+              }
+              className="capitalize"
             >
               {status === 'none' ? 'No entries' : status}
-            </span>
-            {moneyDay?.lateEntry && (
-              <span
-                className="rounded-full px-2 py-0.5 text-[11px] font-medium"
-                style={{ backgroundColor: 'var(--amber-soft)', color: 'var(--amber-text)' }}
-              >
-                Late entry
-              </span>
-            )}
-            {isDemo && (
-              <span
-                className="rounded-full px-2 py-0.5 text-[11px] font-medium"
-                style={{ backgroundColor: 'var(--amber-soft)', color: 'var(--amber-text)' }}
-              >
-                Demo
-              </span>
-            )}
+            </StatusChip>
+            {moneyDay?.lateEntry && <StatusChip variant="amber">Late entry</StatusChip>}
+            {isDemo && <StatusChip variant="amber">Demo</StatusChip>}
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
@@ -137,11 +120,7 @@ export function DayDetailContent({
                 <button
                   type="button"
                   onClick={() => onEditMoneyClose(date)}
-                  className="inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-xs font-medium"
-                  style={{
-                    backgroundColor: 'var(--accent-solid)',
-                    color: 'var(--accent-solid-fg)',
-                  }}
+                  className="btn-ink btn-tactile inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                   Close day
@@ -242,8 +221,7 @@ export function DayDetailContent({
               <button
                 type="button"
                 onClick={() => onEditMoneyExpense(date)}
-                className="inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium"
-                style={{ backgroundColor: 'var(--accent-solid)', color: 'var(--accent-solid-fg)' }}
+                className="btn-ink btn-tactile inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                 Log this day
@@ -353,7 +331,10 @@ export function DayDetailContent({
                         style={{ borderColor: 'var(--border-subtle)' }}
                       >
                         <div className="flex items-center gap-2 min-w-0">
-                          <CategoryIcon icon={cat?.icon ?? 'Tag'} color={cat?.color} />
+                          <CategoryIcon
+                            icon={cat?.icon ?? 'Tag'}
+                            color={resolveCategoryColor(exp.categoryId, resolvedTheme, cat?.color)}
+                          />
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
                               <span className="font-medium truncate">{cat?.name ?? exp.categoryId}</span>
@@ -402,65 +383,36 @@ export function DayDetailContent({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span
-            className="rounded-full px-2.5 py-0.5 text-xs font-medium capitalize"
-            style={{
-              backgroundColor:
-                status === 'emerald'
-                  ? 'var(--emerald-soft)'
-                  : status === 'crimson'
-                    ? 'var(--crimson-soft)'
-                    : status === 'rest'
-                      ? 'var(--amber-soft)'
-                      : 'var(--bg-subtle)',
-              color:
-                status === 'emerald'
-                  ? 'var(--emerald-text)'
-                  : status === 'crimson'
-                    ? 'var(--crimson-text)'
-                    : status === 'rest'
-                      ? 'var(--amber-text)'
-                      : 'var(--text-secondary)',
-            }}
+          <StatusChip
+            variant={
+              status === 'emerald'
+                ? 'emerald'
+                : status === 'crimson'
+                  ? 'rose'
+                  : status === 'rest'
+                    ? 'brand'
+                    : 'neutral'
+            }
+            className="capitalize"
           >
             {status === 'unlogged'
               ? 'Not logged'
               : status === 'rest'
                 ? 'Rest day'
                 : `${status} · ${goalDay?.score ?? 0}/100`}
-          </span>
+          </StatusChip>
           {dayGoal && (
-            <span
-              className="rounded-md border px-2 py-0.5 text-[11px] font-medium"
-              style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
-            >
-              {dayGoal.jobTitle}
-            </span>
+            <StatusChip variant="neutral">{dayGoal.jobTitle}</StatusChip>
           )}
-          {goalDay?.lateEntry && (
-            <span
-              className="rounded-full px-2 py-0.5 text-[11px] font-medium"
-              style={{ backgroundColor: 'var(--amber-soft)', color: 'var(--amber-text)' }}
-            >
-              Late entry
-            </span>
-          )}
-          {isDemo && (
-            <span
-              className="rounded-full px-2 py-0.5 text-[11px] font-medium"
-              style={{ backgroundColor: 'var(--amber-soft)', color: 'var(--amber-text)' }}
-            >
-              Demo
-            </span>
-          )}
+          {goalDay?.lateEntry && <StatusChip variant="amber">Late entry</StatusChip>}
+          {isDemo && <StatusChip variant="amber">Demo</StatusChip>}
         </div>
 
         {eligibility.canEdit ? (
           <button
             type="button"
             onClick={() => onEditCareerLog(date)}
-            className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium"
-            style={{ backgroundColor: 'var(--accent-solid)', color: 'var(--accent-solid-fg)' }}
+            className="btn-ink btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
           >
             <PenLine className="h-3.5 w-3.5" aria-hidden="true" />
             Log this day
@@ -499,8 +451,7 @@ export function DayDetailContent({
             <button
               type="button"
               onClick={() => onEditCareerLog(date)}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium"
-              style={{ backgroundColor: 'var(--accent-solid)', color: 'var(--accent-solid-fg)' }}
+              className="btn-ink btn-tactile inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
             >
               <PenLine className="h-3.5 w-3.5" aria-hidden="true" />
               Log this day

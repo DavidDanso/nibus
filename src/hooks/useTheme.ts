@@ -89,3 +89,39 @@ export function useTheme(theme: ThemePreference = 'system') {
 
   return { theme, resolvedTheme, systemScheme, setTheme };
 }
+
+/**
+ * Lightweight reactive hook for any chart or category renderer to know whether the active
+ * document theme is 'light' or 'dark' without prop-drilling through intermediate pages.
+ */
+export function useResolvedTheme(): 'light' | 'dark' {
+  const readCurrent = (): 'light' | 'dark' => {
+    if (typeof document === 'undefined') return 'light';
+    const explicit = document.documentElement.dataset.theme;
+    if (explicit === 'dark' || explicit === 'light') return explicit;
+    return getSystemScheme();
+  };
+
+  const [resolved, setResolved] = useState<'light' | 'dark'>(readCurrent);
+
+  useEffect(() => {
+    const sync = () => setResolved(readCurrent());
+    sync();
+
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    mq.addEventListener('change', sync);
+
+    const observer = new MutationObserver(sync);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    });
+
+    return () => {
+      mq.removeEventListener('change', sync);
+      observer.disconnect();
+    };
+  }, []);
+
+  return resolved;
+}

@@ -31,7 +31,7 @@ export function JourneyProgressRing({
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke="var(--border-subtle)"
+          stroke="var(--track-inactive)"
           strokeWidth={strokeWidth}
         />
         <circle

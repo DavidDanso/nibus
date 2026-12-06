@@ -10,7 +10,9 @@ import {
 import { Card } from '../ui/Card';
 import { CategoryIcon } from '../money/CategoryIcon';
 import { computeBudgetProgress, makeBudgetId } from '../../domain/budgets';
+import { resolveCategoryColor } from '../../domain/contrast';
 import { formatMoney } from '../../domain/currencies';
+import { useResolvedTheme } from '../../hooks/useTheme';
 import {
   formatDateWithYear,
   getMonthKey,
@@ -75,6 +77,7 @@ export function HistoryDayLedger({
   onInspectDate,
   onJumpToMonth,
 }: HistoryDayLedgerProps) {
+  const resolvedTheme = useResolvedTheme();
   const [search, setSearch] = useState('');
   const [monthFilter, setMonthFilter] = useState<string>('all');
   const [expandedDates, setExpandedDates] = useState<Record<string, boolean>>({});
@@ -302,7 +305,7 @@ export function HistoryDayLedger({
 
           <div
             className="h-2 w-full overflow-hidden rounded-full"
-            style={{ backgroundColor: 'var(--bg-subtle)' }}
+            style={{ backgroundColor: 'var(--track-inactive)' }}
           >
             <div
               className="h-full rounded-full"
@@ -393,7 +396,7 @@ export function HistoryDayLedger({
                     <div className="space-y-1 pt-0.5">
                       <div
                         className="h-1 w-full overflow-hidden rounded-full"
-                        style={{ backgroundColor: 'var(--bg-subtle)' }}
+                        style={{ backgroundColor: 'var(--track-inactive)' }}
                       >
                         <div
                           className="h-full rounded-full"
@@ -639,7 +642,7 @@ export function HistoryDayLedger({
                                   <div className="flex items-center gap-2 min-w-0">
                                     <CategoryIcon
                                       icon={cat?.icon ?? 'Tag'}
-                                      color={cat?.color}
+                                      color={resolveCategoryColor(exp.categoryId, resolvedTheme, cat?.color)}
                                     />
                                     <span className="font-medium truncate">
                                       {cat?.name ?? exp.categoryId}

@@ -170,31 +170,33 @@ export function GoalCompleteShowcase({
       )}
 
       <div
-        className="rounded-xl border p-5 space-y-4"
+        className="rounded-[var(--radius-hero)] p-5 space-y-4 text-white"
         style={{
-          backgroundColor: 'var(--bg-canvas)',
-          backgroundImage: 'var(--gradient-emerald-subtle)',
-          borderColor: 'var(--emerald-solid)',
+          background: 'var(--hero-harbor)',
+          boxShadow: 'var(--shadow-md)',
         }}
       >
         {/* Emblem + Expanding Glow Ring */}
         <div className="flex items-center gap-3">
-          <div className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full" style={{ backgroundColor: 'var(--emerald-soft)' }}>
+          <div
+            className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full"
+            style={{ backgroundColor: 'rgba(255, 255, 255, 0.16)' }}
+          >
             <span
               aria-hidden="true"
-              className="goal-glow-ring pointer-events-none absolute inset-0 rounded-full border-2"
-              style={{ borderColor: 'var(--emerald-solid)', opacity: 0 }}
+              className="goal-glow-ring pointer-events-none absolute inset-0 rounded-full border-2 border-white"
+              style={{ opacity: 0 }}
             />
-            <Award className="h-5 w-5" style={{ color: 'var(--emerald-text)' }} aria-hidden="true" />
+            <Award className="h-5 w-5 text-white" aria-hidden="true" />
           </div>
           <div className="min-w-0">
             <div className="overflow-hidden">
-              <div className="goal-mask-line text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--emerald-text)' }}>
+              <div className="goal-mask-line text-xs font-semibold uppercase tracking-wide text-white/90">
                 Journey Complete
               </div>
             </div>
             <div className="overflow-hidden">
-              <div className="goal-mask-line text-lg font-semibold truncate">
+              <div className="goal-mask-line text-lg font-bold truncate text-white">
                 {goal.jobTitle}
               </div>
             </div>
@@ -205,38 +207,37 @@ export function GoalCompleteShowcase({
         <div
           ref={barRef}
           className="h-3.5 w-full overflow-hidden rounded-full"
-          style={{ backgroundColor: 'var(--bg-subtle)' }}
+          style={{ backgroundColor: 'rgba(255, 255, 255, 0.25)' }}
         >
           <div
             className={`goal-charge-fill h-full w-full rounded-full ${level === 'full' ? 'bar-sheen-sweep' : ''}`}
-            style={{
-              background: 'linear-gradient(90deg, #047857 0%, #0F766E 50%, #10B981 100%)',
-            }}
+            style={{ backgroundColor: '#FFFFFF' }}
           />
         </div>
 
-        {/* Summary Stats with NumberFlow */}
+        {/* Summary Stats with NumberFlow (solid elevated tiles for guaranteed contrast) */}
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
           {stats.map((s) => (
             <div
               key={s.label}
-              className="goal-stat-tile rounded-lg border px-2.5 py-2 text-center"
+              className="goal-stat-tile rounded-[var(--radius-tile)] border px-2.5 py-2 text-center"
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 borderColor: 'var(--border-subtle)',
+                color: 'var(--text-primary)',
               }}
             >
               <div className="text-[10px] font-medium" style={{ color: 'var(--text-muted)' }}>
                 {s.label}
               </div>
-              <div className="font-mono-num text-base font-semibold mt-0.5">
+              <div className="font-mono-num text-base font-bold mt-0.5">
                 <AnimatedNumber value={showStats ? s.value : 0} format={s.format} />
               </div>
             </div>
           ))}
         </div>
 
-        <div className="text-xs" style={{ color: 'var(--text-muted)' }}>
+        <div className="text-xs text-white/90">
           Started {formatDateWithYear(goal.startDate)} · Deadline {formatDateWithYear(goal.deadline)}
         </div>
       </div>
@@ -245,10 +246,11 @@ export function GoalCompleteShowcase({
         <button
           type="button"
           onClick={onStay}
-          className="btn-tactile rounded-lg border px-3.5 py-2 text-sm font-medium"
+          className="btn-tactile rounded-[var(--radius-control)] border px-3.5 py-2 text-sm font-medium"
           style={{
-            backgroundColor: 'var(--bg-subtle)',
-            borderColor: 'var(--border-subtle)',
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-strong)',
+            color: 'var(--text-primary)',
           }}
         >
           Stay on this goal
@@ -256,11 +258,7 @@ export function GoalCompleteShowcase({
         <button
           type="button"
           onClick={onSetNextGoal}
-          className="btn-primary-sheen btn-tactile rounded-lg px-4 py-2 text-sm font-medium"
-          style={{
-            backgroundColor: 'var(--accent-solid)',
-            color: 'var(--accent-solid-fg)',
-          }}
+          className="btn-ink btn-primary-sheen btn-tactile px-4 py-2 text-sm font-semibold"
         >
           Set next goal
         </button>

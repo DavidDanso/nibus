@@ -2,6 +2,12 @@
 
 All notable releases of Nimbus are documented in this file.
 
+## v1.3.0 — 2026-12-06
+- **Harbor & Sky visual restyle (with Ember streak card & Manrope typography):** Pure design-token and component-styling release with zero business-logic changes.
+- **Typography & tokens:** Switched UI font to locally bundled `@fontsource/manrope` (`400–700`, removed `@fontsource/inter`), kept `@fontsource/jetbrains-mono` tabular numerals, updated favicon (`#1D63E0`) and `theme-color` metas (`#F3F7FB` / `#0A1220`), added CSS radius tokens (`12px` cards, `14px` heroes/dialogs/drawers, `10px` controls, `8px` pastel tiles, pill chips), and wired exact Harbor & Sky light/dark tokens with CSS-to-TS parity tests, expanded WCAG 2.2 AA contrast tests, and Machado deuteranopia/protanopia CIE Lab ΔE regression tests.
+- **Dashboard heroes & pastel category tiles:** Restyled Money Today as the Harbor gradient hero (white text, `#E0ECFD` dimmed cents, white chips, compact Money streak chip, 7-bar white/35%-white mini chart), Career Streak as the Ember gradient hero (white flame, large streak counter, next milestone label), and added the Dashboard **Spending by category** card showing the current ISO week's top 6 categories as pastel tiles using existing weekly aggregation.
+- **Components & visualizations:** Switched primary buttons to inverted ink style (`#16151F` light / `#F4F4FA` dark), restyled sidebar active indicator (cobalt) and XP bar (spark aqua), converted Journey Bar to thin vertical emerald ticks (`3px`/`2px` gap with `<3px` continuous fallback), added dimmed-cents support via NumberFlow `::part(fraction)` for large (`≥ 24px`) money figures, unified status pills via `StatusChip`, updated Score Gauge (rose `<75`, emerald `≥75`, visible `75` marker), heatmaps (no-spend sky, rest periwinkle), charts (75-point line in brand-as-text), Goal Complete backdrop (Harbor hero), ambient aurora, and confetti palette.
+
 ## v1.2.0 — 2026-12-06
 - **Sticky sidebar:** Desktop navigation sidebar now stays pinned (`position: sticky`, full viewport height) while scrolling any page.
 - **Closed-day edit lock (Money & Career):** Entries and drafts can be edited freely until a day is closed; once closed, Money and Career days are permanently read-only across the database, keyboard shortcuts, modals, Dashboard, Money, Career, and History.

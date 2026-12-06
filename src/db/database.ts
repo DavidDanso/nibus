@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie';
 import { APP_CONFIG } from '../config/app-config';
+import { CATEGORY_COLORS } from '../domain/contrast';
 import { getLocalToday } from '../domain/dates';
 import type {
   Badge,
@@ -26,19 +27,19 @@ export const CLOUD_ENGINEER_SKILLS: string[] = [
 ];
 
 export const DEFAULT_CATEGORIES: Category[] = [
-  { id: 'food', name: 'Food', icon: 'Utensils', color: '#0F766E', defaultType: 'need', isCustom: false },
-  { id: 'transport', name: 'Transport', icon: 'Bus', color: '#2563EB', defaultType: 'need', isCustom: false },
-  { id: 'data-airtime', name: 'Data/Airtime', icon: 'Wifi', color: '#0284C7', defaultType: 'need', isCustom: false },
-  { id: 'rent-bills', name: 'Rent/Bills', icon: 'Home', color: '#4F46E5', defaultType: 'need', isCustom: false },
-  { id: 'family', name: 'Family', icon: 'Users', color: '#7C3AED', defaultType: 'need', isCustom: false },
-  { id: 'church-giving', name: 'Church/Giving', icon: 'HeartHandshake', color: '#9333EA', defaultType: 'want', isCustom: false },
-  { id: 'shopping', name: 'Shopping', icon: 'ShoppingBag', color: '#C026D3', defaultType: 'want', isCustom: false },
-  { id: 'entertainment', name: 'Entertainment', icon: 'Film', color: '#DB2777', defaultType: 'want', isCustom: false },
-  { id: 'health', name: 'Health', icon: 'HeartPulse', color: '#DC2626', defaultType: 'need', isCustom: false },
-  { id: 'learning', name: 'Learning', icon: 'BookOpen', color: '#0891B2', defaultType: 'need', isCustom: false },
-  { id: 'savings', name: 'Savings', icon: 'PiggyBank', color: '#059669', defaultType: 'savings', isCustom: false },
-  { id: 'other', name: 'Other', icon: 'CircleDot', color: '#64748B', defaultType: 'want', isCustom: false },
-  { id: 'unknown', name: 'Unknown', icon: 'HelpCircle', color: '#B45309', defaultType: 'need', isCustom: false, isSystem: true },
+  { id: 'food', name: 'Food', icon: 'Utensils', color: CATEGORY_COLORS.light.food, defaultType: 'need', isCustom: false },
+  { id: 'transport', name: 'Transport', icon: 'Bus', color: CATEGORY_COLORS.light.transport, defaultType: 'need', isCustom: false },
+  { id: 'data-airtime', name: 'Data/Airtime', icon: 'Wifi', color: CATEGORY_COLORS.light['data-airtime'], defaultType: 'need', isCustom: false },
+  { id: 'rent-bills', name: 'Rent/Bills', icon: 'Home', color: CATEGORY_COLORS.light['rent-bills'], defaultType: 'need', isCustom: false },
+  { id: 'family', name: 'Family', icon: 'Users', color: CATEGORY_COLORS.light.family, defaultType: 'need', isCustom: false },
+  { id: 'church-giving', name: 'Church/Giving', icon: 'HeartHandshake', color: CATEGORY_COLORS.light['church-giving'], defaultType: 'want', isCustom: false },
+  { id: 'shopping', name: 'Shopping', icon: 'ShoppingBag', color: CATEGORY_COLORS.light.shopping, defaultType: 'want', isCustom: false },
+  { id: 'entertainment', name: 'Entertainment', icon: 'Film', color: CATEGORY_COLORS.light.entertainment, defaultType: 'want', isCustom: false },
+  { id: 'health', name: 'Health', icon: 'HeartPulse', color: CATEGORY_COLORS.light.health, defaultType: 'need', isCustom: false },
+  { id: 'learning', name: 'Learning', icon: 'BookOpen', color: CATEGORY_COLORS.light.learning, defaultType: 'need', isCustom: false },
+  { id: 'savings', name: 'Savings', icon: 'PiggyBank', color: CATEGORY_COLORS.light.savings, defaultType: 'savings', isCustom: false },
+  { id: 'other', name: 'Other', icon: 'CircleDot', color: CATEGORY_COLORS.light.other, defaultType: 'want', isCustom: false },
+  { id: 'unknown', name: 'Unknown', icon: 'HelpCircle', color: CATEGORY_COLORS.light.unknown, defaultType: 'need', isCustom: false, isSystem: true },
 ];
 
 export function createDefaultSettings(today: string = getLocalToday()): Settings {
