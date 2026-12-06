@@ -1,5 +1,6 @@
 import { APP_CONFIG } from '../config/app-config';
 import { SUPPORTED_CURRENCIES } from './currencies';
+import { isValidCareerCutoffTime } from './day-status';
 import type {
   Badge,
   BudgetRecord,
@@ -169,6 +170,17 @@ export function validateBackupJson(rawText: string): BackupValidationResult {
     return {
       ok: false,
       error: 'Backup settings record has an invalid motionLevel value.',
+    };
+  }
+  if (
+    firstSettings.careerCutoffTime !== undefined &&
+    firstSettings.careerCutoffTime !== null &&
+    (typeof firstSettings.careerCutoffTime !== 'string' ||
+      !isValidCareerCutoffTime(firstSettings.careerCutoffTime))
+  ) {
+    return {
+      ok: false,
+      error: 'Backup settings record has an invalid careerCutoffTime value.',
     };
   }
 

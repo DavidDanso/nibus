@@ -4,6 +4,7 @@ import {
   addDays,
   diffDays,
   formatDateWithYear,
+  formatLocalDate,
   formatShortDate,
   getIsoWeekKey,
   getMonthKey,
@@ -12,6 +13,7 @@ import {
   isWithinEditWindow,
   parseLocalDate,
 } from './dates';
+import { isAtOrAfterCutoff } from './day-status';
 import { computeDayTotals, computeDayTotalsForCurrency } from './money';
 import { fromMinorUnits, toMinorUnits } from './money-math';
 import { SCORING_CONFIG } from './scoring';
@@ -27,7 +29,7 @@ export type HistoryFeature = 'money' | 'career';
 export type HistoryPeriod = 'day' | 'week' | 'month' | 'year';
 
 export type MoneyHeatmapStatus = 'profit' | 'loss' | 'no-spend' | 'open' | 'none';
-export type CareerHeatmapStatus = 'emerald' | 'crimson' | 'rest' | 'unlogged';
+export type CareerHeatmapStatus = 'emerald' | 'crimson' | 'rest' | 'unlogged' | 'open';
 
 export interface PeriodDateRange {
   period: HistoryPeriod;
@@ -330,9 +332,20 @@ export function mapMoneyHeatmapStatus(
 }
 
 export function mapCareerHeatmapStatus(
-  day: GoalDay | undefined
+  day: GoalDay | undefined,
+  options?: { date?: string; now?: Date; cutoffTime?: string | null }
 ): CareerHeatmapStatus {
-  if (!day) return 'unlogged';
+  if (!day) {
+    if (
+      options?.date &&
+      options?.now &&
+      options.date === formatLocalDate(options.now) &&
+      !isAtOrAfterCutoff(options.now, options.cutoffTime)
+    ) {
+      return 'open';
+    }
+    return 'unlogged';
+  }
   if (day.result === 'green') return 'emerald';
   if (day.result === 'red') return 'crimson';
   return 'rest';
@@ -360,10 +373,14 @@ export function buildMoneyCellAriaLabel(
 
 export function buildCareerCellAriaLabel(
   date: string,
-  day: GoalDay | undefined
+  day: GoalDay | undefined,
+  options?: { now?: Date; cutoffTime?: string | null }
 ): string {
   const dateLabel = formatDateWithYear(date);
-  const status = mapCareerHeatmapStatus(day);
+  const status = mapCareerHeatmapStatus(day, options ? { date, ...options } : undefined);
+  if (status === 'open') {
+    return `${dateLabel}, open`;
+  }
   if (status === 'unlogged' || !day) {
     return `${dateLabel}, not logged`;
   }

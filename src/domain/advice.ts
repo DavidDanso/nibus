@@ -757,10 +757,20 @@ function getPreviousWorkDay(
   beforeDate: string,
   goalId: string
 ): GoalDay | null {
-  const prev = allGoalDays
-    .filter((d) => d.goalId === goalId && d.date < beforeDate && d.result !== 'rest')
-    .sort((a, b) => (a.date < b.date ? 1 : -1));
-  return prev[0] ?? null;
+  const byDate = new Map(
+    allGoalDays.filter((d) => d.goalId === goalId).map((d) => [d.date, d])
+  );
+  // Walk backwards day-by-day, bridging ONLY rest-token days.
+  // An unlogged calendar gap breaks adjacency so streak/two-red rules never cite across missing days.
+  let cursor = addDays(beforeDate, -1);
+  while (byDate.has(cursor)) {
+    const entry = byDate.get(cursor)!;
+    if (entry.result !== 'rest') {
+      return entry;
+    }
+    cursor = addDays(cursor, -1);
+  }
+  return null;
 }
 
 function countConsecutiveDaysWithoutPipeline(
@@ -768,16 +778,22 @@ function countConsecutiveDaysWithoutPipeline(
   targetDay: GoalDay,
   goalId: string
 ): number {
-  const sorted = allGoalDays
-    .filter((d) => d.goalId === goalId && d.date <= targetDay.date && d.result !== 'rest')
-    .sort((a, b) => (a.date < b.date ? 1 : -1));
+  const byDate = new Map(
+    allGoalDays.filter((d) => d.goalId === goalId).map((d) => [d.date, d])
+  );
+  byDate.set(targetDay.date, targetDay);
 
-  // Ensure targetDay is first (using the latest evaluation)
-  const list = [targetDay, ...sorted.filter((d) => d.date !== targetDay.date)];
+  let cursor = targetDay.date;
   let count = 0;
-  for (const d of list) {
-    if (d.breakdown.pipeline === 0) {
+  while (byDate.has(cursor)) {
+    const entry = byDate.get(cursor)!;
+    if (entry.result === 'rest') {
+      cursor = addDays(cursor, -1);
+      continue;
+    }
+    if (entry.breakdown.pipeline === 0) {
       count += 1;
+      cursor = addDays(cursor, -1);
     } else {
       break;
     }

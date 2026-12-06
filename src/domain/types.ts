@@ -68,6 +68,7 @@ export interface Settings {
   currencyLastChangedAt: string | null; // YYYY-MM-DD
   dailyCap: number | null;
   restTokensPerWeek: number; // default 1, 0 = strict mode
+  careerCutoffTime?: string; // optional "HH:mm" local cutoff time (default "21:00")
   theme: ThemePreference;
   motionLevel?: MotionLevel;
   sound: boolean; // off by default
@@ -138,6 +139,7 @@ export interface Goal {
   id: string;
   jobTitle: string;
   startDate: string; // YYYY-MM-DD
+  createdAt?: string; // ISO timestamp when goal was created (optional for legacy records)
   deadline: string; // YYYY-MM-DD
   dailyTargetHours: number;
   greensNeeded: number;

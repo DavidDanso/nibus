@@ -6,11 +6,44 @@ import {
   getIsoWeekKey,
   isWithinEditWindow,
 } from './dates';
+import {
+  dayStatus,
+  isAtOrAfterCutoff,
+  wasGoalCreatedAfterStartDayCutoff,
+} from './day-status';
+import { SCORING_CONFIG } from './scoring';
 import type { Goal, GoalDay } from './types';
+
+export {
+  CUTOFF_COPY,
+  VERDICT_COPY,
+  buildComebackPlan,
+  buildVerdictAriaAnnouncement,
+  canLogCareerDay,
+  dayStatus,
+  getCareerCutoffOptions,
+  isAtOrAfterCutoff,
+  isCareerLateEntry,
+  isValidCareerCutoffTime,
+  parseCutoffHoursMinutes,
+  pointsToGreenThreshold,
+  resolveCareerCutoffTime,
+  shouldPlayVerdictAnimation,
+  verdictTier,
+  wasGoalCreatedAfterStartDayCutoff,
+} from './day-status';
+export type {
+  CareerDayStatus,
+  CareerLogEligibility,
+  ComebackPlan,
+  DayStatusConfig,
+  VerdictCopyEntry,
+  VerdictTier,
+} from './day-status';
 
 export interface JourneyDayMarker {
   date: string;
-  status: 'green' | 'red' | 'rest' | 'unlogged';
+  status: 'green' | 'red' | 'rest' | 'unlogged' | 'open';
   score: number | null;
 }
 
@@ -18,6 +51,8 @@ export interface JourneyProgress {
   greensCount: number;
   redsCount: number;
   restCount: number;
+  unloggedCount: number;
+  openCount: number;
   greensNeeded: number;
   greensRemaining: number;
   completionPercent: number;
@@ -33,6 +68,7 @@ export interface JourneyProgress {
 export interface CareerStreakStatus {
   current: number;
   isBroken: boolean;
+  isAtRiskToday: boolean;
   lastLoggedDate: string | null;
   daysSinceLastLogged: number | null;
 }
@@ -44,6 +80,11 @@ export interface RestTokenStatus {
   remaining: number;
   canUseRest: boolean;
   isStrictMode: boolean;
+}
+
+export interface CareerClockOptions {
+  now?: Date;
+  cutoffTime?: string | null;
 }
 
 export function canEditCareerDate(targetDate: string, today: string): boolean {
@@ -89,24 +130,39 @@ export function getYesterdayCommittedTask(
   return text.length > 0 ? text : null;
 }
 
+function buildFallbackEndOfDay(dateStr: string): Date {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return new Date(y, m - 1, d, 23, 59, 59, 0);
+}
+
 /**
- * Computes Career Journey Bar progress, red-day timeline, pace projection, and at-risk status.
+ * Computes Career Journey Bar progress, day-by-day timeline, pace projection, and at-risk status.
  * Rules:
+ * - Green means a logged day with score >= 75.
+ * - Red means a LOGGED day with score < 75; never an unlogged day.
  * - A red day NEVER fills a green segment and NEVER removes an existing green.
  * - A rest day is neither green nor red, and projection accounts for planned rest tokens.
- * - An unlogged day is neither green nor red (stays 'unlogged' / grey) and simply reduces remaining days.
+ * - An unlogged day never fills a segment, is never a red mark, and reduces remaining days once past.
+ * - Today remains loggable until local midnight even after the daily cutoff.
  */
 export function computeJourneyProgress(
   goal: Goal,
   allGoalDays: readonly GoalDay[],
   today: string,
-  restTokensPerWeek: number
+  restTokensPerWeek: number,
+  options?: CareerClockOptions
 ): JourneyProgress {
   const goalDays = allGoalDays.filter((d) => d.goalId === goal.id);
   const byDate = new Map(goalDays.map((d) => [d.date, d]));
+  const effectiveNow = options?.now ?? buildFallbackEndOfDay(today);
+  const cutoffTime = options?.cutoffTime;
 
-  const greensCount = goalDays.filter((d) => d.result === 'green').length;
-  const redsCount = goalDays.filter((d) => d.result === 'red').length;
+  const greensCount = goalDays.filter(
+    (d) => d.result !== 'rest' && d.score >= SCORING_CONFIG.greenThreshold
+  ).length;
+  const redsCount = goalDays.filter(
+    (d) => d.result !== 'rest' && d.score < SCORING_CONFIG.greenThreshold
+  ).length;
   const restCount = goalDays.filter((d) => d.result === 'rest').length;
 
   const greensNeeded = Math.max(1, goal.greensNeeded);
@@ -114,30 +170,43 @@ export function computeJourneyProgress(
   const isCompleted = greensCount >= greensNeeded;
   const completionPercent = Math.min(100, Math.round((greensCount / greensNeeded) * 100));
 
+  const startDayOutside =
+    wasGoalCreatedAfterStartDayCutoff(goal, cutoffTime) && !byDate.has(goal.startDate);
   const rawDaysToDeadline = diffDays(today, goal.deadline);
   const daysLeft = Math.max(0, rawDaysToDeadline);
   const todayLogged = byDate.has(today);
+  const todayOutside = today === goal.startDate && startDayOutside;
   const remainingLoggableDays =
-    rawDaysToDeadline >= 0 ? rawDaysToDeadline + (todayLogged ? 0 : 1) : 0;
+    rawDaysToDeadline >= 0 ? rawDaysToDeadline + (todayLogged || todayOutside ? 0 : 1) : 0;
 
   const isAtRisk = !isCompleted && greensRemaining > remainingLoggableDays;
 
-  // Build day-by-day timeline from goal.startDate through today (clamped if today < startDate)
+  // Build day-by-day timeline from goal.startDate through today (clamped by completion date)
   const timeline: JourneyDayMarker[] = [];
-  if (today >= goal.startDate) {
-    const span = diffDays(goal.startDate, today);
+  const timelineEnd =
+    goal.completedAt && goal.completedAt < today ? goal.completedAt : today;
+
+  if (timelineEnd >= goal.startDate) {
+    const span = diffDays(goal.startDate, timelineEnd);
     for (let i = 0; i <= span; i += 1) {
       const date = addDays(goal.startDate, i);
+      const status = dayStatus(date, effectiveNow, goal, goalDays, { cutoffTime });
+      if (status === 'outside' || status === 'upcoming') {
+        continue;
+      }
       const entry = byDate.get(date);
       timeline.push({
         date,
-        status: entry ? entry.result : 'unlogged',
-        score: entry && entry.result !== 'rest' ? entry.score : null,
+        status,
+        score: entry && (status === 'green' || status === 'red') ? entry.score : null,
       });
     }
   }
 
-  // Projection math (accounting for rest tokens per week)
+  const unloggedCount = timeline.filter((t) => t.status === 'unlogged').length;
+  const openCount = timeline.filter((t) => t.status === 'open').length;
+
+  // Projection math (accounting for rest tokens per week; past unlogged days are lost days)
   let projectedFinishDate: string | null = null;
   let projectionText: string;
 
@@ -148,10 +217,14 @@ export function computeJourneyProgress(
       remainingLoggableDays === 1 ? 'day' : 'days'
     }`;
   } else if (greensCount > 0) {
-    const elapsedCalendarDays =
+    const rawElapsed =
       today >= goal.startDate
         ? diffDays(goal.startDate, today) + (todayLogged ? 1 : 0)
         : 1;
+    const elapsedCalendarDays = Math.max(
+      1,
+      rawElapsed - (startDayOutside ? 1 : 0)
+    );
     const elapsedActiveDays = Math.max(1, elapsedCalendarDays - restCount);
     const greenRatePerWorkDay = Math.min(1, greensCount / elapsedActiveDays);
     const weeklyRestClamped = Math.min(Math.max(0, restTokensPerWeek), 6);
@@ -185,6 +258,8 @@ export function computeJourneyProgress(
     greensCount,
     redsCount,
     restCount,
+    unloggedCount,
+    openCount,
     greensNeeded,
     greensRemaining,
     completionPercent,
@@ -200,12 +275,15 @@ export function computeJourneyProgress(
 
 /**
  * Career streak = consecutive logged work days (green or red).
- * Rest days preserve (do not break) the streak without inflating it.
- * Unlogged days beyond today break the streak.
+ * - Rest days count as logged days and bridge the streak without breaking it.
+ * - Past unlogged days break the streak.
+ * - Today does not break the streak while open or while unlogged-but-recoverable before midnight;
+ *   `isAtRiskToday` is true when `current > 0`, today has no log, and `now` is at/after cutoff.
  */
 export function computeCareerStreak(
   goalDays: readonly GoalDay[],
-  today: string
+  today: string,
+  options?: CareerClockOptions
 ): CareerStreakStatus {
   const byDate = new Map(goalDays.map((d) => [d.date, d]));
   const workDates = goalDays
@@ -220,6 +298,7 @@ export function computeCareerStreak(
     return {
       current: 0,
       isBroken: false,
+      isAtRiskToday: false,
       lastLoggedDate: null,
       daysSinceLastLogged: null,
     };
@@ -239,6 +318,7 @@ export function computeCareerStreak(
     return {
       current: 0,
       isBroken: daysSinceLastLogged >= 2,
+      isAtRiskToday: false,
       lastLoggedDate,
       daysSinceLastLogged,
     };
@@ -254,9 +334,16 @@ export function computeCareerStreak(
     cursor = addDays(cursor, -1);
   }
 
+  const isAtRiskToday =
+    streak > 0 &&
+    !byDate.has(today) &&
+    options?.now !== undefined &&
+    isAtOrAfterCutoff(options.now, options.cutoffTime);
+
   return {
     current: streak,
     isBroken: streak === 0 && daysSinceLastLogged >= 2,
+    isAtRiskToday,
     lastLoggedDate,
     daysSinceLastLogged,
   };

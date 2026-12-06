@@ -155,4 +155,43 @@ describe('db/backup & domain/backup-schema — round-trip, validation & transact
       await testDb.delete();
     }
   });
+
+  it('round-trips careerCutoffTime and accepts older backups that omit the field', async () => {
+    const srcDb = new NimbusDatabase(`nimbus_test_cutoff_src_${Date.now()}`);
+    const dstDb = new NimbusDatabase(`nimbus_test_cutoff_dst_${Date.now()}`);
+    try {
+      await srcDb.settings.put({
+        ...createDefaultSettings('2026-12-01'),
+        onboardingCompleted: true,
+        careerCutoffTime: '19:30',
+      });
+      await srcDb.categories.bulkPut(DEFAULT_CATEGORIES);
+
+      const exported = await exportBackupPayload(srcDb);
+      const validatedWithCutoff = validateBackupJson(JSON.stringify(exported));
+      expect(validatedWithCutoff.ok).toBe(true);
+      if (!validatedWithCutoff.ok) return;
+
+      await importBackupPayload(validatedWithCutoff.payload, dstDb);
+      expect((await dstDb.settings.get('default'))?.careerCutoffTime).toBe('19:30');
+
+      // Older backup lacking careerCutoffTime must validate and import cleanly
+      const legacyExport = JSON.parse(JSON.stringify(exported)) as typeof exported;
+      delete legacyExport.tables.settings[0].careerCutoffTime;
+      const validatedLegacy = validateBackupJson(JSON.stringify(legacyExport));
+      expect(validatedLegacy.ok).toBe(true);
+      if (!validatedLegacy.ok) return;
+
+      await importBackupPayload(validatedLegacy.payload, dstDb);
+      expect((await dstDb.settings.get('default'))?.careerCutoffTime).toBeUndefined();
+
+      // Out-of-range careerCutoffTime must be rejected before DB mutation
+      const badExport = JSON.parse(JSON.stringify(exported)) as typeof exported;
+      badExport.tables.settings[0].careerCutoffTime = '17:00';
+      expect(validateBackupJson(JSON.stringify(badExport))).toMatchObject({ ok: false });
+    } finally {
+      await srcDb.delete();
+      await dstDb.delete();
+    }
+  });
 });

@@ -25,6 +25,14 @@ export const APP_CONFIG = {
     careerDays: 7,
   },
 
+  /** Daily Career cutoff time (device local time, HH:mm) and allowed Settings range. */
+  careerCutoff: {
+    defaultTime: '21:00',
+    minTime: '18:00',
+    maxTime: '23:00',
+    stepMinutes: 30,
+  },
+
   /** Default share of days until deadline required as green career days. */
   defaultGreensRatio: 0.8,
 

@@ -642,4 +642,44 @@ describe('domain/advice — variant rotation, priority selection, idempotency & 
     });
     expect(secondPass).toHaveLength(0);
   });
+
+  it('does not falsely cite consecutive streaks or two-reds across unlogged calendar gaps', () => {
+    // Dec 1, 2, 3 green -> Dec 4 UNLOGGED -> Dec 5 red: must NOT fire career_first_red_after_streak
+    const gappedGreenStreak = [
+      makeGoalDay('2026-12-01', 'green'),
+      makeGoalDay('2026-12-02', 'green'),
+      makeGoalDay('2026-12-03', 'green'),
+    ];
+    const redAfterGap = adviceForDay({
+      feature: 'career',
+      day: makeGoalDay('2026-12-05', 'red'),
+      goal: SAMPLE_GOAL,
+      allGoalDays: gappedGreenStreak,
+      restTokensPerWeek: 1,
+    });
+    expect(redAfterGap.ruleId).not.toBe('career_first_red_after_streak');
+
+    // Dec 3 red -> Dec 4 UNLOGGED -> Dec 5 red: must NOT fire career_two_reds
+    const redAfterRedWithGap = adviceForDay({
+      feature: 'career',
+      day: makeGoalDay('2026-12-05', 'red'),
+      goal: SAMPLE_GOAL,
+      allGoalDays: [makeGoalDay('2026-12-03', 'red')],
+      restTokensPerWeek: 1,
+    });
+    expect(redAfterRedWithGap.ruleId).not.toBe('career_two_reds');
+
+    // Dec 1, 2 green -> Dec 3 UNLOGGED -> Dec 4 green: must NOT fire 3-day green streak milestone
+    const greenAfterGap = adviceForDay({
+      feature: 'career',
+      day: makeGoalDay('2026-12-04', 'green'),
+      goal: SAMPLE_GOAL,
+      allGoalDays: [
+        makeGoalDay('2026-12-01', 'green'),
+        makeGoalDay('2026-12-02', 'green'),
+      ],
+      restTokensPerWeek: 1,
+    });
+    expect(greenAfterGap.ruleId).not.toBe('career_green_streak_milestone');
+  });
 });
