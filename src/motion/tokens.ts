@@ -48,11 +48,11 @@ export const MOTION_LIMITS = {
   maxSparkleParticles: 12,
   staggerStep: 0.045,
   celebrationPalette: [
-    '#047857', // emerald
-    '#0F766E', // deep teal
-    '#14B8A6', // bright teal
-    '#D97706', // warm gold
-    '#FBBF24', // soft gold
-    '#F8FAFC', // crisp white
+    '#2E86F0', // harbor blue
+    '#7DB2FF', // sky cobalt
+    '#35C9E8', // spark aqua
+    '#F2B544', // warm amber
+    '#FFFFFF', // crisp white
+    '#6EEBB8', // emerald
   ] as const,
 } as const;

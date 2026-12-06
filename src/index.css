@@ -10,75 +10,122 @@
     color-scheme: light;
   }
 
-  --bg-canvas: light-dark(#f8f9fa, #0b0d11);
-  --bg-surface: light-dark(#ffffff, #13161c);
-  --bg-subtle: light-dark(#f1f3f5, #1b1f28);
-  --bg-sidebar: light-dark(#f3f4f6, #0e1015);
-  --bg-elevated: light-dark(#ffffff, #181c24);
-  --bg-glass: light-dark(rgba(255, 255, 255, 0.9), rgba(19, 22, 28, 0.88));
+  /* ==================== HARBOR & SKY SURFACES & TEXT ==================== */
+  --bg-canvas: light-dark(#F3F7FB, #0A1220);
+  --bg-sidebar: light-dark(#E8EFF6, #070D18);
+  --bg-surface: light-dark(#FFFFFF, #121C2F);
+  --bg-elevated: light-dark(#FFFFFF, #1A2640);
+  --bg-subtle: light-dark(#E5ECF4, #1A2640);
+  --bg-glass: light-dark(rgba(255, 255, 255, 0.92), rgba(26, 38, 64, 0.9));
 
-  --border-subtle: light-dark(#e2e6ec, #232834);
-  --border-strong: light-dark(#cbd5e1, #343c4e);
+  --border-subtle: light-dark(#DCE5EF, #26344F);
+  --border-strong: light-dark(#C5D2E2, #36476A);
 
-  --text-primary: light-dark(#0f172a, #f1f5f9);
-  --text-secondary: light-dark(#475569, #cbd5e1);
-  --text-muted: light-dark(#526074, #94a3b8);
+  --text-primary: light-dark(#0E1B2E, #EAF1FA);
+  --text-secondary: light-dark(#33455E, #C5D4E8);
+  --text-muted: light-dark(#51627A, #9DB0C9);
 
-  --accent-text: light-dark(#0f766e, #2dd4bf);
-  --accent-solid: light-dark(#0f766e, #0f766e);
-  --accent-solid-hover: light-dark(#115e59, #14b8a6);
-  --accent-solid-fg: #ffffff;
-  --accent-soft: light-dark(rgba(15, 118, 110, 0.1), rgba(45, 212, 191, 0.12));
-  --focus-ring: light-dark(#0f766e, #2dd4bf);
+  /* ==================== BRAND, INK BUTTON, TRACK & SPARK ==================== */
+  --accent-text: light-dark(#1A56C4, #7DB2FF);
+  --accent-solid: light-dark(#1D63E0, #7DB2FF);
+  --brand-fill-white: light-dark(#1D63E0, #2F6FE0);
+  --accent-solid-hover: light-dark(#1751BA, #275EC4);
+  --accent-solid-fg: #FFFFFF;
+  --accent-soft: light-dark(#E8EFFC, #233450);
+  --focus-ring: light-dark(#1D63E0, #7DB2FF);
 
-  --emerald-text: light-dark(#047857, #34d399);
-  --emerald-solid: light-dark(#047857, #047857);
-  --emerald-soft: light-dark(rgba(5, 150, 105, 0.11), rgba(52, 211, 153, 0.13));
+  --ink-bg: light-dark(#16151F, #F4F4FA);
+  --ink-bg-hover: light-dark(#282736, #E4E7F2);
+  --ink-fg: light-dark(#FFFFFF, #16151F);
 
-  --crimson-text: light-dark(#be123c, #fb7185);
-  --crimson-solid: light-dark(#be123c, #be123c);
-  --crimson-soft: light-dark(rgba(190, 18, 60, 0.09), rgba(251, 113, 133, 0.13));
+  --track-inactive: light-dark(#E5ECF4, #26344F);
+  --spark: light-dark(#0A7FA3, #35C9E8);
 
-  --amber-text: light-dark(#9a4306, #fbbf24);
-  --amber-solid: light-dark(#b45309, #d97706);
-  --amber-soft: light-dark(rgba(180, 83, 9, 0.1), rgba(251, 191, 36, 0.13));
+  /* ==================== SEMANTIC STATUS & CHIPS ==================== */
+  --emerald-text: light-dark(#0A7550, #6EEBB8);
+  --emerald-solid: light-dark(#0B7F58, #6EEBB8);
+  --emerald-soft: light-dark(#E3F4EC, #1F3942);
+
+  --crimson-text: light-dark(#C2234A, #F27C95);
+  --crimson-solid: light-dark(#C9254A, #EE5575);
+  --crimson-soft: light-dark(#FBE4EA, #312439);
+
+  --amber-text: light-dark(#8A5200, #F2B544);
+  --amber-body-text: light-dark(#9A5B00, #F2B544);
+  --amber-solid: light-dark(#C77A00, #F2B544);
+  --amber-soft: light-dark(#FBEFD8, #313132);
+
+  /* ==================== HEATMAP EXTRA FILLS ==================== */
+  --heatmap-sky: light-dark(#1F86C8, #5FB8F0);
+  --heatmap-periwinkle: light-dark(#6470C8, #9AA6E8);
+
+  /* ==================== PASTEL CATEGORY TILES ==================== */
+  --tile-sky-bg: light-dark(#A9D8F5, #26384E);
+  --tile-sky-label: light-dark(#0E1B2E, #8FCBF2);
+  --tile-aqua-bg: light-dark(#A5E3EE, #263B4D);
+  --tile-aqua-label: light-dark(#0E1B2E, #8EDCE8);
+  --tile-periwinkle-bg: light-dark(#B9BDD2, #2B3449);
+  --tile-periwinkle-label: light-dark(#0E1B2E, #AEB4D0);
+  --tile-mist-bg: light-dark(#CFE0EC, #2C384B);
+  --tile-mist-label: light-dark(#0E1B2E, #B6CBDC);
+  --tile-sand-bg: light-dark(#F1E6CE, #353A44);
+  --tile-sand-label: light-dark(#0E1B2E, #EAD9B3);
+  --tile-blush-bg: light-dark(#F2C9C4, #353443);
+  --tile-blush-label: light-dark(#0E1B2E, #EDB5AE);
+  --tile-amount: light-dark(#0E1B2E, #EAF1FA);
+
+  /* ==================== HERO GRADIENTS ==================== */
+  --hero-harbor: linear-gradient(135deg, #0B3D91 0%, #1D63E0 55%, #2E86F0 100%);
+  --hero-harbor-cents: #E0ECFD;
+  --hero-harbor-chip-bg: #FFFFFF;
+  --hero-harbor-chip-emerald: #0A7550;
+  --hero-harbor-chip-brand: #1A56C4;
+  --hero-ember: linear-gradient(160deg, #8F2F0A 0%, #C94A14 60%, #E8662B 100%);
 
   /* Subtle accent gradients for refined highlights */
   --gradient-accent-subtle: light-dark(
-    linear-gradient(135deg, rgba(15, 118, 110, 0.08) 0%, rgba(20, 184, 166, 0.02) 100%),
-    linear-gradient(135deg, rgba(45, 212, 191, 0.12) 0%, rgba(15, 118, 110, 0.03) 100%)
+    linear-gradient(135deg, rgba(29, 99, 224, 0.08) 0%, rgba(10, 127, 163, 0.02) 100%),
+    linear-gradient(135deg, rgba(125, 178, 255, 0.12) 0%, rgba(47, 111, 224, 0.03) 100%)
   );
   --gradient-emerald-subtle: light-dark(
-    linear-gradient(135deg, rgba(4, 120, 87, 0.09) 0%, rgba(16, 185, 129, 0.02) 100%),
-    linear-gradient(135deg, rgba(52, 211, 153, 0.13) 0%, rgba(4, 120, 87, 0.03) 100%)
+    linear-gradient(135deg, rgba(11, 127, 88, 0.09) 0%, rgba(11, 127, 88, 0.02) 100%),
+    linear-gradient(135deg, rgba(110, 235, 184, 0.12) 0%, rgba(11, 127, 88, 0.03) 100%)
   );
+
+  /* ==================== RADIUS SCALE ==================== */
+  --radius-card: 12px;
+  --radius-hero: 14px;
+  --radius-control: 10px;
+  --radius-tile: 8px;
+  --radius-chip: 9999px;
+  --radius-dialog: 14px;
 
   /* Elevation scale */
   --shadow-xs: light-dark(
-    0 1px 1px rgba(15, 23, 42, 0.03),
-    0 1px 1px rgba(0, 0, 0, 0.28)
+    0 1px 1px rgba(14, 27, 46, 0.03),
+    0 1px 1px rgba(0, 0, 0, 0.3)
   );
   --shadow-sm: light-dark(
-    0 1px 2px rgba(15, 23, 42, 0.05),
-    0 1px 3px rgba(0, 0, 0, 0.36)
+    0 1px 2px rgba(14, 27, 46, 0.05),
+    0 1px 3px rgba(0, 0, 0, 0.38)
   );
   --shadow-md: light-dark(
-    0 6px 16px -4px rgba(15, 23, 42, 0.08),
-    0 8px 24px -4px rgba(0, 0, 0, 0.48)
+    0 6px 16px -4px rgba(14, 27, 46, 0.08),
+    0 8px 24px -4px rgba(0, 0, 0, 0.5)
   );
   --shadow-lg: light-dark(
-    0 20px 50px rgba(15, 23, 42, 0.16),
-    0 24px 64px rgba(0, 0, 0, 0.65)
+    0 20px 50px rgba(14, 27, 46, 0.16),
+    0 24px 64px rgba(0, 0, 0, 0.68)
   );
   --shadow-card: var(--shadow-sm);
   --shadow-modal: var(--shadow-lg);
 
   --spotlight-border: light-dark(
-    rgba(15, 118, 110, 0.34),
-    rgba(45, 212, 191, 0.36)
+    rgba(29, 99, 224, 0.32),
+    rgba(125, 178, 255, 0.34)
   );
 
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
@@ -162,7 +209,7 @@ dialog:modal {
 }
 
 dialog::backdrop {
-  background: rgba(11, 13, 17, 0.56);
+  background: rgba(10, 18, 32, 0.58);
   backdrop-filter: blur(4px);
   overflow: hidden;
   overscroll-behavior: contain;
@@ -263,6 +310,17 @@ dialog::backdrop {
   transform: scale(0.975);
 }
 
+/* ==================== INK PRIMARY BUTTON & NEUTRAL SHEEN ==================== */
+.btn-ink {
+  background-color: var(--ink-bg);
+  color: var(--ink-fg);
+  border-radius: var(--radius-control);
+}
+
+.btn-ink:hover:not(:disabled) {
+  background-color: var(--ink-bg-hover);
+}
+
 .btn-primary-sheen {
   position: relative;
   overflow: hidden;
@@ -276,7 +334,7 @@ dialog::backdrop {
   background: linear-gradient(
     110deg,
     transparent 20%,
-    rgba(255, 255, 255, 0.22) 48%,
+    light-dark(rgba(255, 255, 255, 0.18), rgba(22, 21, 31, 0.12)) 48%,
     transparent 76%
   );
   transform: translate3d(-120%, 0, 0);
@@ -285,6 +343,17 @@ dialog::backdrop {
 
 :root:not([data-motion="off"]) .btn-primary-sheen:hover:not(:disabled)::after {
   transform: translate3d(120%, 0, 0);
+}
+
+/* ==================== DIMMED CENTS VIA NUMBERFLOW CSS PARTS ==================== */
+.nimbus-dimmed-cents number-flow-react::part(fraction),
+.nimbus-dimmed-cents number-flow-react::part(decimal) {
+  color: var(--text-muted);
+}
+
+.nimbus-dimmed-cents-hero number-flow-react::part(fraction),
+.nimbus-dimmed-cents-hero number-flow-react::part(decimal) {
+  color: var(--hero-harbor-cents);
 }
 
 /* ==================== SKELETON SHIMMER (TRANSFORM-ONLY, ZERO CLS) ==================== */

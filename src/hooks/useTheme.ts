@@ -3,6 +3,25 @@ import { db } from '../db/database';
 import type { ThemePreference } from '../domain/types';
 
 const STORAGE_KEY = 'nimbus-color-scheme';
+const THEME_COLOR_LIGHT = '#F3F7FB';
+const THEME_COLOR_DARK = '#0A1220';
+
+function syncThemeColorMeta(theme: ThemePreference): void {
+  const lightMeta = document.querySelector<HTMLMetaElement>(
+    'meta[name="theme-color"][media*="light"]'
+  );
+  const darkMeta = document.querySelector<HTMLMetaElement>(
+    'meta[name="theme-color"][media*="dark"]'
+  );
+  if (theme === 'system') {
+    if (lightMeta) lightMeta.content = THEME_COLOR_LIGHT;
+    if (darkMeta) darkMeta.content = THEME_COLOR_DARK;
+  } else {
+    const color = theme === 'dark' ? THEME_COLOR_DARK : THEME_COLOR_LIGHT;
+    if (lightMeta) lightMeta.content = color;
+    if (darkMeta) darkMeta.content = color;
+  }
+}
 
 function getSystemScheme(): 'light' | 'dark' {
   if (typeof window === 'undefined') return 'light';
@@ -28,6 +47,7 @@ export function applyThemeToDocument(theme: ThemePreference): void {
       // Ignore storage errors
     }
   }
+  syncThemeColorMeta(theme);
 }
 
 export function useTheme(theme: ThemePreference = 'system') {
