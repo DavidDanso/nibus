@@ -54,7 +54,35 @@ function playToneSequence(
   }
 }
 
-export type SubtleSoundKind = 'save' | 'coin' | 'green' | 'levelUp' | 'milestone';
+export type SubtleSoundKind =
+  | 'save'
+  | 'coin'
+  | 'green'
+  | 'verdict-green'
+  | 'verdict-red'
+  | 'levelUp'
+  | 'milestone';
+
+function playSoftLowThump(): void {
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  const base = ctx.currentTime;
+  const osc = ctx.createOscillator();
+  const gainNode = ctx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(140, base);
+  osc.frequency.exponentialRampToValueAtTime(86, base + 0.14);
+
+  gainNode.gain.setValueAtTime(0.0001, base);
+  gainNode.gain.exponentialRampToValueAtTime(0.026, base + 0.015);
+  gainNode.gain.exponentialRampToValueAtTime(0.0001, base + 0.16);
+
+  osc.connect(gainNode);
+  gainNode.connect(ctx.destination);
+  osc.start(base);
+  osc.stop(base + 0.18);
+}
 
 export function playSubtleSound(
   enabled: boolean,
@@ -70,11 +98,15 @@ export function playSubtleSound(
         { freq: 987.77, delaySec: 0, durationSec: 0.07, gain: 0.024, type: 'triangle' },
         { freq: 1318.51, delaySec: 0.045, durationSec: 0.12, gain: 0.028, type: 'sine' },
       ]);
-    } else if (kind === 'green') {
+    } else if (kind === 'green' || kind === 'verdict-green') {
+      // Short rising two-note chime for green verdict (very low volume)
       playToneSequence([
-        { freq: 523.25, delaySec: 0, durationSec: 0.1, gain: 0.035 },
-        { freq: 659.25, delaySec: 0.08, durationSec: 0.14, gain: 0.035 },
+        { freq: 523.25, delaySec: 0, durationSec: 0.1, gain: 0.024 },
+        { freq: 659.25, delaySec: 0.085, durationSec: 0.14, gain: 0.026 },
       ]);
+    } else if (kind === 'verdict-red') {
+      // Soft low thump for red verdict (very low volume)
+      playSoftLowThump();
     } else if (kind === 'levelUp') {
       // Short ascending chime on level-up
       playToneSequence([

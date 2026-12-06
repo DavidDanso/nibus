@@ -108,6 +108,7 @@ export function OnboardingPage() {
         id: crypto.randomUUID(),
         jobTitle: jobTitle.trim(),
         startDate: today,
+        createdAt: new Date().toISOString(),
         deadline,
         dailyTargetHours,
         greensNeeded,

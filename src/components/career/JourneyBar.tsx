@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
+import { Check, Minus, Moon, X } from 'lucide-react';
 import { Card } from '../ui/Card';
 import { AnimatedNumber } from '../ui/AnimatedNumber';
-import { formatDateWithYear } from '../../domain/dates';
-import type { JourneyProgress } from '../../domain/career';
+import { formatShortDate, getIsoWeekKey } from '../../domain/dates';
+import type { JourneyDayMarker, JourneyProgress } from '../../domain/career';
 import { useMotionLevel } from '../../motion/MotionProvider';
 import { MOTION_DURATIONS, MOTION_EASINGS, MOTION_SPRINGS } from '../../motion/tokens';
 
@@ -57,6 +58,97 @@ export function JourneyBar({
 
   const pct = Math.min(100, Math.max(0, progress.completionPercent));
   const animateMotion = level !== 'off';
+
+  const weekGroups = useMemo(() => {
+    const groups: Array<{ weekKey: string; markers: JourneyDayMarker[] }> = [];
+    for (const marker of progress.timeline) {
+      const wk = getIsoWeekKey(marker.date);
+      const last = groups[groups.length - 1];
+      if (last && last.weekKey === wk) {
+        last.markers.push(marker);
+      } else {
+        groups.push({ weekKey: wk, markers: [marker] });
+      }
+    }
+    return groups;
+  }, [progress.timeline]);
+
+  const groupByWeek = progress.timeline.length > 14;
+
+  const renderMarker = (marker: JourneyDayMarker) => {
+    const shortDate = formatShortDate(marker.date);
+    const ariaLabel =
+      marker.status === 'green'
+        ? `${shortDate}, emerald day${marker.score !== null ? `, score ${marker.score}` : ''}`
+        : marker.status === 'red'
+          ? `${shortDate}, crimson day${marker.score !== null ? `, score ${marker.score}` : ''}`
+          : marker.status === 'rest'
+            ? `${shortDate}, rest day`
+            : marker.status === 'open'
+              ? `${shortDate}, open`
+              : `${shortDate}, not logged`;
+
+    const style =
+      marker.status === 'green'
+        ? {
+            backgroundColor: 'var(--emerald-soft)',
+            borderColor: 'var(--emerald-solid)',
+            color: 'var(--emerald-text)',
+          }
+        : marker.status === 'red'
+          ? {
+              backgroundColor: 'var(--crimson-soft)',
+              borderColor: 'var(--crimson-solid)',
+              color: 'var(--crimson-text)',
+            }
+          : marker.status === 'rest'
+            ? {
+                backgroundColor:
+                  'color-mix(in srgb, var(--heatmap-periwinkle) 16%, var(--bg-surface))',
+                borderColor: 'var(--heatmap-periwinkle)',
+                color: 'var(--heatmap-periwinkle)',
+              }
+            : marker.status === 'open'
+              ? {
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--accent-solid)',
+                  borderStyle: 'dashed' as const,
+                  color: 'var(--accent-text)',
+                }
+              : {
+                  backgroundColor: 'var(--track-inactive)',
+                  borderColor: 'var(--border-strong)',
+                  color: 'var(--text-muted)',
+                };
+
+    return (
+      <motion.span
+        key={`${marker.date}-${marker.status}`}
+        role="img"
+        aria-label={ariaLabel}
+        title={ariaLabel}
+        data-testid={`journey-day-${marker.date}`}
+        data-status={marker.status}
+        initial={
+          animateMotion && marker.status !== 'unlogged' && marker.status !== 'open'
+            ? { opacity: 0, scale: 0.75 }
+            : false
+        }
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: MOTION_DURATIONS.fast, ease: MOTION_EASINGS.out }}
+        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border"
+        style={style}
+      >
+        {marker.status === 'green' && <Check className="h-3 w-3" aria-hidden="true" />}
+        {marker.status === 'red' && <X className="h-3 w-3" aria-hidden="true" />}
+        {marker.status === 'rest' && <Moon className="h-2.5 w-2.5" aria-hidden="true" />}
+        {marker.status === 'unlogged' && <Minus className="h-3 w-3" aria-hidden="true" />}
+        {marker.status === 'open' && (
+          <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
+        )}
+      </motion.span>
+    );
+  };
 
   return (
     <Card className="space-y-4">
@@ -265,56 +357,43 @@ export function JourneyBar({
       </div>
 
       {/* Day-by-day permanent history row beneath the bar */}
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--text-muted)' }}>
-          <span>Day-by-day record (red days stay visible here and never remove greens)</span>
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+          <span data-testid="journey-summary-counts" className="font-mono-num">
+            {progress.greensCount} green, {progress.redsCount} red, {progress.restCount} rest,{' '}
+            {progress.unloggedCount} unlogged
+          </span>
           <span className="font-mono-num">
             <AnimatedNumber value={progress.completionPercent} suffix="%" />
           </span>
         </div>
 
         {progress.timeline.length > 0 ? (
-          <div className="flex flex-wrap gap-1" aria-label="Daily career log outcomes">
-            {progress.timeline.map((marker) => {
-              const color =
-                marker.status === 'green'
-                  ? 'var(--emerald-solid)'
-                  : marker.status === 'red'
-                    ? 'var(--crimson-solid)'
-                    : marker.status === 'rest'
-                      ? 'var(--heatmap-periwinkle)'
-                      : 'var(--border-strong)';
-              const label =
-                marker.status === 'green'
-                  ? `${formatDateWithYear(marker.date)}: Green (${marker.score})`
-                  : marker.status === 'red'
-                    ? `${formatDateWithYear(marker.date)}: Red (${marker.score})`
-                    : marker.status === 'rest'
-                      ? `${formatDateWithYear(marker.date)}: Rest token`
-                      : `${formatDateWithYear(marker.date)}: Not logged`;
-              return (
-                <motion.span
-                  key={`${marker.date}-${marker.status}`}
-                  title={label}
-                  initial={
-                    animateMotion && marker.status !== 'unlogged'
-                      ? { opacity: 0, scale: 0.75 }
-                      : false
-                  }
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ duration: MOTION_DURATIONS.fast, ease: MOTION_EASINGS.out }}
-                  className="inline-block h-2.5 w-2.5 rounded-[3px]"
-                  style={{
-                    backgroundColor: marker.status === 'rest' ? 'transparent' : color,
-                    border:
-                      marker.status === 'rest'
-                        ? `1.5px solid ${color}`
-                        : '1px solid transparent',
-                  }}
-                />
-              );
-            })}
-          </div>
+          groupByWeek ? (
+            <div
+              className="flex flex-wrap items-center gap-x-3 gap-y-2 max-w-full"
+              aria-label="Daily career log outcomes grouped by week"
+              data-testid="journey-day-row"
+            >
+              {weekGroups.map((group) => (
+                <div
+                  key={group.weekKey}
+                  className="inline-flex flex-wrap items-center gap-1 max-w-full"
+                  aria-label={`Week ${group.weekKey}`}
+                >
+                  {group.markers.map(renderMarker)}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div
+              className="flex flex-wrap items-center gap-1 max-w-full"
+              aria-label="Daily career log outcomes"
+              data-testid="journey-day-row"
+            >
+              {progress.timeline.map(renderMarker)}
+            </div>
+          )
         ) : null}
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
@@ -331,22 +410,77 @@ export function JourneyBar({
             {progress.projectionText}
           </p>
 
-          <div className="flex items-center gap-3 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
             <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-[2px]" style={{ backgroundColor: 'var(--emerald-solid)' }} />
+              <span
+                className="inline-flex h-4 w-4 items-center justify-center rounded-[4px] border"
+                style={{
+                  backgroundColor: 'var(--emerald-soft)',
+                  borderColor: 'var(--emerald-solid)',
+                  color: 'var(--emerald-text)',
+                }}
+                aria-hidden="true"
+              >
+                <Check className="h-2.5 w-2.5" />
+              </span>
               Green
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-[2px]" style={{ backgroundColor: 'var(--crimson-solid)' }} />
+              <span
+                className="inline-flex h-4 w-4 items-center justify-center rounded-[4px] border"
+                style={{
+                  backgroundColor: 'var(--crimson-soft)',
+                  borderColor: 'var(--crimson-solid)',
+                  color: 'var(--crimson-text)',
+                }}
+                aria-hidden="true"
+              >
+                <X className="h-2.5 w-2.5" />
+              </span>
               Red
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-[2px] border" style={{ borderColor: 'var(--heatmap-periwinkle)' }} />
+              <span
+                className="inline-flex h-4 w-4 items-center justify-center rounded-[4px] border"
+                style={{
+                  backgroundColor:
+                    'color-mix(in srgb, var(--heatmap-periwinkle) 16%, var(--bg-surface))',
+                  borderColor: 'var(--heatmap-periwinkle)',
+                  color: 'var(--heatmap-periwinkle)',
+                }}
+                aria-hidden="true"
+              >
+                <Moon className="h-2.5 w-2.5" />
+              </span>
               Rest
             </span>
             <span className="inline-flex items-center gap-1">
-              <span className="h-2 w-2 rounded-[2px]" style={{ backgroundColor: 'var(--border-strong)' }} />
+              <span
+                className="inline-flex h-4 w-4 items-center justify-center rounded-[4px] border"
+                style={{
+                  backgroundColor: 'var(--track-inactive)',
+                  borderColor: 'var(--border-strong)',
+                  color: 'var(--text-muted)',
+                }}
+                aria-hidden="true"
+              >
+                <Minus className="h-2.5 w-2.5" />
+              </span>
               Unlogged
+            </span>
+            <span className="inline-flex items-center gap-1">
+              <span
+                className="inline-flex h-4 w-4 items-center justify-center rounded-[4px] border border-dashed"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--accent-solid)',
+                  color: 'var(--accent-text)',
+                }}
+                aria-hidden="true"
+              >
+                <span className="h-1 w-1 rounded-full bg-current" />
+              </span>
+              Open
             </span>
           </div>
         </div>

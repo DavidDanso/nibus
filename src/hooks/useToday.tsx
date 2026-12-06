@@ -1,55 +1,88 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { getLocalToday } from '../domain/dates';
 import {
-  hasLocalDateRolledOver,
-  msUntilNextLocalMidnight,
-} from '../domain/midnight';
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+import { getLocalToday } from '../domain/dates';
+import { resolveCareerCutoffTime } from '../domain/day-status';
+import { msUntilNextCareerBoundary } from '../domain/midnight';
 
-const TodayContext = createContext<string>(getLocalToday());
+export interface ClockContextValue {
+  /** Current local date formatted as YYYY-MM-DD. */
+  today: string;
+  /** Last reconciled local wall-clock timestamp (re-computed on cutoff, midnight, visibilitychange, and focus). */
+  now: Date;
+  /** Resolved daily career cutoff time ("HH:mm", default "21:00"). */
+  cutoffTime: string;
+}
+
+const initialNow = new Date();
+const ClockContext = createContext<ClockContextValue>({
+  today: getLocalToday(initialNow),
+  now: initialNow,
+  cutoffTime: resolveCareerCutoffTime(undefined),
+});
+
+interface TodayProviderProps {
+  children: ReactNode;
+  cutoffTime?: string | null;
+}
 
 /**
- * Single shared source of truth for the device's current local date (YYYY-MM-DD).
- * Automatically updates across local midnight and whenever the tab becomes visible or focused.
+ * Single shared source of truth for local date and Career cutoff clock state.
+ * - Reconciles immediately on open, visibilitychange, and window focus (sleep/wake/throttling safe).
+ * - While open, arms ONE DST-safe setTimeout for the next boundary (today's cutoff, then local midnight).
+ * - Zero 1-second polling.
  */
-export function TodayProvider({ children }: { children: ReactNode }) {
-  const [today, setToday] = useState<string>(() => getLocalToday());
+export function TodayProvider({ children, cutoffTime }: TodayProviderProps) {
+  const resolvedCutoff = resolveCareerCutoffTime(cutoffTime);
+  const [now, setNow] = useState<Date>(() => new Date());
 
   useEffect(() => {
-    const checkRollover = () => {
-      const now = new Date();
-      setToday((prev) => (hasLocalDateRolledOver(prev, now) ? getLocalToday(now) : prev));
+    const syncNow = () => {
+      setNow(new Date());
     };
 
-    const scheduleMidnight = () => {
-      const delay = msUntilNextLocalMidnight(new Date());
-      return window.setTimeout(() => {
-        checkRollover();
-      }, delay);
-    };
-
-    const midnightTimer = scheduleMidnight();
-    const heartbeat = window.setInterval(checkRollover, 60_000);
+    const { delayMs } = msUntilNextCareerBoundary(new Date(), resolvedCutoff);
+    const boundaryTimer = window.setTimeout(syncNow, delayMs);
 
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        checkRollover();
+        syncNow();
       }
     };
 
     document.addEventListener('visibilitychange', onVisibilityChange);
-    window.addEventListener('focus', checkRollover);
+    window.addEventListener('focus', syncNow);
 
     return () => {
-      window.clearTimeout(midnightTimer);
-      window.clearInterval(heartbeat);
+      window.clearTimeout(boundaryTimer);
       document.removeEventListener('visibilitychange', onVisibilityChange);
-      window.removeEventListener('focus', checkRollover);
+      window.removeEventListener('focus', syncNow);
     };
-  }, [today]);
+  }, [now, resolvedCutoff]);
 
-  return <TodayContext.Provider value={today}>{children}</TodayContext.Provider>;
+  const value = useMemo<ClockContextValue>(
+    () => ({
+      today: getLocalToday(now),
+      now,
+      cutoffTime: resolvedCutoff,
+    }),
+    [now, resolvedCutoff]
+  );
+
+  return (
+    <ClockContext.Provider value={value}>{children}</ClockContext.Provider>
+  );
 }
 
 export function useToday(): string {
-  return useContext(TodayContext);
+  return useContext(ClockContext).today;
+}
+
+export function useClock(): ClockContextValue {
+  return useContext(ClockContext);
 }

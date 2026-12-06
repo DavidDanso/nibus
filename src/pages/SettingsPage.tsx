@@ -36,6 +36,11 @@ import {
   formatMoney,
   getCurrencyLockStatus,
 } from '../domain/currencies';
+import {
+  CUTOFF_COPY,
+  getCareerCutoffOptions,
+  resolveCareerCutoffTime,
+} from '../domain/day-status';
 import { formatDateWithYear } from '../domain/dates';
 import { useStoragePersistence } from '../hooks/useStoragePersistence';
 import { CATEGORY_COLORS, CATEGORY_COLOR_ORDER, resolveCategoryColor } from '../domain/contrast';
@@ -165,6 +170,12 @@ export function SettingsPage() {
 
   const handleRestTokensChange = async (count: number) => {
     await db.settings.update('default', { restTokensPerWeek: count });
+  };
+
+  const handleCareerCutoffChange = async (nextCutoff: string) => {
+    await db.settings.update('default', {
+      careerCutoffTime: resolveCareerCutoffTime(nextCutoff),
+    });
   };
 
   const handleAddSkill = async (skillValue?: string) => {
@@ -742,6 +753,37 @@ export function SettingsPage() {
               );
             })}
           </div>
+        </div>
+
+        <div
+          className="space-y-2 border-t pt-4"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          <label htmlFor="career-cutoff-select" className="block text-xs font-medium">
+            Daily career cutoff time (local time)
+          </label>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            Today stays open until this local time, then flips to Unlogged (still recoverable as a late entry until local midnight). {CUTOFF_COPY.browserLimitationNote}
+          </p>
+          <select
+            id="career-cutoff-select"
+            data-testid="career-cutoff-select"
+            value={resolveCareerCutoffTime(settings.careerCutoffTime)}
+            onChange={(e) => void handleCareerCutoffChange(e.target.value)}
+            className="font-mono-num w-full sm:w-56 rounded-lg border px-3 py-2 text-sm"
+            style={{
+              backgroundColor: 'var(--bg-canvas)',
+              borderColor: 'var(--border-strong)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            {getCareerCutoffOptions().map((opt) => (
+              <option key={opt} value={opt}>
+                {opt}
+                {opt === APP_CONFIG.careerCutoff.defaultTime ? ' (Default)' : ''}
+              </option>
+            ))}
+          </select>
         </div>
 
         {activeGoal && (

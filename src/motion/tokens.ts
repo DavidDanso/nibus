@@ -20,6 +20,25 @@ export const MOTION_DURATIONS = {
   emptyStateDraw: 0.7,
   chartMs: 700,
   auroraLoopSeconds: [64, 78, 88] as const,
+  /** Career green/red verdict moment timings (total after gauge <= 1.4s, whole reveal <= 3.4s) */
+  verdict: {
+    gaugeSweep: 1.05,
+    redTensionHold: 0.2,
+    greenBloom: 0.45,
+    ringPulse: 0.52,
+    ringStagger: 0.14,
+    stampIn: 0.36,
+    sparkleDuration: 0.62,
+    xpFlightDuration: 0.55,
+    outstandingSweepDuration: 0.62,
+    vignetteFadeIn: 0.25,
+    vignetteFadeOut: 0.42,
+    comebackIn: 0.34,
+    subtleStampDuration: 0.5,
+    pillarDuration: 0.24,
+    pillarStagger: 0.09,
+    missedPointsDuration: 0.28,
+  },
 } as const;
 
 export const MOTION_EASINGS = {
@@ -31,6 +50,7 @@ export const MOTION_EASINGS = {
   exit: [0.4, 0, 1, 1] as const,
   /** GSAP equivalents */
   gsapOut: 'power3.out',
+  gsapHeavyOut: 'power4.out',
   gsapSmooth: 'power2.inOut',
   gsapPop: 'back.out(1.45)',
 } as const;
@@ -46,6 +66,11 @@ export const MOTION_LIMITS = {
   maxCardTiltDeg: 3,
   maxConfettiParticles: 80,
   maxSparkleParticles: 12,
+  verdictEmeraldSparkles: 24,
+  verdictOutstandingSparkles: 36,
+  verdictStampScaleFrom: 1.25,
+  verdictRedDropPx: 6,
+  verdictRedVignetteOpacity: 0.12,
   staggerStep: 0.045,
   celebrationPalette: [
     '#2E86F0', // harbor blue

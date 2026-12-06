@@ -23,21 +23,30 @@ import { GoalCompleteModal } from '../components/career/GoalCompleteModal';
 import { db } from '../db/database';
 import { APP_CONFIG } from '../config/app-config';
 import {
-  canEditCareerDate,
+  CUTOFF_COPY,
+  canLogCareerDay,
   computeJourneyProgress,
+  dayStatus,
   getRestTokenStatus,
   getYesterdayCommittedTask,
+  shouldPlayVerdictAnimation,
 } from '../domain/career';
 import {
   addDays,
   formatDateWithYear,
   formatDisplayDate,
 } from '../domain/dates';
-import { useToday } from '../hooks/useToday';
+import { useClock } from '../hooks/useToday';
 
 interface CareerPageProps {
   onOpenLog: (date: string) => void;
-  lastSavedDay: { date: string; timestamp: number; isGreen: boolean } | null;
+  lastSavedDay: {
+    date: string;
+    timestamp: number;
+    isGreen: boolean;
+    previousResult: 'green' | 'red' | 'rest' | null;
+    xpAwarded: number;
+  } | null;
   completionModalOpen: boolean;
   completionConfettiEligible?: boolean;
   onOpenCompletionModal: () => void;
@@ -54,7 +63,7 @@ export function CareerPage({
   onCloseCompletionModal,
   onToast,
 }: CareerPageProps) {
-  const today = useToday();
+  const { today, now, cutoffTime } = useClock();
   const [selectedDate, setSelectedDate] = useState(today);
 
   const settings = useLiveQuery(() => db.settings.get('default'));
@@ -91,9 +100,10 @@ export function CareerPage({
       currentGoal,
       allGoalDays ?? [],
       today,
-      restTokensPerWeek
+      restTokensPerWeek,
+      { now, cutoffTime }
     );
-  }, [currentGoal, allGoalDays, today, restTokensPerWeek]);
+  }, [currentGoal, allGoalDays, today, restTokensPerWeek, now, cutoffTime]);
 
   const restStatus = useMemo(
     () => getRestTokenStatus(allGoalDays ?? [], selectedDate, restTokensPerWeek),
@@ -176,15 +186,31 @@ export function CareerPage({
     );
   }
 
-  const canEditSelected =
-    currentGoal.status === 'active' &&
-    !selectedDay &&
-    canEditCareerDate(selectedDate, today);
+  const selectedStatus = dayStatus(
+    selectedDate,
+    now,
+    currentGoal,
+    allGoalDays ?? [],
+    { cutoffTime }
+  );
+  const selectedEligibility = canLogCareerDay(
+    selectedDate,
+    now,
+    currentGoal,
+    allGoalDays ?? [],
+    { cutoffTime }
+  );
+  const canEditSelected = selectedEligibility.canLog;
 
   const shouldAnimateReveal = Boolean(
-    lastSavedDay &&
+    selectedDay &&
+      lastSavedDay &&
       lastSavedDay.date === selectedDate &&
-      Date.now() - lastSavedDay.timestamp < 15_000
+      Date.now() - lastSavedDay.timestamp < 15_000 &&
+      shouldPlayVerdictAnimation({
+        previousResult: lastSavedDay.previousResult,
+        nextResult: selectedDay.result,
+      })
   );
 
   return (
@@ -367,6 +393,14 @@ export function CareerPage({
             day={selectedDay}
             animate={shouldAnimateReveal}
             previousDayScore={previousDayScore}
+            xpAwarded={
+              lastSavedDay && lastSavedDay.date === selectedDay.date
+                ? lastSavedDay.xpAwarded
+                : selectedDay.result === 'green'
+                  ? APP_CONFIG.progression.xpAwards.careerDayLogged +
+                    APP_CONFIG.progression.xpAwards.careerGreenBonus
+                  : APP_CONFIG.progression.xpAwards.careerDayLogged
+            }
           />
 
           {selectedDay.advice && (
@@ -501,19 +535,37 @@ export function CareerPage({
           )}
         </div>
       ) : (
-        <Card className="space-y-3 py-8 text-center">
+        <Card
+          data-testid="career-unlogged-state"
+          data-status={selectedStatus}
+          className="space-y-3 py-8 text-center"
+        >
           <div className="flex justify-center">
             <EmptyStateIllustration kind="target" />
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-center gap-2">
+              <StatusChip variant="neutral" data-testid="career-selected-status-chip">
+                {selectedStatus === 'open'
+                  ? CUTOFF_COPY.openLabel
+                  : CUTOFF_COPY.notLoggedLabel}
+              </StatusChip>
+              {selectedEligibility.canLog && selectedEligibility.isLateEntry && (
+                <StatusChip variant="amber">Late entry</StatusChip>
+              )}
+            </div>
             <div className="text-sm font-medium">
-              Not logged yet for {formatDateWithYear(selectedDate)}
+              {selectedStatus === 'open'
+                ? `Open for ${formatDateWithYear(selectedDate)}`
+                : `${CUTOFF_COPY.notLoggedLabel} for ${formatDateWithYear(selectedDate)}`}
             </div>
             <p className="text-xs max-w-md mx-auto" style={{ color: 'var(--text-muted)' }}>
-              Unlogged days are never automatically marked red.{' '}
-              {canEditSelected
-                ? 'Log your work or use a rest token below.'
-                : `This date is outside the ${APP_CONFIG.lateEntryWindows.careerDays}-day late-entry window.`}
+              {selectedStatus === 'unlogged' && selectedDate === today && canEditSelected
+                ? CUTOFF_COPY.bannerMessage
+                : canEditSelected
+                  ? 'Unlogged days are never automatically marked red. Log your work or use a rest token below.'
+                  : selectedEligibility.reason ??
+                    `Locked — outside the ${APP_CONFIG.lateEntryWindows.careerDays}-day late-entry window.`}
             </p>
           </div>
           {yesterdayTask && (

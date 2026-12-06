@@ -55,6 +55,7 @@ nimbus/
 │   │   ├── currencies.ts       # 8 supported currencies, formatting, 60d/30d lock
 │   │   ├── money.ts            # Day Result, Wallet Check, aggregates, leaks, streaks
 │   │   ├── scoring.ts          # SCORING_CONFIG + deterministic 4-pillar evaluator
+│   │   ├── day-status.ts       # Pure dayStatus, cutoff math, verdictTier, comeback plan
 │   │   ├── career.ts           # Journey bar, projection, at-risk, rest tokens, streaks
 │   │   ├── advice.ts           # Rule-based Coach Note engine (24 rules × 4 variants)
 │   │   ├── history.ts          # Calendar grids, heatmap status mappers, chart builders
@@ -78,6 +79,7 @@ No magic numbers are hidden inside logic. Tune every threshold in two places:
 - **[src/config/app-config.ts](src/config/app-config.ts)**:
   - Currency lock windows (`60` days initial, `30` days subsequent)
   - Late-entry edit windows (`14` days Money, `7` days Career)
+  - Daily Career cutoff (`careerCutoff`: default `"21:00"`, allowed Settings range `"18:00"`–`"23:00"` in 30-min steps; persisted as optional `settings.careerCutoffTime`)
   - Default greens ratio (`0.8`), daily target hours (`4`), rest tokens/week (`1`)
   - Daily spending cap ring thresholds (`75%` amber, `100%` crimson)
   - Per-currency Money Leak ceilings & minimum count (`3` small expenses/week)
@@ -104,6 +106,37 @@ Every logged career day is scored deterministically from **0 to 100** with zero 
    - Job applications (`8` each), tailored CV/LinkedIn (`5`), GitHub/portfolio publish (`5`), interview prep/mock (`5`), networking/outreach (`4` each), public content post (`3`).
 4. **Specificity & Clarity (0–15 pts)**
    - Valid `http(s)` proof link (`6`) or proof note (`3`), detailed activity descriptions averaging `12+` words (`4`) or `6+` words (`2`), naming a specific tool/technology (`3`), and stating a concrete number or outcome verb (`2`).
+
+### Career Day Status Model & Daily Cutoff
+
+Every calendar date for a Career goal is classified purely from local clock time and saved logs via `dayStatus(date, now, goal, goalDays, config)` in [src/domain/day-status.ts](src/domain/day-status.ts). **`unlogged` is always derived, never stored in IndexedDB.**
+
+| Status | Meaning | Counted in Journey / Streak / Projection? |
+| :--- | :--- | :--- |
+| **`green`** | Logged day with score **`75–100`** (day's own score, never relative improvement) | Fills 1 emerald segment; grows logged streak |
+| **`red`** | **Logged** day with score **`0–74`** (never an unlogged day) | Shown in reds count & day row; never removes greens; grows logged streak |
+| **`rest`** | Logged day using a weekly rest token | Neither green nor red; counts as a logged day preserving streak without inflating work-day count |
+| **`unlogged`** | Past day with no log, or today from the daily cutoff onward with no log | Never fills a segment and never counted in reds; past unlogged days break streak and reduce remaining days; recoverable as a late entry within the 7-day window (and today until local midnight) |
+| **`open`** | Today with no log strictly before the daily cutoff (e.g. `20:59:59` for a `21:00` cutoff) | Does not break streak; stays loggable as an on-time entry until cutoff |
+| **`upcoming`** | Future date after today within the goal range | Not counted yet |
+| **`outside`** | Before `goal.startDate`, after `goal.completedAt`, or `goal.startDate` when the goal was created at/after that day's cutoff | Never counted |
+
+- **Daily cutoff setting:** Configure **Settings → Career tracker → Daily career cutoff time** (`settings.careerCutoffTime`, default `"21:00"`, selectable from `"18:00"` to `"23:00"`). Older JSON backups omitting `careerCutoffTime` import cleanly and fall back to `"21:00"`.
+- **How the cutoff timer works (and its browser limitation):** The cutoff is evaluated whenever the app is open or reopened; **it cannot wake a closed browser** (no service workers or push notifications). While Nimbus is open, `TodayProvider` arms **one** DST-safe timeout for the next local boundary (today's cutoff, then local midnight) and reconciles on `visibilitychange` and `focus`. When the cutoff passes while open, Nimbus displays one calm toast per date (`"Today is now unlogged. Log it before midnight to recover it."` with a **Log day (L)** button); opening after the cutoff shows the same message on the Dashboard banner and marks any active streak as **Streak at risk** until midnight.
+- **Advice & unlogged gaps:** Existing Coach Note advice rules operate on logged days only and stop at unlogged calendar gaps so streak or consecutive-red rules never cite across missing days.
+
+### Green & Red Verdict Tiers
+
+Logging a Career day for the first time (or flipping a result between green and red) plays a skippable verdict moment inside `ScoreRevealGsap` (`Skip` button, `Esc`, `Enter`), after data is already saved to IndexedDB. Plain non-flipping edits and revisits display a static verdict card; rest-token days show only a calm tick; unlogged days have no animation.
+
+| Tier | Score Range | Stamp | `full` motion | `subtle` motion | `off` / Reduced motion |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **`outstanding`** | `90–100` | `Outstanding day` | Gauge crosses 75 with notch flash + emerald bloom, 2 ring pulses, 1.25× heavy stamp + 36 GSAP sparkles, `+N XP` flight to sidebar XP bar, card highlight sweep | 500 ms stamp fade + scale | Static verdict card |
+| **`emerald`** | `75–89` | `Emerald day` | Same as above with 24 GSAP sparkles (no card sweep) | 500 ms stamp fade + scale | Static verdict card |
+| **`close`** | `60–74` | `So close` | Gauge decelerates short of 75 + 200 ms hold + `"N points to go"` gap bracket, 12% soft vignette, 1 rose ring pulse, 6 px drop-and-settle stamp (no shake/rotation), **Comeback plan** row | 500 ms stamp fade + scale + static Comeback plan | Static verdict card + gap label + Comeback plan |
+| **`reset`** | `0–59` | `Reset day` | Same calm sequence as `close` ending with **Comeback plan** row | 500 ms stamp fade + scale + static Comeback plan | Static verdict card + gap label + Comeback plan |
+
+`canvas-confetti` remains strictly reserved for the four once-ever milestones (`first_green`, `seven_greens`, `first_profit_week`, `goal_completion`). Optional Web Audio feedback (off by default in Settings) adds a quiet rising two-note chime for green verdicts and a soft low thump for red verdicts.
 
 ---
 

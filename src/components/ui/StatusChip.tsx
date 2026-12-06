@@ -17,6 +17,7 @@ interface StatusChipProps {
   className?: string;
   style?: CSSProperties;
   'data-testid'?: string;
+  'data-status'?: string;
 }
 
 const VARIANT_STYLES: Record<StatusChipVariant, CSSProperties> = {
@@ -70,10 +71,12 @@ export function StatusChip({
   className = '',
   style,
   'data-testid': testId,
+  'data-status': dataStatus,
 }: StatusChipProps) {
   return (
     <span
       data-testid={testId}
+      data-status={dataStatus}
       className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 text-xs font-semibold leading-5 whitespace-nowrap ${className}`}
       style={{
         borderRadius: 'var(--radius-chip)',

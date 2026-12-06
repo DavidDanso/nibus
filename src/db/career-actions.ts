@@ -1,7 +1,8 @@
 import { db } from './database';
 import { generateCareerDayAdvice } from './advice-actions';
 import { syncProgression, type ProgressionSyncResult } from './progression-actions';
-import { getLocalToday, isLateEntryDate } from '../domain/dates';
+import { getLocalToday } from '../domain/dates';
+import { isCareerLateEntry } from '../domain/day-status';
 import { evaluateCareerDay } from '../domain/scoring';
 import type {
   ActivityMode,
@@ -42,7 +43,8 @@ export async function saveCareerDay(params: {
   justCompletedGoal: boolean;
   progression: ProgressionSyncResult;
 }> {
-  const today = getLocalToday();
+  const now = new Date();
+  const today = getLocalToday(now);
   const cleanedActivities = params.activities
     .filter((a) => a.minutes > 0 || a.description.trim().length > 0)
     .map((a) => ({
@@ -78,6 +80,7 @@ export async function saveCareerDay(params: {
         throw new Error(CAREER_DAY_LOCKED_ERROR);
       }
 
+      const settings = await db.settings.get('default');
       savedDay = {
         date: params.date,
         goalId: params.goal.id,
@@ -92,7 +95,7 @@ export async function saveCareerDay(params: {
         score: evaluation.score,
         breakdown: evaluation.breakdown,
         result: evaluation.result,
-        lateEntry: isLateEntryDate(params.date, today),
+        lateEntry: isCareerLateEntry(params.date, now, settings?.careerCutoffTime),
         advice: null,
       };
 
@@ -101,7 +104,6 @@ export async function saveCareerDay(params: {
 
       // Remember last-used skill tag and mode, plus starter checklist flags
       const lastAct = cleanedActivities[cleanedActivities.length - 1];
-      const settings = await db.settings.get('default');
       if (settings) {
         await db.settings.update('default', {
           lastCareerSkillTag: lastAct?.skillTag ?? settings.lastCareerSkillTag,
@@ -146,8 +148,12 @@ export async function logRestDay(params: {
   goal: Goal;
   committedTaskText: string | null;
 }): Promise<GoalDay> {
-  const today = getLocalToday();
-  const existing = await db.goalDays.get(params.date);
+  const now = new Date();
+  const today = getLocalToday(now);
+  const [existing, settings] = await Promise.all([
+    db.goalDays.get(params.date),
+    db.settings.get('default'),
+  ]);
   if (existing) {
     throw new Error(CAREER_DAY_LOCKED_ERROR);
   }
@@ -185,7 +191,7 @@ export async function logRestDay(params: {
       missedPoints: [],
     },
     result: 'rest',
-    lateEntry: isLateEntryDate(params.date, today),
+    lateEntry: isCareerLateEntry(params.date, now, settings?.careerCutoffTime),
     advice: null,
   };
 
@@ -251,11 +257,13 @@ export async function startNextGoal(params: {
   greensNeeded: number;
   skillTags: string[];
 }): Promise<Goal> {
-  const today = getLocalToday();
+  const now = new Date();
+  const today = getLocalToday(now);
   const nextGoal: Goal = {
     id: crypto.randomUUID(),
     jobTitle: params.jobTitle.trim(),
     startDate: today,
+    createdAt: now.toISOString(),
     deadline: params.deadline,
     dailyTargetHours: params.dailyTargetHours,
     greensNeeded: params.greensNeeded,

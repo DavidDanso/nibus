@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, Circle, Minus, Moon, ShieldCheck } from 'lucide-react';
+import { Check, Circle, Minus, Moon, ShieldCheck, X } from 'lucide-react';
 import { formatMoney } from '../../domain/currencies';
 import { addDays, formatDateWithYear } from '../../domain/dates';
 import {
@@ -27,6 +27,8 @@ interface HeatmapCommonProps {
   goalDayMap: Map<string, GoalDay>;
   selectedDate: string | null;
   today: string;
+  now?: Date;
+  cutoffTime?: string;
   onSelectDate: (date: string) => void;
   slideDirection?: -1 | 0 | 1;
 }
@@ -94,7 +96,7 @@ function getCareerCellVisual(status: CareerHeatmapStatus) {
         bg: 'var(--crimson-soft)',
         border: 'var(--crimson-solid)',
         color: 'var(--crimson-text)',
-        icon: Minus,
+        icon: X,
       };
     case 'rest':
       return {
@@ -104,14 +106,23 @@ function getCareerCellVisual(status: CareerHeatmapStatus) {
         color: 'var(--heatmap-periwinkle)',
         icon: Moon,
       };
+    case 'open':
+      return {
+        label: 'Open',
+        bg: 'var(--bg-surface)',
+        border: 'var(--accent-solid)',
+        color: 'var(--accent-text)',
+        icon: Circle,
+        dashed: true,
+      };
     case 'unlogged':
     default:
       return {
         label: 'Not logged',
-        bg: 'var(--bg-canvas)',
-        border: 'var(--border-subtle)',
+        bg: 'var(--track-inactive)',
+        border: 'var(--border-strong)',
         color: 'var(--text-muted)',
-        icon: null,
+        icon: Minus,
       };
   }
 }
@@ -119,7 +130,8 @@ function getCareerCellVisual(status: CareerHeatmapStatus) {
 function getTooltipMetric(
   feature: HistoryFeature,
   moneyDay?: MoneyDay,
-  goalDay?: GoalDay
+  goalDay?: GoalDay,
+  careerStatus?: CareerHeatmapStatus
 ): string {
   if (feature === 'money') {
     if (!moneyDay) return 'No entries';
@@ -128,7 +140,7 @@ function getTooltipMetric(
     if (!moneyDay.closed && totals.entryCount === 0) return 'Open';
     return `${totals.net > 0 ? '+' : ''}${formatMoney(totals.net, moneyDay.currency)}`;
   }
-  if (!goalDay) return 'Not logged';
+  if (!goalDay) return careerStatus === 'open' ? 'Open today' : 'Not logged';
   if (goalDay.result === 'rest') return 'Streak intact';
   return `${goalDay.score} / 100`;
 }
@@ -148,6 +160,7 @@ export function HeatmapLegend({ feature }: { feature: HistoryFeature }) {
           { label: 'Crimson (<75)', visual: getCareerCellVisual('crimson') },
           { label: 'Rest token', visual: getCareerCellVisual('rest') },
           { label: 'Not logged', visual: getCareerCellVisual('unlogged') },
+          { label: 'Open', visual: getCareerCellVisual('open') },
         ];
 
   return (
@@ -193,6 +206,8 @@ interface DayCellButtonProps {
   goalDay?: GoalDay;
   selected: boolean;
   isToday: boolean;
+  now?: Date;
+  cutoffTime?: string;
   tabIndex: number;
   ringGroupId: string;
   registerRef: (date: string, el: HTMLButtonElement | null) => void;
@@ -210,6 +225,8 @@ function DayCellButton({
   goalDay,
   selected,
   isToday,
+  now,
+  cutoffTime,
   tabIndex,
   ringGroupId,
   registerRef,
@@ -219,15 +236,16 @@ function DayCellButton({
   const { level } = useMotionLevel();
   const [hovered, setHovered] = useState(false);
 
+  const careerStatus = mapCareerHeatmapStatus(goalDay, { date, now, cutoffTime });
   const visual =
     feature === 'money'
       ? getMoneyCellVisual(mapMoneyHeatmapStatus(moneyDay))
-      : getCareerCellVisual(mapCareerHeatmapStatus(goalDay));
+      : getCareerCellVisual(careerStatus);
   const ariaLabel =
     feature === 'money'
       ? buildMoneyCellAriaLabel(date, moneyDay)
-      : buildCareerCellAriaLabel(date, goalDay);
-  const metric = getTooltipMetric(feature, moneyDay, goalDay);
+      : buildCareerCellAriaLabel(date, goalDay, { now, cutoffTime });
+  const metric = getTooltipMetric(feature, moneyDay, goalDay, careerStatus);
   const Icon = visual.icon;
   const dayNum = Number(date.slice(8));
   const isDemo =
@@ -367,6 +385,8 @@ export function WeekHeatmapStrip({
   goalDayMap,
   selectedDate,
   today,
+  now,
+  cutoffTime,
   onSelectDate,
 }: HeatmapCommonProps & { dates: readonly string[] }) {
   const cellRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map());
@@ -409,6 +429,8 @@ export function WeekHeatmapStrip({
             goalDay={goalDayMap.get(d)}
             selected={selectedDate === d}
             isToday={d === today}
+            now={now}
+            cutoffTime={cutoffTime}
             tabIndex={d === focusableDate ? 0 : -1}
             ringGroupId="heatmap-selected-week"
             registerRef={registerRef}
@@ -429,6 +451,8 @@ export function MonthCalendarHeatmap({
   goalDayMap,
   selectedDate,
   today,
+  now,
+  cutoffTime,
   onSelectDate,
   slideDirection = 0,
 }: HeatmapCommonProps & { grid: MonthCalendarGrid }) {
@@ -491,6 +515,8 @@ export function MonthCalendarHeatmap({
                 goalDay={goalDayMap.get(cell)}
                 selected={selectedDate === cell}
                 isToday={cell === today}
+                now={now}
+                cutoffTime={cutoffTime}
                 tabIndex={cell === focusableDate ? 0 : -1}
                 ringGroupId="heatmap-selected-month"
                 registerRef={registerRef}
@@ -513,6 +539,8 @@ export function YearCalendarHeatmap({
   goalDayMap,
   selectedDate,
   today,
+  now,
+  cutoffTime,
   onSelectDate,
 }: HeatmapCommonProps & { grid: YearCalendarGrid }) {
   const { level } = useMotionLevel();
@@ -570,6 +598,8 @@ export function YearCalendarHeatmap({
                     goalDay={goalDayMap.get(cell)}
                     selected={selectedDate === cell}
                     isToday={cell === today}
+                    now={now}
+                    cutoffTime={cutoffTime}
                     tabIndex={cell === focusableDate ? 0 : -1}
                     ringGroupId="heatmap-selected-year"
                     registerRef={registerRef}

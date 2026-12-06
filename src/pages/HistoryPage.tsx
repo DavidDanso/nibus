@@ -46,7 +46,7 @@ import {
   getMonthKey,
   getYearKey,
 } from '../domain/dates';
-import { useToday } from '../hooks/useToday';
+import { useClock } from '../hooks/useToday';
 import {
   buildCareerDailyScoreChartData,
   buildCareerMonthlyAvgChartData,
@@ -81,7 +81,7 @@ export function HistoryPage({
   onCloseDay,
   onLogCareer,
 }: HistoryPageProps) {
-  const today = useToday();
+  const { today, now, cutoffTime } = useClock();
   const [searchParams, setSearchParams] = useSearchParams();
   const [feature, setFeature] = useState<HistoryFeature>(sessionFeature);
   const [period, setPeriod] = useState<HistoryPeriod>(sessionPeriod);
@@ -432,6 +432,8 @@ export function HistoryPage({
               goalDayMap={goalDayMap}
               selectedDate={anchorDate}
               today={today}
+              now={now}
+              cutoffTime={cutoffTime}
               onSelectDate={handleSelectHeatmapDate}
               slideDirection={slideDirection}
             />
@@ -451,6 +453,8 @@ export function HistoryPage({
                 feature={feature}
                 date={anchorDate}
                 today={today}
+                now={now}
+                cutoffTime={cutoffTime}
                 moneyDay={selectedDayMoney}
                 goalDay={selectedDayCareer}
                 dayBudget={budgetMap.get(makeBudgetId('day', anchorDate))}
@@ -512,6 +516,8 @@ export function HistoryPage({
                 goalDayMap={goalDayMap}
                 selectedDate={drawerDate}
                 today={today}
+                now={now}
+                cutoffTime={cutoffTime}
                 onSelectDate={handleSelectHeatmapDate}
               />
             )}
@@ -524,6 +530,8 @@ export function HistoryPage({
                 goalDayMap={goalDayMap}
                 selectedDate={drawerDate}
                 today={today}
+                now={now}
+                cutoffTime={cutoffTime}
                 onSelectDate={handleSelectHeatmapDate}
                 slideDirection={slideDirection}
               />
@@ -537,6 +545,8 @@ export function HistoryPage({
                 goalDayMap={goalDayMap}
                 selectedDate={drawerDate}
                 today={today}
+                now={now}
+                cutoffTime={cutoffTime}
                 onSelectDate={handleSelectHeatmapDate}
               />
             )}
@@ -672,6 +682,8 @@ export function HistoryPage({
             feature={feature}
             date={drawerDate}
             today={today}
+            now={now}
+            cutoffTime={cutoffTime}
             moneyDay={moneyDayMap.get(drawerDate)}
             goalDay={goalDayMap.get(drawerDate)}
             dayBudget={budgetMap.get(makeBudgetId('day', drawerDate))}

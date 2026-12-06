@@ -2,14 +2,18 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { motion } from 'framer-motion';
 import {
+  Check,
   CheckCircle2,
   Download,
   Flame,
   Lock,
+  Minus,
+  Moon,
   PenLine,
   Plus,
   Target,
   Wallet,
+  X,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Card } from '../components/ui/Card';
@@ -42,15 +46,17 @@ import {
   getMoneyDayVisualStatus,
 } from '../domain/money';
 import {
+  CUTOFF_COPY,
   computeCareerStreak,
   computeJourneyProgress,
+  dayStatus,
   getYesterdayCommittedTask,
 } from '../domain/career';
 import {
   computeBackupReminder,
   computeStarterWeekStatus,
 } from '../domain/progression';
-import { useToday } from '../hooks/useToday';
+import { useClock } from '../hooks/useToday';
 
 interface DashboardPageProps {
   onNewExpense: () => void;
@@ -88,7 +94,7 @@ export function DashboardPage({
   onLogCareer,
   onToast,
 }: DashboardPageProps) {
-  const today = useToday();
+  const { today, now, cutoffTime } = useClock();
   const { level: motionLevel } = useMotionLevel();
   const [welcomeDismissed, setWelcomeDismissed] = useState(false);
   const [quickBudgetInput, setQuickBudgetInput] = useState('');
@@ -134,14 +140,18 @@ export function DashboardPage({
     const todayCareer = goalDayMap.get(today);
 
     const moneyStreak = computeMoneyStreak(allMoneyDays, today);
-    const careerStreak = computeCareerStreak(allGoalDays, today);
+    const careerStreak = computeCareerStreak(allGoalDays, today, { now, cutoffTime });
+    const todayCareerStatus = dayStatus(today, now, activeGoal, allGoalDays, {
+      cutoffTime,
+    });
 
     const careerProgress = activeGoal
       ? computeJourneyProgress(
           activeGoal,
           allGoalDays,
           today,
-          settings.restTokensPerWeek ?? APP_CONFIG.defaults.restTokensPerWeek
+          settings.restTokensPerWeek ?? APP_CONFIG.defaults.restTokensPerWeek,
+          { now, cutoffTime }
         )
       : null;
 
@@ -183,10 +193,12 @@ export function DashboardPage({
     return {
       settings,
       activeGoal,
+      allGoalDays,
       goalDayMap,
       todayMoney,
       todayBudget,
       todayCareer,
+      todayCareerStatus,
       moneyStreak,
       careerStreak,
       careerProgress,
@@ -198,7 +210,7 @@ export function DashboardPage({
       last7Bars,
       maxBarMag,
     };
-  }, [dashboardData, last7, today, weekRange]);
+  }, [dashboardData, last7, today, now, cutoffTime, weekRange]);
 
   if (!derived) {
     return <PageSkeleton />;
@@ -207,10 +219,12 @@ export function DashboardPage({
   const {
     settings,
     activeGoal,
+    allGoalDays,
     goalDayMap,
     todayMoney,
     todayBudget,
     todayCareer,
+    todayCareerStatus,
     moneyStreak,
     careerStreak,
     careerProgress,
@@ -298,7 +312,7 @@ export function DashboardPage({
       >
         <div>
           <h1 className="text-2xl font-bold tracking-tight">
-            {getGreeting()}
+            {getGreeting(now)}
           </h1>
           <p className="font-mono-num mt-0.5 text-sm" style={{ color: 'var(--text-muted)' }}>
             {formatDisplayDate(today)}
@@ -461,6 +475,11 @@ export function DashboardPage({
       {/* Subtle Today Unclosed/Unlogged Reminder */}
       {showTodayReminder && (
         <div
+          data-testid={
+            !todayCareer && todayCareerStatus === 'unlogged'
+              ? 'career-cutoff-banner'
+              : 'today-reminder-banner'
+          }
           className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-card)] border px-4 py-2.5 text-xs"
           style={{
             backgroundColor: 'var(--bg-surface)',
@@ -468,11 +487,13 @@ export function DashboardPage({
           }}
         >
           <span style={{ color: 'var(--text-secondary)' }}>
-            {!todayMoney?.closed && !todayCareer
-              ? "Today's money and career logs are still open."
-              : !todayMoney?.closed
-                ? "Today's money log is still open."
-                : "Today's career log hasn't been recorded yet."}
+            {!todayCareer && todayCareerStatus === 'unlogged'
+              ? CUTOFF_COPY.bannerMessage
+              : !todayMoney?.closed && !todayCareer
+                ? "Today's money and career logs are still open."
+                : !todayMoney?.closed
+                  ? "Today's money log is still open."
+                  : "Today's career log is still open."}
           </span>
           <div className="flex items-center gap-3">
             {!todayMoney?.closed && (
@@ -494,7 +515,7 @@ export function DashboardPage({
                 style={{ color: 'var(--emerald-text)' }}
               >
                 <PenLine className="h-3.5 w-3.5" aria-hidden="true" />
-                Log career (L)
+                Log day (L)
               </button>
             )}
           </div>
@@ -784,8 +805,18 @@ export function DashboardPage({
                     ? todayCareer.result === 'rest'
                       ? 'Rest day — streak intact'
                       : 'Today logged'
-                    : 'Log today to keep momentum'}
+                    : careerStreak.isAtRiskToday
+                      ? 'Log before midnight to keep your streak'
+                      : 'Log today to keep momentum'}
                 </div>
+                {careerStreak.isAtRiskToday && (
+                  <span
+                    data-testid="streak-at-risk-badge"
+                    className="inline-flex items-center rounded-[var(--radius-chip)] bg-white/20 px-2 py-0.5 text-[11px] font-semibold text-white"
+                  >
+                    {CUTOFF_COPY.streakAtRiskLabel}
+                  </span>
+                )}
               </div>
               <StreakFlame
                 streak={careerStreak.current}
@@ -861,6 +892,8 @@ export function DashboardPage({
                 <h2 className="text-base font-semibold">Career Today</h2>
               </div>
               <StatusChip
+                data-testid="today-career-status"
+                data-status={todayCareerStatus}
                 variant={
                   todayCareer?.result === 'green'
                     ? 'emerald'
@@ -875,7 +908,9 @@ export function DashboardPage({
                   ? todayCareer.result === 'rest'
                     ? 'Rest day'
                     : `${todayCareer.result === 'green' ? 'Emerald' : 'Crimson'} · ${todayCareer.score}`
-                  : 'Not logged'}
+                  : todayCareerStatus === 'open'
+                    ? CUTOFF_COPY.openLabel
+                    : CUTOFF_COPY.notLoggedLabel}
               </StatusChip>
             </div>
 
@@ -960,22 +995,74 @@ export function DashboardPage({
                   </Link>
                 </div>
               </div>
-              <div className="grid grid-cols-7 gap-1.5">
+              <div className="grid grid-cols-7 gap-1.5" data-testid="dashboard-career-7day">
                 {last7.map((d) => {
                   const entry = goalDayMap.get(d);
-                  const status = entry?.result ?? 'unlogged';
-                  const dotColor =
+                  const status = dayStatus(d, now, activeGoal, allGoalDays, {
+                    cutoffTime,
+                  });
+                  const shortDate = formatShortDate(d);
+                  const ariaLabel =
                     status === 'green'
-                      ? 'var(--emerald-solid)'
+                      ? `${shortDate}, emerald day${entry ? `, score ${entry.score}` : ''}`
                       : status === 'red'
-                        ? 'var(--crimson-solid)'
+                        ? `${shortDate}, crimson day${entry ? `, score ${entry.score}` : ''}`
                         : status === 'rest'
-                          ? 'var(--heatmap-periwinkle)'
-                          : 'var(--border-strong)';
+                          ? `${shortDate}, rest day`
+                          : status === 'open'
+                            ? `${shortDate}, open`
+                            : status === 'outside'
+                              ? `${shortDate}, outside goal range`
+                              : `${shortDate}, not logged`;
+
+                  const badgeStyle =
+                    status === 'green'
+                      ? {
+                          backgroundColor: 'var(--emerald-soft)',
+                          borderColor: 'var(--emerald-solid)',
+                          color: 'var(--emerald-text)',
+                        }
+                      : status === 'red'
+                        ? {
+                            backgroundColor: 'var(--crimson-soft)',
+                            borderColor: 'var(--crimson-solid)',
+                            color: 'var(--crimson-text)',
+                          }
+                        : status === 'rest'
+                          ? {
+                              backgroundColor:
+                                'color-mix(in srgb, var(--heatmap-periwinkle) 16%, var(--bg-surface))',
+                              borderColor: 'var(--heatmap-periwinkle)',
+                              color: 'var(--heatmap-periwinkle)',
+                            }
+                          : status === 'open'
+                            ? {
+                                backgroundColor: 'var(--bg-surface)',
+                                borderColor: 'var(--accent-solid)',
+                                borderStyle: 'dashed' as const,
+                                color: 'var(--accent-text)',
+                              }
+                            : status === 'outside'
+                              ? {
+                                  backgroundColor: 'transparent',
+                                  borderColor: 'var(--border-subtle)',
+                                  color: 'var(--text-muted)',
+                                  opacity: 0.45,
+                                }
+                              : {
+                                  backgroundColor: 'var(--track-inactive)',
+                                  borderColor: 'var(--border-strong)',
+                                  color: 'var(--text-muted)',
+                                };
+
                   return (
                     <div
                       key={d}
-                      title={`${formatDateWithYear(d)}: ${status}${entry && entry.result !== 'rest' ? ` (${entry.score})` : ''}`}
+                      role="img"
+                      aria-label={ariaLabel}
+                      title={ariaLabel}
+                      data-testid={`dashboard-career-day-${d}`}
+                      data-status={status}
                       className="flex flex-col items-center rounded-[var(--radius-tile)] border py-1.5"
                       style={{
                         backgroundColor: 'var(--bg-canvas)',
@@ -986,12 +1073,18 @@ export function DashboardPage({
                         {d.slice(8)}
                       </span>
                       <span
-                        className="mt-1 h-2 w-2 rounded-full"
-                        style={{
-                          backgroundColor: status === 'rest' ? 'transparent' : dotColor,
-                          border: status === 'rest' ? `1.5px solid ${dotColor}` : 'none',
-                        }}
-                      />
+                        className="mt-1 inline-flex h-4 w-4 items-center justify-center rounded-[4px] border"
+                        style={badgeStyle}
+                        aria-hidden="true"
+                      >
+                        {status === 'green' && <Check className="h-2.5 w-2.5" />}
+                        {status === 'red' && <X className="h-2.5 w-2.5" />}
+                        {status === 'rest' && <Moon className="h-2.5 w-2.5" />}
+                        {status === 'unlogged' && <Minus className="h-2.5 w-2.5" />}
+                        {status === 'open' && (
+                          <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                        )}
+                      </span>
                     </div>
                   );
                 })}

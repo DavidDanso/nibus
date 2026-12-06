@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import {
@@ -19,14 +20,16 @@ import { db, ensureDatabaseSeeded } from './db/database';
 import { syncEndedPeriodAdvice } from './db/advice-actions';
 import { downloadNimbusBackup } from './db/backup';
 import { syncProgression, type ProgressionSyncResult } from './db/progression-actions';
+import { APP_CONFIG } from './config/app-config';
 import { formatDateWithYear } from './domain/dates';
+import { CUTOFF_COPY, dayStatus, type CareerDayStatus } from './domain/day-status';
 import { formatMoney } from './domain/currencies';
 import { computeDailyCapStatus, computeDayTotals } from './domain/money';
 import { BADGE_DEFINITIONS } from './domain/progression';
 import type { MilestoneMomentId, MotionLevel, Settings, ThemePreference } from './domain/types';
 import { useTheme } from './hooks/useTheme';
 import { useShortcuts } from './hooks/useShortcuts';
-import { TodayProvider, useToday } from './hooks/useToday';
+import { TodayProvider, useClock } from './hooks/useToday';
 import { useStoragePersistence } from './hooks/useStoragePersistence';
 import { playSubtleSound } from './hooks/useSound';
 import { MotionProvider, useMotionLevel } from './motion/MotionProvider';
@@ -36,7 +39,7 @@ import {
   switchThemeWithReveal,
 } from './motion/view-transitions';
 import { MILESTONE_LABELS, triggerMilestoneConfetti } from './utils/celebration';
-import { AppShell } from './components/layout/AppShell';
+import { AppShell, type StatusBannerConfig } from './components/layout/AppShell';
 import { ShortcutsModal } from './components/layout/ShortcutsModal';
 import { QuickAddModal, type QuickAddMode } from './components/money/QuickAddModal';
 import { CloseDayModal } from './components/money/CloseDayModal';
@@ -68,14 +71,16 @@ interface NimbusAppContentProps {
 function NimbusAppContent({ settings }: NimbusAppContentProps) {
   const location = useLocation();
   const navigate = useNavigate();
-  const today = useToday();
+  const { today, now, cutoffTime } = useClock();
   const { level: motionLevel } = useMotionLevel();
   const { resolvedTheme, setTheme } = useTheme(settings.theme ?? 'system');
 
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [paletteMounted, setPaletteMounted] = useState(false);
-  const [statusBanner, setStatusBanner] = useState<string | null>(null);
+  const [statusBanner, setStatusBanner] = useState<string | StatusBannerConfig | null>(null);
+  const prevTodayCareerStatusRef = useRef<{ date: string; status: CareerDayStatus } | null>(null);
+  const cutoffToastShownDatesRef = useRef<Set<string>>(new Set());
   const [milestoneBanner, setMilestoneBanner] = useState<{
     title: string;
     subtitle: string;
@@ -102,6 +107,8 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
     date: string;
     timestamp: number;
     isGreen: boolean;
+    previousResult: 'green' | 'red' | 'rest' | null;
+    xpAwarded: number;
   } | null>(null);
 
   const [completionModalOpen, setCompletionModalOpen] = useState(false);
@@ -235,7 +242,7 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
     })();
   }, [isOnboarded, today, celebrateProgression]);
 
-  const showToast = useCallback((msg: string) => {
+  const showToast = useCallback((msg: string | StatusBannerConfig) => {
     setStatusBanner(msg);
   }, []);
 
@@ -369,6 +376,40 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
   );
 
   useShortcuts(shortcutHandlers, isOnboarded);
+
+  // When the daily cutoff passes while the app is open, show one calm toast at most once per date per session
+  const todayCareerStatus = useMemo(
+    () =>
+      dayStatus(
+        today,
+        now,
+        activeGoal ?? null,
+        todaySnapshot?.gDay ? [todaySnapshot.gDay] : [],
+        { cutoffTime }
+      ),
+    [today, now, activeGoal, todaySnapshot?.gDay, cutoffTime]
+  );
+
+  useEffect(() => {
+    if (!isOnboarded || !activeGoal || todaySnapshot === undefined) return;
+    const prev = prevTodayCareerStatusRef.current;
+    if (
+      prev &&
+      prev.date === today &&
+      prev.status === 'open' &&
+      todayCareerStatus === 'unlogged' &&
+      !cutoffToastShownDatesRef.current.has(today)
+    ) {
+      cutoffToastShownDatesRef.current.add(today);
+      showToast({
+        message: CUTOFF_COPY.toastMessage,
+        actionLabel: 'Log day (L)',
+        onAction: () => openCareerLog(today),
+        testId: 'cutoff-toast',
+      });
+    }
+    prevTodayCareerStatusRef.current = { date: today, status: todayCareerStatus };
+  }, [isOnboarded, activeGoal, todaySnapshot, today, todayCareerStatus, showToast, openCareerLog]);
 
   if (!settings.onboardingCompleted) {
     return (
@@ -510,10 +551,19 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
           goal={activeGoal}
           onClose={() => setCareerLogState((s) => ({ ...s, open: false }))}
           onSaved={({ goalDay, justCompletedGoal, progression }) => {
+            const xpAwarded =
+              goalDay.result === 'rest'
+                ? 0
+                : goalDay.result === 'green'
+                  ? APP_CONFIG.progression.xpAwards.careerDayLogged +
+                    APP_CONFIG.progression.xpAwards.careerGreenBonus
+                  : APP_CONFIG.progression.xpAwards.careerDayLogged;
             setLastSavedCareerDay({
               date: goalDay.date,
               timestamp: Date.now(),
               isGreen: goalDay.result === 'green',
+              previousResult: null,
+              xpAwarded,
             });
             if (location.pathname !== '/history') {
               goToRoute('/career');
@@ -526,7 +576,9 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
               : false;
             if (!celebrated) {
               if (goalDay.result === 'green') {
-                playSubtleSound(soundEnabled, 'green');
+                playSubtleSound(soundEnabled, 'verdict-green');
+              } else if (goalDay.result === 'red') {
+                playSubtleSound(soundEnabled, 'verdict-red');
               } else {
                 playSubtleSound(soundEnabled, 'save');
               }
@@ -610,20 +662,20 @@ function NimbusRoot() {
   }
 
   return (
-    <MotionProvider userMotionLevel={settings.motionLevel}>
-      <NimbusAppContent settings={settings} />
-    </MotionProvider>
+    <TodayProvider cutoffTime={settings.careerCutoffTime}>
+      <MotionProvider userMotionLevel={settings.motionLevel}>
+        <NimbusAppContent settings={settings} />
+      </MotionProvider>
+    </TodayProvider>
   );
 }
 
 export function App() {
   return (
     <ErrorBoundary>
-      <TodayProvider>
-        <BrowserRouter>
-          <NimbusRoot />
-        </BrowserRouter>
-      </TodayProvider>
+      <BrowserRouter>
+        <NimbusRoot />
+      </BrowserRouter>
     </ErrorBoundary>
   );
 }

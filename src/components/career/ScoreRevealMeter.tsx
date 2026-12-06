@@ -1,4 +1,5 @@
 import { Suspense, lazy } from 'react';
+import { CheckCircle2 } from 'lucide-react';
 import { Card } from '../ui/Card';
 import { Skeleton } from '../ui/Skeleton';
 import { StatusChip } from '../ui/StatusChip';
@@ -10,18 +11,27 @@ interface ScoreRevealMeterProps {
   day: GoalDay;
   animate?: boolean;
   previousDayScore?: number | null;
+  xpAwarded?: number;
 }
 
 export function ScoreRevealMeter({
   day,
   animate = false,
   previousDayScore = null,
+  xpAwarded = 0,
 }: ScoreRevealMeterProps) {
   if (day.result === 'rest') {
     return (
-      <Card className="space-y-2">
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-semibold">Rest Day</h2>
+      <Card data-testid="rest-day-card" className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <CheckCircle2
+              className="h-4 w-4 shrink-0"
+              style={{ color: 'var(--heatmap-periwinkle)' }}
+              aria-hidden="true"
+            />
+            <h2 className="text-base font-semibold">Rest Day</h2>
+          </div>
           <StatusChip variant="brand">Rest token used</StatusChip>
         </div>
         <p className="text-sm" style={{ color: 'var(--text-secondary)' }}>
@@ -50,6 +60,7 @@ export function ScoreRevealMeter({
         day={day}
         animate={animate}
         previousDayScore={previousDayScore}
+        xpAwarded={xpAwarded}
       />
     </Suspense>
   );

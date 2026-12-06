@@ -17,13 +17,13 @@ import {
   canEditCareerDate,
   getRestTokenStatus,
   getYesterdayCommittedTask,
+  isCareerLateEntry,
 } from '../../domain/career';
 import {
   addDays,
   formatDateWithYear,
-  isLateEntryDate,
 } from '../../domain/dates';
-import { useToday } from '../../hooks/useToday';
+import { useClock } from '../../hooks/useToday';
 import {
   JOB_SEARCH_TAG,
   OFF_TARGET_TAG,
@@ -91,7 +91,7 @@ export function CareerLogModal({
   const settings = useLiveQuery(() => db.settings.get('default'));
   const allGoalDays = useLiveQuery(() => db.goalDays.toArray());
 
-  const today = useToday();
+  const { today, now, cutoffTime } = useClock();
   const minDate = addDays(today, -APP_CONFIG.lateEntryWindows.careerDays);
 
   const [selectedDate, setSelectedDate] = useState(initialDate);
@@ -429,7 +429,7 @@ export function CareerLogModal({
     }
   };
 
-  const isLate = isLateEntryDate(selectedDate, today);
+  const isLate = isCareerLateEntry(selectedDate, now, cutoffTime);
   const validUrlCount = parsedLinks.filter(isValidProofUrl).length;
 
   return (

@@ -16,6 +16,7 @@ import { resolveCategoryColor } from '../../domain/contrast';
 import { formatMoney } from '../../domain/currencies';
 import { useResolvedTheme } from '../../hooks/useTheme';
 import { formatDateWithYear } from '../../domain/dates';
+import { CUTOFF_COPY } from '../../domain/day-status';
 import {
   getEditEligibility,
   mapCareerHeatmapStatus,
@@ -30,6 +31,8 @@ interface DayDetailContentProps {
   feature: HistoryFeature;
   date: string;
   today: string;
+  now?: Date;
+  cutoffTime?: string;
   moneyDay?: MoneyDay;
   goalDay?: GoalDay;
   dayBudget?: BudgetRecord;
@@ -47,6 +50,8 @@ export function DayDetailContent({
   feature,
   date,
   today,
+  now,
+  cutoffTime,
   moneyDay,
   goalDay,
   dayBudget,
@@ -370,7 +375,7 @@ export function DayDetailContent({
   }
 
   // ==================== CAREER DAY DETAILS ====================
-  const status = mapCareerHeatmapStatus(goalDay);
+  const status = mapCareerHeatmapStatus(goalDay, { date, now, cutoffTime });
   const dayGoal = goalDay ? goalMap.get(goalDay.goalId) : undefined;
   const isDemo = import.meta.env.DEV && goalDay?.demo === true;
   const dayExtensions = goals.flatMap((g) =>
@@ -395,11 +400,13 @@ export function DayDetailContent({
             }
             className="capitalize"
           >
-            {status === 'unlogged'
-              ? 'Not logged'
-              : status === 'rest'
-                ? 'Rest day'
-                : `${status} · ${goalDay?.score ?? 0}/100`}
+            {status === 'open'
+              ? CUTOFF_COPY.openLabel
+              : status === 'unlogged'
+                ? CUTOFF_COPY.notLoggedLabel
+                : status === 'rest'
+                  ? 'Rest day'
+                  : `${status} · ${goalDay?.score ?? 0}/100`}
           </StatusChip>
           {dayGoal && (
             <StatusChip variant="neutral">{dayGoal.jobTitle}</StatusChip>
@@ -444,8 +451,15 @@ export function DayDetailContent({
           style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
         >
           <Target className="h-6 w-6 mx-auto" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+          <div className="text-sm font-medium">
+            {status === 'open' ? CUTOFF_COPY.openLabel : CUTOFF_COPY.notLoggedLabel}
+          </div>
           <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-            No career log recorded on {formatDateWithYear(date)}.
+            {status === 'unlogged' && date === today && eligibility.canEdit
+              ? CUTOFF_COPY.bannerMessage
+              : eligibility.canEdit
+                ? `No career log recorded on ${formatDateWithYear(date)}.`
+                : eligibility.reason ?? CUTOFF_COPY.lockedWindowReason}
           </p>
           {eligibility.canEdit && (
             <button
