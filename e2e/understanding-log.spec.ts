@@ -361,7 +361,6 @@ test.describe('Understanding Log (v1.5.0) — Step Cards, Blind Gate, Sealing, O
   }) => {
     test.setTimeout(120_000);
     const telemetry = await attachTelemetry(page);
-    await page.clock.install({ time: new Date(2026, 11, 10, 14, 0, 0) });
     await page.setViewportSize({ width: 1280, height: 860 });
     await completeOnboardingWithHours(page, '3');
 
@@ -391,6 +390,7 @@ test.describe('Understanding Log (v1.5.0) — Step Cards, Blind Gate, Sealing, O
         };
 
         await checkOverflow('step-1-skill');
+        await expect(modal.getByTestId('step-1-skill')).toHaveCSS('opacity', '1');
         await page.screenshot({
           path: `e2e/screenshots/understanding-step1-skill-${theme}-${width}.png`,
         });
@@ -399,6 +399,7 @@ test.describe('Understanding Log (v1.5.0) — Step Cards, Blind Gate, Sealing, O
         await expect(modal.getByTestId('step-2-topic')).toBeVisible();
         await modal.getByTestId('topic-input').fill('VPC route tables and NAT');
         await checkOverflow('step-2-topic');
+        await expect(modal.getByTestId('step-2-topic')).toHaveCSS('opacity', '1');
         await page.screenshot({
           path: `e2e/screenshots/understanding-step2-topic-${theme}-${width}.png`,
         });
@@ -413,6 +414,7 @@ test.describe('Understanding Log (v1.5.0) — Step Cards, Blind Gate, Sealing, O
             'A NAT gateway routes outbound traffic from private subnets without exposing private instances directly.'
           );
         await checkOverflow('step-3-dial');
+        await expect(modal.getByTestId('step-3-understanding')).toHaveCSS('opacity', '1');
         await page.screenshot({
           path: `e2e/screenshots/understanding-step3-dial-${theme}-${width}.png`,
         });
@@ -421,6 +423,7 @@ test.describe('Understanding Log (v1.5.0) — Step Cards, Blind Gate, Sealing, O
         await expect(modal.getByTestId('step-4-time')).toBeVisible();
         await modal.getByTestId('time-chip-90').click();
         await checkOverflow('step-4-time');
+        await expect(modal.getByTestId('step-4-time')).toHaveCSS('opacity', '1');
         await page.screenshot({
           path: `e2e/screenshots/understanding-step4-time-${theme}-${width}.png`,
         });
@@ -428,6 +431,7 @@ test.describe('Understanding Log (v1.5.0) — Step Cards, Blind Gate, Sealing, O
         await modal.getByTestId('finish-entry').click();
         await expect(modal.getByTestId('step-5-wrapup')).toBeVisible();
         await checkOverflow('step-5-wrapup');
+        await expect(modal.getByTestId('step-5-wrapup')).toHaveCSS('opacity', '1');
         await page.screenshot({
           path: `e2e/screenshots/understanding-step5-wrapup-${theme}-${width}.png`,
         });

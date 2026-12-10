@@ -13,51 +13,57 @@ export interface UnderstandingDialProps {
 
 const RATINGS: readonly UnderstandingRating[] = [1, 2, 3, 4, 5];
 
-const CX = 160;
-const CY = 152;
+const VIEWBOX_W = 360;
+const VIEWBOX_H = 206;
+const CX = 180;
+const CY = 176;
 const R = 114;
 const STROKE_W = 24;
+/** Tick labels sit OUTSIDE the arc (outer edge = 126, label center = 148). */
+const R_LABEL = R + STROKE_W / 2 + 22;
+/** Needle stops strictly inside the inner arc radius (inner edge = 102, tip = 88). */
+const NEEDLE_LEN = R - STROKE_W / 2 - 14;
 
 /**
  * Angles in degrees relative to 12 o'clock (0° = straight up, -90° = 9 o'clock left, +90° = 3 o'clock right).
- * Five equal 36° slices across 180°, inset by 3.5° on each side for crisp gaps.
+ * Five equal slices across 180°, inset generously so strokeLinecap="round" caps never overlap.
  */
 const SEGMENT_BOUNDS: Record<
   UnderstandingRating,
   { startDeg: number; endDeg: number; centerDeg: number; colorToken: string; textToken: string }
 > = {
   1: {
-    startDeg: -88,
-    endDeg: -56.5,
-    centerDeg: -72,
+    startDeg: -85,
+    endDeg: -62,
+    centerDeg: -73.5,
     colorToken: 'var(--crimson-solid)',
     textToken: 'var(--crimson-text)',
   },
   2: {
-    startDeg: -51.5,
-    endDeg: -20.5,
-    centerDeg: -36,
+    startDeg: -47,
+    endDeg: -24,
+    centerDeg: -35.5,
     colorToken: 'var(--crimson-solid)',
     textToken: 'var(--crimson-text)',
   },
   3: {
-    startDeg: -15.5,
-    endDeg: 15.5,
+    startDeg: -10,
+    endDeg: 10,
     centerDeg: 0,
     colorToken: 'var(--amber-solid)',
     textToken: 'var(--amber-text)',
   },
   4: {
-    startDeg: 20.5,
-    endDeg: 51.5,
-    centerDeg: 36,
+    startDeg: 24,
+    endDeg: 47,
+    centerDeg: 35.5,
     colorToken: 'var(--accent-solid)',
     textToken: 'var(--accent-text)',
   },
   5: {
-    startDeg: 56.5,
-    endDeg: 88,
-    centerDeg: 72,
+    startDeg: 62,
+    endDeg: 85,
+    centerDeg: 73.5,
     colorToken: 'var(--emerald-solid)',
     textToken: 'var(--emerald-text)',
   },
@@ -84,10 +90,10 @@ export function UnderstandingDial({
 }: UnderstandingDialProps) {
   const { level } = useMotionLevel();
   const scopeRef = useRef<HTMLDivElement>(null);
-  const prevDegRef = useRef<number>(-86);
+  const prevDegRef = useRef<number>(-84);
   const radioRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
-  const targetDeg = value ? SEGMENT_BOUNDS[value].centerDeg : -86;
+  const targetDeg = value ? SEGMENT_BOUNDS[value].centerDeg : -84;
   const ratingMeta = value ? APP_CONFIG.understandingLog.ratings[value] : null;
   const activeColor = value ? SEGMENT_BOUNDS[value].colorToken : 'var(--text-muted)';
   const activeTextColor = value ? SEGMENT_BOUNDS[value].textToken : 'var(--text-secondary)';
@@ -130,11 +136,15 @@ export function UnderstandingDial({
     }
   }, [level, targetDeg]);
 
-  const dialAriaLabel = ratingMeta && value
-    ? `Understanding dial for ${topicLabel || 'topic'}: rated ${value} out of 5, ${ratingMeta.word} — ${ratingMeta.meaning} Counts ${ratingMeta.sharePercent}% of your time.`
-    : `Understanding dial for ${topicLabel || 'topic'}: no rating chosen yet.`;
+  const dialAriaLabel =
+    ratingMeta && value
+      ? `Understanding dial for ${topicLabel || 'topic'}: rated ${value} out of 5, ${ratingMeta.word} — ${ratingMeta.meaning} Counts ${ratingMeta.sharePercent}% of your time.`
+      : `Understanding dial for ${topicLabel || 'topic'}: no rating chosen yet.`;
 
-  const handleRadioKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, currentRating: UnderstandingRating) => {
+  const handleRadioKeyDown = (
+    e: React.KeyboardEvent<HTMLButtonElement>,
+    currentRating: UnderstandingRating
+  ) => {
     if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
       e.preventDefault();
       const next = (currentRating === 5 ? 1 : currentRating + 1) as UnderstandingRating;
@@ -150,22 +160,27 @@ export function UnderstandingDial({
 
   return (
     <div ref={scopeRef} className="space-y-4">
-      {/* Semicircle SVG Dial (decorative visual with accessible summary label) */}
+      {/* Fluid Semicircle SVG Dial (decorative visual with accessible summary label) */}
       <div className="flex flex-col items-center">
         <svg
-          viewBox="0 0 320 172"
-          className="w-full max-w-[300px] overflow-visible select-none"
+          viewBox={`0 0 ${VIEWBOX_W} ${VIEWBOX_H}`}
+          className="block select-none"
+          style={{
+            width: 'min(100%, 360px)',
+            aspectRatio: `${VIEWBOX_W} / ${VIEWBOX_H}`,
+            height: 'auto',
+          }}
           role="img"
           aria-label={dialAriaLabel}
           data-testid="understanding-dial"
           data-rating={value ?? 'none'}
         >
-          {/* Five gapped rating segments */}
+          {/* Five gapped rating segments + OUTSIDE tick labels */}
           {RATINGS.map((r) => {
             const seg = SEGMENT_BOUNDS[r];
             const isSelected = value === r;
             const pathD = describeArc(seg.startDeg, seg.endDeg);
-            const labelPos = polar(CX, CY, R - 26, seg.centerDeg);
+            const labelPos = polar(CX, CY, R_LABEL, seg.centerDeg);
             return (
               <g
                 key={r}
@@ -176,18 +191,29 @@ export function UnderstandingDial({
                   d={pathD}
                   fill="none"
                   stroke={seg.colorToken}
-                  strokeWidth={isSelected ? STROKE_W + 3 : STROKE_W}
+                  strokeWidth={isSelected ? STROKE_W + 4 : STROKE_W}
                   strokeLinecap="round"
-                  opacity={value === null ? 0.55 : isSelected ? 1 : 0.35}
+                  opacity={value === null ? 0.65 : isSelected ? 1 : 0.55}
                 />
+                {isSelected && (
+                  <circle
+                    cx={labelPos.x}
+                    cy={labelPos.y}
+                    r="12"
+                    fill="var(--bg-surface)"
+                    stroke={seg.colorToken}
+                    strokeWidth="2"
+                  />
+                )}
                 <text
                   x={labelPos.x}
-                  y={labelPos.y + 4}
+                  y={labelPos.y + 4.5}
                   textAnchor="middle"
-                  fontSize="11"
+                  fontSize={isSelected ? '13' : '12'}
                   fontWeight={isSelected ? '700' : '600'}
-                  fill={isSelected ? 'var(--text-primary)' : 'var(--text-muted)'}
+                  fill={isSelected ? seg.textToken : 'var(--text-secondary)'}
                   style={{ fontFamily: 'var(--font-mono)' }}
+                  data-testid={`dial-tick-${r}`}
                 >
                   {r}
                 </text>
@@ -195,23 +221,24 @@ export function UnderstandingDial({
             );
           })}
 
-          {/* Animated Needle */}
+          {/* Animated Needle — strictly shorter than inner arc radius so it never intersects tick labels */}
           <g
             className="understanding-dial-needle"
+            data-testid="dial-needle"
             transform={level === 'off' ? `rotate(${targetDeg} ${CX} ${CY})` : undefined}
           >
             <line
               x1={CX}
               y1={CY}
               x2={CX}
-              y2={CY - (R - 22)}
+              y2={CY - NEEDLE_LEN}
               stroke={activeColor}
-              strokeWidth="4"
+              strokeWidth="4.5"
               strokeLinecap="round"
             />
             <circle
               cx={CX}
-              cy={CY - (R - 22)}
+              cy={CY - NEEDLE_LEN}
               r="3.5"
               fill={activeColor}
             />
@@ -221,16 +248,16 @@ export function UnderstandingDial({
           <circle
             cx={CX}
             cy={CY}
-            r="10"
+            r="11"
             fill="var(--bg-elevated)"
             stroke={activeColor}
             strokeWidth="3.5"
           />
-          <circle cx={CX} cy={CY} r="3" fill={activeColor} />
+          <circle cx={CX} cy={CY} r="3.5" fill={activeColor} />
         </svg>
 
         {/* Rating headline, meaning & counted time share */}
-        <div className="mt-1 text-center space-y-1 min-h-[72px]">
+        <div className="mt-1 text-center space-y-1 min-h-[70px] px-2">
           {ratingMeta && value ? (
             <>
               <div className="flex items-center justify-center gap-2">
@@ -261,18 +288,19 @@ export function UnderstandingDial({
                 Pick a rating from 1 to 5
               </div>
               <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                Press keys 1–5 or choose a button below.
+                Press keys 1–5 or choose a rating below.
               </p>
             </>
           )}
         </div>
       </div>
 
-      {/* Accessible 1–5 Radio Group (44px targets, color never sole signal) */}
+      {/* Container-responsive 1–5 Radio Group: 5 full-word buttons >= 560px, vertical 48px radio rows < 560px */}
       <div
         role="radiogroup"
         aria-label="Understanding rating"
-        className="grid grid-cols-5 gap-2"
+        className="ul-rating-group"
+        data-testid="rating-radio-group"
       >
         {RATINGS.map((r, idx) => {
           const meta = APP_CONFIG.understandingLog.ratings[r];
@@ -292,26 +320,40 @@ export function UnderstandingDial({
               data-testid={`rating-option-${r}`}
               onClick={() => onChange(r)}
               onKeyDown={(e) => handleRadioKeyDown(e, r)}
-              className="btn-tactile flex min-h-[54px] flex-col items-center justify-center gap-0.5 rounded-[var(--radius-control)] border px-1.5 py-2 text-center transition-colors"
+              className="ul-rating-btn btn-tactile rounded-[var(--radius-control)] border transition-colors"
               style={{
                 backgroundColor: checked ? 'var(--bg-elevated)' : 'var(--bg-surface)',
                 borderColor: checked ? seg.colorToken : 'var(--border-subtle)',
                 boxShadow: checked
-                  ? `0 0 0 2px color-mix(in srgb, ${seg.colorToken} 28%, transparent)`
+                  ? `0 0 0 2px color-mix(in srgb, ${seg.colorToken} 32%, transparent)`
                   : 'none',
               }}
             >
               <span
-                className="font-mono-num text-sm font-bold leading-none"
-                style={{ color: checked ? seg.textToken : 'var(--text-primary)' }}
+                className="font-mono-num inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold leading-none"
+                style={{
+                  backgroundColor: checked
+                    ? `color-mix(in srgb, ${seg.colorToken} 18%, transparent)`
+                    : 'var(--bg-canvas)',
+                  color: checked ? seg.textToken : 'var(--text-primary)',
+                }}
               >
                 {r}
               </span>
-              <span
-                className="text-[11px] font-medium leading-tight truncate max-w-full"
-                style={{ color: checked ? 'var(--text-primary)' : 'var(--text-muted)' }}
-              >
-                {meta.word}
+              <span className="ul-rating-btn-text">
+                <span
+                  data-testid={`rating-word-${r}`}
+                  className="text-xs font-semibold leading-snug break-words"
+                  style={{ color: checked ? 'var(--text-primary)' : 'var(--text-secondary)' }}
+                >
+                  {meta.word}
+                </span>
+                <span
+                  className="ul-rating-meaning text-xs leading-snug"
+                  style={{ color: 'var(--text-muted)' }}
+                >
+                  {meta.meaning}
+                </span>
               </span>
             </button>
           );

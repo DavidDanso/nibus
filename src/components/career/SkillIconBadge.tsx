@@ -59,15 +59,16 @@ const PALETTE_STYLE: Record<
 
 interface SkillIconBadgeProps {
   skillTag: string;
-  size?: 'sm' | 'md';
+  size?: 'sm' | 'md' | 'lg';
 }
 
 export function SkillIconBadge({ skillTag, size = 'md' }: SkillIconBadgeProps) {
   const kind = resolveSkillIconKind(skillTag);
   const palette = pickSkillTilePalette(skillTag);
   const colors = PALETTE_STYLE[palette];
-  const dimClass = size === 'sm' ? 'h-8 w-8' : 'h-10 w-10';
-  const iconSize = size === 'sm' ? 16 : 20;
+  const dimClass =
+    size === 'sm' ? 'h-8 w-8' : size === 'lg' ? 'h-11 w-11' : 'h-10 w-10';
+  const iconSize = size === 'sm' ? 16 : size === 'lg' ? 21 : 20;
 
   return (
     <span

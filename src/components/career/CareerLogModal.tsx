@@ -149,6 +149,21 @@ function entryToDraft(entry: LearningEntry): ActiveEntryDraft {
   };
 }
 
+function formatSkillLabel(tag: string) {
+  const parts = tag.split('/');
+  if (parts.length === 1) return tag;
+  return parts.map((part, i) => (
+    <span key={`${part}-${i}`}>
+      {part}
+      {i < parts.length - 1 && (
+        <>
+          /<wbr />
+        </>
+      )}
+    </span>
+  ));
+}
+
 function splitProofInput(raw: string): { proofLink?: string; proofNote?: string } {
   const trimmed = raw.trim();
   if (!trimmed) return {};
@@ -158,39 +173,83 @@ function splitProofInput(raw: string): { proofLink?: string; proofNote?: string 
   return { proofNote: trimmed };
 }
 
-function MasteryMiniRing({ percent }: { percent: number }) {
+function MasteryMiniRing({ percent }: { percent: number | null }) {
   const r = 10;
   const c = 2 * Math.PI * r;
+  if (percent === null) {
+    return (
+      <span
+        className="inline-flex items-center gap-1 shrink-0"
+        title="No ratings yet"
+        data-testid="mastery-new-badge"
+      >
+        <svg
+          width="24"
+          height="24"
+          viewBox="0 0 26 26"
+          aria-hidden="true"
+          className="shrink-0"
+        >
+          <circle
+            cx="13"
+            cy="13"
+            r={r}
+            fill="none"
+            stroke="var(--border-strong)"
+            strokeWidth="2"
+            strokeDasharray="3.2 3.2"
+          />
+        </svg>
+        <span
+          className="text-[10px] font-semibold uppercase tracking-wide"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          New
+        </span>
+      </span>
+    );
+  }
   const clamped = Math.max(0, Math.min(100, percent));
   const offset = c * (1 - clamped / 100);
   return (
-    <svg
-      width="26"
-      height="26"
-      viewBox="0 0 26 26"
-      aria-hidden="true"
-      className="shrink-0 -rotate-90"
+    <span
+      className="inline-flex items-center gap-1 shrink-0"
+      title={`Recent mastery ${clamped}%`}
     >
-      <circle
-        cx="13"
-        cy="13"
-        r={r}
-        fill="none"
-        stroke="var(--track-inactive)"
-        strokeWidth="2.5"
-      />
-      <circle
-        cx="13"
-        cy="13"
-        r={r}
-        fill="none"
-        stroke="var(--spark)"
-        strokeWidth="2.5"
-        strokeLinecap="round"
-        strokeDasharray={c}
-        strokeDashoffset={offset}
-      />
-    </svg>
+      <svg
+        width="24"
+        height="24"
+        viewBox="0 0 26 26"
+        aria-hidden="true"
+        className="shrink-0 -rotate-90"
+      >
+        <circle
+          cx="13"
+          cy="13"
+          r={r}
+          fill="none"
+          stroke="var(--track-inactive)"
+          strokeWidth="2.5"
+        />
+        <circle
+          cx="13"
+          cy="13"
+          r={r}
+          fill="none"
+          stroke="var(--spark)"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={offset}
+        />
+      </svg>
+      <span
+        className="font-mono-num text-[11px] font-semibold"
+        style={{ color: 'var(--text-secondary)' }}
+      >
+        {clamped}%
+      </span>
+    </span>
   );
 }
 
@@ -258,8 +317,10 @@ export function CareerLogModal({
   const [stepError, setStepError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [announcement, setAnnouncement] = useState('');
+  const [savedSummaryOpen, setSavedSummaryOpen] = useState(false);
 
   // Focus & draft refs
+  const stepScrollRef = useRef<HTMLDivElement>(null);
   const skillTileRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const newSkillInputRef = useRef<HTMLInputElement>(null);
   const topicInputRef = useRef<HTMLInputElement>(null);
@@ -481,7 +542,7 @@ export function CareerLogModal({
 
     const result = new Map<
       string,
-      { mastery: number; openCount: number; daysUntouched: number | null; needsAttention: boolean; attentionText: string | null }
+      { mastery: number | null; openCount: number; daysUntouched: number | null; needsAttention: boolean; attentionText: string | null }
     >();
     for (const tag of localSkillTags) {
       const openCount = openBySkill.get(tag) ?? 0;
@@ -496,7 +557,7 @@ export function CareerLogModal({
             ? `${stats.daysSinceStudied}d idle`
             : null;
       result.set(tag, {
-        mastery: stats.masteryPercent ?? 0,
+        mastery: stats.masteryPercent,
         openCount,
         daysUntouched: stats.daysSinceStudied,
         needsAttention: stats.needsAttention,
@@ -624,6 +685,9 @@ export function CareerLogModal({
 
   useEffect(() => {
     if (!open || !hydrated) return;
+    if (stepScrollRef.current) {
+      stepScrollRef.current.scrollTop = 0;
+    }
     const timer = window.setTimeout(() => {
       if (step === 'skill') {
         const idx = Math.max(0, localSkillTags.indexOf(activeEntry.skillTag));
@@ -974,6 +1038,7 @@ export function CareerLogModal({
           };
 
   const totalJobHuntToday = Object.values(jobHuntCounts).reduce((s, n) => s + n, 0);
+  const activeStepMeta = STEP_LIST[Math.min(currentStepIdx, STEP_LIST.length - 1)];
 
   return (
     <Dialog
@@ -981,24 +1046,33 @@ export function CareerLogModal({
       onClose={onClose}
       title="Understanding log"
       subtitle={`${goal.jobTitle} · Target ${goal.dailyTargetHours}h/day`}
-      maxWidthClass="max-w-[840px]"
+      variant="wide"
+      managedBody
     >
       {/* Screen-reader step announcements */}
       <div aria-live="polite" className="visually-hidden" data-testid="modal-step-announcement">
         {announcement}
       </div>
 
-      <div className="space-y-4 max-h-[80vh] flex flex-col" data-testid="understanding-log-modal">
-        {/* Top bar: Date selector + draft badge + mobile slim progress bar */}
+      <div
+        className="flex flex-1 min-h-0 flex-col"
+        data-testid="understanding-log-modal"
+      >
+        {/* Pinned Meta Row: Date selector + draft badge + Reset (wraps cleanly on narrow screens) */}
         <div
-          className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border px-3 py-2"
+          className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5 sm:px-6"
           style={{
             backgroundColor: 'var(--bg-canvas)',
             borderColor: 'var(--border-subtle)',
           }}
+          data-testid="modal-meta-row"
         >
-          <div className="flex flex-wrap items-center gap-2">
-            <label htmlFor="career-log-date" className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <label
+              htmlFor="career-log-date"
+              className="text-xs font-medium shrink-0"
+              style={{ color: 'var(--text-muted)' }}
+            >
               Date
             </label>
             <input
@@ -1009,24 +1083,26 @@ export function CareerLogModal({
               max={today}
               value={selectedDate}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="font-mono-num rounded-[var(--radius-control)] border px-2 py-1 text-xs"
+              className="font-mono-num rounded-[var(--radius-control)] border px-2.5 py-1.5 text-xs"
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 borderColor: 'var(--border-strong)',
               }}
             />
-            {isLate && (
-              <StatusChip variant="amber">Late entry</StatusChip>
-            )}
+            {isLate && <StatusChip variant="amber">Late entry</StatusChip>}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {draftStatus !== 'none' && (
               <span
-                className="inline-flex items-center gap-1 text-[11px]"
+                className="inline-flex items-center gap-1 text-xs"
                 style={{ color: 'var(--text-muted)' }}
               >
-                <Check className="h-3 w-3" style={{ color: 'var(--emerald-text)' }} aria-hidden="true" />
+                <Check
+                  className="h-3.5 w-3.5 shrink-0"
+                  style={{ color: 'var(--emerald-text)' }}
+                  aria-hidden="true"
+                />
                 {draftStatus === 'restored' ? 'Draft restored' : 'Draft saved'}
               </span>
             )}
@@ -1034,83 +1110,286 @@ export function CareerLogModal({
               <button
                 type="button"
                 onClick={handleDiscardDraft}
-                className="compact-target inline-flex items-center gap-1 rounded-[var(--radius-control)] border px-2 py-1 text-[11px] font-medium"
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[var(--radius-control)] border px-3 py-1.5 text-xs font-medium"
                 style={{
                   backgroundColor: 'var(--bg-surface)',
                   borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-muted)',
+                  color: 'var(--text-secondary)',
                 }}
               >
-                <RotateCcw className="h-3 w-3" aria-hidden="true" />
+                <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 Reset
               </button>
             )}
           </div>
         </div>
 
-        {/* Narrow-screen slim progress bar (< md) */}
-        <div className="md:hidden space-y-1.5" data-testid="mobile-step-progress">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="font-mono-num font-semibold" style={{ color: 'var(--text-secondary)' }}>
-              {step === 'wrapup'
-                ? `Wrap-up · ${entries.length} ${entries.length === 1 ? 'topic' : 'topics'}`
-                : `Entry ${activeEntryNumber} of ${totalEntryCountDisplay} · ${STEP_LIST[currentStepIdx]?.shortLabel ?? ''}`}
-            </span>
-            {entries.length > 0 && step !== 'wrapup' && (
-              <button
-                type="button"
-                onClick={() => goToStep('wrapup', 1)}
-                className="compact-target text-[11px] font-semibold underline underline-offset-2"
-                style={{ color: 'var(--accent-text)' }}
-              >
-                Review ({entries.length})
-              </button>
-            )}
-          </div>
-          <div
-            className="h-1.5 w-full overflow-hidden rounded-full"
-            style={{ backgroundColor: 'var(--track-inactive)' }}
-          >
-            <div
-              className="h-full rounded-full transition-all"
-              style={{
-                width: `${Math.min(100, ((currentStepIdx + 1) / (STEP_LIST.length + 1)) * 100)}%`,
-                backgroundColor: 'var(--accent-solid)',
-              }}
-            />
-          </div>
-        </div>
-
         {/* Locked state guard */}
         {isSelectedDateLocked ? (
-          <div
-            className="rounded-[var(--radius-card)] border p-6 text-center space-y-2"
-            style={{
-              backgroundColor: 'var(--bg-canvas)',
-              borderColor: 'var(--border-subtle)',
-            }}
-          >
-            <Lock className="h-6 w-6 mx-auto" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
-            <p className="text-sm font-semibold">
-              {formatDateWithYear(selectedDate)} is already saved and sealed
-            </p>
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              Choose an open date above, or use &ldquo;Sealed · Lower rating / trim time&rdquo; on the Career page to adjust this day downward.
-            </p>
-          </div>
-        ) : (
-          /* Main Split Body: 230px Left Rail (md+) + Step Card Area */
-          <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 grid grid-cols-1 md:grid-cols-[230px_minmax(0,1fr)] gap-5">
-            {/* Desktop 230px Left Rail */}
-            <aside
-              aria-label="Log entry progress"
-              className="hidden md:flex flex-col gap-4 rounded-[var(--radius-card)] border p-4 self-start"
+          <div className="flex flex-1 items-center justify-center p-4 sm:p-6">
+            <div
+              className="w-full max-w-md rounded-[var(--radius-card)] border p-6 text-center space-y-2"
               style={{
                 backgroundColor: 'var(--bg-canvas)',
                 borderColor: 'var(--border-subtle)',
               }}
             >
-              <div className="space-y-0.5">
+              <Lock
+                className="h-6 w-6 mx-auto"
+                style={{ color: 'var(--text-muted)' }}
+                aria-hidden="true"
+              />
+              <p className="text-sm font-semibold">
+                {formatDateWithYear(selectedDate)} is already saved and sealed
+              </p>
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                Choose an open date above, or use &ldquo;Sealed · Lower rating / trim time&rdquo; on the Career page to adjust this day downward.
+              </p>
+            </div>
+          </div>
+        ) : (
+          /* Responsive Container-Queried Body: 232px Rail (desktop) / Horizontal Stepper (tablet) / Slim Bar (phone) */
+          <div className="ul-body px-4 pt-3 pb-0 sm:px-6 sm:pt-4">
+            {/* Tablet Horizontal Stepper (640–859px / container 560–779px) */}
+            <div className="ul-tablet-stepper" data-testid="tablet-step-progress">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <ol
+                  className="flex flex-wrap items-center gap-1.5"
+                  aria-label="Entry steps"
+                >
+                  {STEP_LIST.map((s, idx) => {
+                    const isCurrent = step === s.id;
+                    const isDone = step === 'wrapup' || idx < currentStepIdx;
+                    const canJump = isDone && step !== 'wrapup';
+                    return (
+                      <li key={s.id} className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={!canJump}
+                          onClick={() => canJump && goToStep(s.id, -1)}
+                          className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[var(--radius-chip)] border px-2.5 py-1 text-xs font-medium transition-colors disabled:cursor-default"
+                          style={{
+                            backgroundColor: isCurrent
+                              ? 'var(--accent-soft)'
+                              : isDone
+                                ? 'var(--emerald-soft)'
+                                : 'var(--bg-canvas)',
+                            borderColor: isCurrent
+                              ? 'var(--accent-solid)'
+                              : 'var(--border-subtle)',
+                            color: isCurrent
+                              ? 'var(--accent-text)'
+                              : isDone
+                                ? 'var(--emerald-text)'
+                                : 'var(--text-muted)',
+                          }}
+                        >
+                          <span className="font-mono-num font-bold">
+                            {isDone ? (
+                              <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                            ) : (
+                              idx + 1
+                            )}
+                          </span>
+                          {isCurrent && <span>{s.label}</span>}
+                        </button>
+                      </li>
+                    );
+                  })}
+                  {step === 'wrapup' && (
+                    <li>
+                      <StatusChip variant="brand">Wrap-up</StatusChip>
+                    </li>
+                  )}
+                </ol>
+
+                {entries.length > 0 && (
+                  <button
+                    type="button"
+                    aria-expanded={savedSummaryOpen}
+                    onClick={() => setSavedSummaryOpen((o) => !o)}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-[var(--radius-chip)] border px-3 py-1 text-xs font-semibold"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      borderColor: 'var(--border-strong)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    <span>Saved today ({entries.length})</span>
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 transition-transform ${savedSummaryOpen ? 'rotate-180' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                )}
+              </div>
+
+              {savedSummaryOpen && entries.length > 0 && (
+                <div
+                  className="flex flex-wrap gap-2 rounded-[var(--radius-control)] border p-2.5"
+                  style={{
+                    backgroundColor: 'var(--bg-canvas)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  {entries.map((entry) => (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      onClick={() => {
+                        setSavedSummaryOpen(false);
+                        handleEditSavedEntry(entry);
+                      }}
+                      className="inline-flex items-center gap-2 rounded-[var(--radius-control)] border px-2.5 py-1.5 text-xs"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
+                      <span className="font-semibold break-words">{entry.topic}</span>
+                      <span className="font-mono-num" style={{ color: 'var(--text-muted)' }}>
+                        {entry.rating}/5 · {entry.minutes}m
+                      </span>
+                    </button>
+                  ))}
+                  {step !== 'wrapup' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSavedSummaryOpen(false);
+                        goToStep('wrapup', 1);
+                      }}
+                      className="inline-flex items-center rounded-[var(--radius-control)] px-2.5 py-1.5 text-xs font-semibold"
+                      style={{ color: 'var(--accent-text)' }}
+                    >
+                      Go to wrap-up →
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Phone Slim 4-Segment Progress Bar (< 640px / container < 560px) */}
+            <div className="ul-phone-progress" data-testid="mobile-step-progress">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span
+                  className="font-semibold"
+                  style={{ color: 'var(--text-primary)' }}
+                >
+                  {step === 'wrapup'
+                    ? `Wrap-up · ${entries.length} ${entries.length === 1 ? 'topic' : 'topics'}`
+                    : `Step ${currentStepIdx + 1} of ${STEP_LIST.length}: ${activeStepMeta?.label ?? ''}`}
+                </span>
+                {entries.length > 0 && (
+                  <button
+                    type="button"
+                    aria-expanded={savedSummaryOpen}
+                    data-testid="phone-saved-summary-chip"
+                    onClick={() => setSavedSummaryOpen((o) => !o)}
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-[var(--radius-chip)] border px-2.5 py-1 text-xs font-semibold"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      borderColor: 'var(--border-strong)',
+                      color: 'var(--accent-text)',
+                    }}
+                  >
+                    <span>Saved today ({entries.length})</span>
+                    <ChevronDown
+                      className={`h-3.5 w-3.5 transition-transform ${savedSummaryOpen ? 'rotate-180' : ''}`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                )}
+              </div>
+
+              <div
+                className="grid grid-cols-4 gap-1.5"
+                role="progressbar"
+                aria-valuemin={1}
+                aria-valuemax={STEP_LIST.length}
+                aria-valuenow={Math.min(STEP_LIST.length, currentStepIdx + 1)}
+                aria-label="Understanding log step progress"
+              >
+                {STEP_LIST.map((s, idx) => {
+                  const active = step === 'wrapup' || idx <= currentStepIdx;
+                  return (
+                    <span
+                      key={s.id}
+                      className="h-1.5 rounded-full transition-colors"
+                      style={{
+                        backgroundColor: active
+                          ? 'var(--accent-solid)'
+                          : 'var(--track-inactive)',
+                      }}
+                    />
+                  );
+                })}
+              </div>
+
+              {savedSummaryOpen && entries.length > 0 && (
+                <div
+                  className="space-y-1.5 rounded-[var(--radius-control)] border p-2.5"
+                  style={{
+                    backgroundColor: 'var(--bg-canvas)',
+                    borderColor: 'var(--border-subtle)',
+                  }}
+                >
+                  {entries.map((entry) => (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      onClick={() => {
+                        setSavedSummaryOpen(false);
+                        handleEditSavedEntry(entry);
+                      }}
+                      className="flex w-full items-center justify-between gap-2 rounded-[var(--radius-control)] border px-3 py-2 text-left text-xs"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
+                      <span className="min-w-0 flex-1 font-semibold break-words">
+                        {entry.topic}
+                      </span>
+                      <span
+                        className="font-mono-num shrink-0"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        {entry.rating}/5 · {entry.minutes}m
+                      </span>
+                    </button>
+                  ))}
+                  {step !== 'wrapup' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSavedSummaryOpen(false);
+                        goToStep('wrapup', 1);
+                      }}
+                      className="w-full rounded-[var(--radius-control)] border px-3 py-2 text-xs font-semibold"
+                      style={{
+                        backgroundColor: 'var(--accent-soft)',
+                        borderColor: 'var(--accent-solid)',
+                        color: 'var(--accent-text)',
+                      }}
+                    >
+                      Review &amp; wrap up ({entries.length})
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Desktop 232px Left Rail (fixed height column, never clips header) */}
+            <aside
+              aria-label="Log entry progress"
+              className="ul-rail gap-4 rounded-[var(--radius-card)] border p-4 mb-3"
+              style={{
+                backgroundColor: 'var(--bg-canvas)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <div className="space-y-0.5 shrink-0">
                 <div
                   className="font-mono-num text-[11px] font-semibold uppercase tracking-wider"
                   style={{ color: 'var(--text-muted)' }}
@@ -1121,14 +1400,17 @@ export function CareerLogModal({
                     : `ENTRY ${activeEntryNumber} OF ${totalEntryCountDisplay}`}
                 </div>
                 {activeEntry.skillTag && step !== 'wrapup' && (
-                  <div className="text-xs font-medium truncate" style={{ color: 'var(--text-secondary)' }}>
+                  <div
+                    className="text-xs font-medium break-words"
+                    style={{ color: 'var(--text-secondary)' }}
+                  >
                     {activeEntry.skillTag}
                   </div>
                 )}
               </div>
 
               {/* Vertical Stepper */}
-              <ol className="space-y-1.5" aria-label="Entry steps">
+              <ol className="space-y-1.5 shrink-0" aria-label="Entry steps">
                 {STEP_LIST.map((s, idx) => {
                   const isCurrent = step === s.id;
                   const isDone = step === 'wrapup' || idx < currentStepIdx;
@@ -1139,7 +1421,7 @@ export function CareerLogModal({
                         type="button"
                         disabled={!canJump}
                         onClick={() => canJump && goToStep(s.id, -1)}
-                        className="compact-target flex w-full items-center gap-2.5 rounded-[var(--radius-control)] px-2.5 py-2 text-left text-xs font-medium transition-colors disabled:cursor-default"
+                        className="compact-target flex w-full items-center gap-2.5 rounded-[var(--radius-control)] border px-2.5 py-2 text-left text-xs font-medium transition-colors disabled:cursor-default"
                         style={{
                           backgroundColor: isCurrent ? 'var(--bg-elevated)' : 'transparent',
                           borderColor: isCurrent ? 'var(--border-subtle)' : 'transparent',
@@ -1176,8 +1458,11 @@ export function CareerLogModal({
 
               {/* Saved Today Mini Cards */}
               {entries.length > 0 && (
-                <div className="space-y-2 border-t pt-3" style={{ borderColor: 'var(--border-subtle)' }}>
-                  <div className="flex items-center justify-between">
+                <div
+                  className="space-y-2 border-t pt-3 min-h-0 flex-1"
+                  style={{ borderColor: 'var(--border-subtle)' }}
+                >
+                  <div className="flex items-center justify-between gap-2">
                     <span
                       className="text-[11px] font-semibold uppercase tracking-wide"
                       style={{ color: 'var(--text-muted)' }}
@@ -1213,8 +1498,10 @@ export function CareerLogModal({
                                 : 'var(--border-subtle)',
                           }}
                         >
-                          <div className="flex items-center justify-between gap-1 text-[11px]">
-                            <span className="font-semibold truncate">{entry.topic}</span>
+                          <div className="flex items-start justify-between gap-1.5 text-[11px]">
+                            <span className="font-semibold break-words min-w-0">
+                              {entry.topic}
+                            </span>
                             <span
                               className="font-mono-num shrink-0"
                               style={{ color: 'var(--text-muted)' }}
@@ -1222,9 +1509,12 @@ export function CareerLogModal({
                               {entry.minutes}m
                             </span>
                           </div>
-                          <div className="mt-0.5 flex items-center justify-between text-[10px]" style={{ color: 'var(--text-muted)' }}>
-                            <span className="truncate">{entry.skillTag}</span>
-                            <span className="font-mono-num font-semibold">
+                          <div
+                            className="mt-0.5 flex items-center justify-between gap-1 text-[10px]"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
+                            <span className="truncate min-w-0">{entry.skillTag}</span>
+                            <span className="font-mono-num font-semibold shrink-0">
                               {entry.rating}/5 · {APP_CONFIG.understandingLog.ratings[entry.rating].word}
                             </span>
                           </div>
@@ -1236,26 +1526,31 @@ export function CareerLogModal({
               )}
             </aside>
 
-            {/* Active Step Card */}
-            <div className="min-w-0 flex flex-col justify-between space-y-4">
-              {step === 'skill' && (
+            {/* Right Step Column: Scrollable Content Pane + Sticky Step Action Bar */}
+            <div className="ul-step-column">
+              <div
+                ref={stepScrollRef}
+                className="scroll-shadow-y flex-1 min-h-0 px-1.5 py-2"
+                data-testid="modal-step-scroll-pane"
+              >
+                {step === 'skill' && (
                   <motion.section
                     key="step-skill"
                     {...stepMotionProps}
-                    className="space-y-4"
+                    className="space-y-4 pb-4"
                     data-testid="step-1-skill"
                   >
                     <div>
-                      <h2 className="text-base font-semibold tracking-tight">
+                      <h2 className="nimbus-step-heading font-semibold tracking-tight">
                         Which skill did you study?
                       </h2>
                       <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-                        Pick a tile (keys 1–9 or arrow keys + Enter). Ring shows recent mastery.
+                        Pick a skill tile to continue. Ring shows recent mastery.
                       </p>
                     </div>
 
                     <div
-                      className="grid grid-cols-2 sm:grid-cols-3 gap-2.5"
+                      className="ul-skill-grid"
                       role="listbox"
                       aria-label="Study skills"
                     >
@@ -1271,12 +1566,13 @@ export function CareerLogModal({
                             type="button"
                             role="option"
                             aria-selected={selected}
+                            title={tag}
                             data-testid={`skill-tile-${idx + 1}`}
                             onClick={() => handleSelectSkillTile(tag, true)}
                             onKeyDown={(e) => handleSkillGridKeyDown(e, idx)}
                             initial={
                               motionLevel === 'full'
-                                ? { opacity: 0, scale: 0.94, y: 6 }
+                                ? { opacity: 0, scale: 0.96, y: 6 }
                                 : false
                             }
                             animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -1288,7 +1584,7 @@ export function CareerLogModal({
                                   }
                                 : { duration: 0 }
                             }
-                            className="btn-tactile relative flex min-h-[108px] flex-col justify-between rounded-[var(--radius-card)] border p-3 text-left transition-colors"
+                            className="btn-tactile relative flex min-h-[112px] flex-col justify-between gap-2 rounded-[var(--radius-card)] border p-3 text-left transition-colors"
                             style={{
                               backgroundColor: selected
                                 ? 'var(--bg-elevated)'
@@ -1297,39 +1593,49 @@ export function CareerLogModal({
                                 ? 'var(--accent-solid)'
                                 : 'var(--border-subtle)',
                               boxShadow: selected
-                                ? '0 0 0 2px color-mix(in srgb, var(--accent-solid) 24%, transparent)'
+                                ? '0 0 0 2px color-mix(in srgb, var(--accent-solid) 28%, transparent)'
                                 : 'none',
                             }}
                           >
-                            {/* Top Row: Pastel Icon + Mastery Ring / Check */}
-                            <div className="flex items-start justify-between gap-2 w-full">
-                              <SkillIconBadge skillTag={tag} size="sm" />
-                              <div className="flex items-center gap-1">
-                                <MasteryMiniRing percent={meta?.mastery ?? 0} />
-                                {selected && (
-                                  <span
-                                    aria-hidden="true"
-                                    className="inline-flex h-5 w-5 items-center justify-center rounded-full"
-                                    style={{
-                                      backgroundColor: 'var(--brand-fill-white)',
-                                      color: '#FFFFFF',
-                                    }}
-                                  >
-                                    <Check className="h-3 w-3" />
-                                  </span>
-                                )}
-                              </div>
+                            {/* Selected check badge: 8px inset inside tile, never clipped */}
+                            {selected && (
+                              <span
+                                aria-hidden="true"
+                                data-testid="skill-tile-selected-badge"
+                                className="absolute top-2 right-2 inline-flex h-5 w-5 items-center justify-center rounded-full"
+                                style={{
+                                  backgroundColor: 'var(--brand-fill-white)',
+                                  color: '#FFFFFF',
+                                }}
+                              >
+                                <Check className="h-3 w-3" />
+                              </span>
+                            )}
+
+                            {/* Top Row: 44px Pastel Icon + Mastery Ring (dashed "New" when unrated) */}
+                            <div className="flex items-start justify-between gap-2 w-full pr-6">
+                              <SkillIconBadge skillTag={tag} size="lg" />
+                              <MasteryMiniRing percent={meta?.mastery ?? null} />
                             </div>
 
-                            {/* Bottom Row: Skill Name + Optional Attention Chip + Shortcut Key */}
-                            <div className="mt-2 space-y-1 w-full">
-                              <div className="flex items-center justify-between gap-1">
-                                <span className="text-xs font-semibold truncate">
-                                  {tag}
+                            {/* Bottom Row: Full wrapping skill name (never ellipsis) + fine-pointer key hint */}
+                            <div className="space-y-1.5 w-full min-w-0">
+                              <div className="flex items-end justify-between gap-1.5 min-w-0">
+                                <span
+                                  data-testid={`skill-tile-name-${idx + 1}`}
+                                  className="text-[13px] font-semibold leading-snug break-words min-w-0"
+                                  style={{ overflowWrap: 'break-word' }}
+                                >
+                                  {formatSkillLabel(tag)}
                                 </span>
                                 {idx < 9 && (
                                   <kbd
-                                    className="font-mono-num text-[10px] opacity-60 shrink-0"
+                                    className="fine-pointer-only font-mono-num h-5 min-w-[20px] items-center justify-center rounded border px-1 text-[10px] shrink-0"
+                                    style={{
+                                      backgroundColor: 'var(--bg-canvas)',
+                                      borderColor: 'var(--border-subtle)',
+                                      color: 'var(--text-muted)',
+                                    }}
                                     aria-hidden="true"
                                   >
                                     {idx + 1}
@@ -1338,7 +1644,7 @@ export function CareerLogModal({
                               </div>
                               {meta?.attentionText && (
                                 <span
-                                  className="inline-block rounded-[var(--radius-chip)] px-1.5 py-0.5 text-[10px] font-semibold"
+                                  className="inline-block rounded-[var(--radius-chip)] px-2 py-0.5 text-[10px] font-semibold"
                                   style={{
                                     backgroundColor: 'var(--amber-soft)',
                                     color: 'var(--amber-text)',
@@ -1352,74 +1658,86 @@ export function CareerLogModal({
                         );
                       })}
 
-                      {/* Dashed "+ New skill" Tile */}
-                      {localSkillTags.length < APP_CONFIG.defaults.maxSkillTags && (
-                        addingSkill ? (
+                      {/* Dashed "+ New skill" Tile / Full-Width Inline Form */}
+                      {localSkillTags.length < APP_CONFIG.defaults.maxSkillTags &&
+                        (addingSkill ? (
                           <div
-                            className="flex min-h-[108px] flex-col justify-between rounded-[var(--radius-card)] border border-dashed p-3 space-y-2"
+                            data-testid="new-skill-inline-form"
+                            className="col-span-full rounded-[var(--radius-card)] border border-dashed p-4 space-y-3"
                             style={{
                               backgroundColor: 'var(--bg-canvas)',
                               borderColor: 'var(--accent-solid)',
                             }}
                           >
-                            <label htmlFor="new-skill-inline-input" className="text-[11px] font-semibold">
-                              New skill
+                            <label
+                              htmlFor="new-skill-inline-input"
+                              className="block text-xs font-semibold"
+                            >
+                              Add a new skill tag ({localSkillTags.length} / {APP_CONFIG.defaults.maxSkillTags})
                             </label>
-                            <input
-                              ref={newSkillInputRef}
-                              id="new-skill-inline-input"
-                              type="text"
-                              maxLength={40}
-                              value={newSkillText}
-                              aria-describedby={newSkillError ? newSkillErrId : undefined}
-                              onChange={(e) => {
-                                setNewSkillText(e.target.value);
-                                setNewSkillError(null);
-                              }}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                  e.preventDefault();
-                                  void handleAddInlineSkill();
-                                } else if (e.key === 'Escape') {
-                                  e.stopPropagation();
-                                  setAddingSkill(false);
-                                }
-                              }}
-                              placeholder="e.g. Kubernetes"
-                              className="w-full rounded-[var(--radius-control)] border px-2 py-1 text-xs"
-                              style={{
-                                backgroundColor: 'var(--bg-surface)',
-                                borderColor: 'var(--border-strong)',
-                              }}
-                            />
+                            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                              <input
+                                ref={newSkillInputRef}
+                                id="new-skill-inline-input"
+                                type="text"
+                                maxLength={40}
+                                value={newSkillText}
+                                aria-describedby={newSkillError ? newSkillErrId : undefined}
+                                onChange={(e) => {
+                                  setNewSkillText(e.target.value);
+                                  setNewSkillError(null);
+                                }}
+                                onKeyDown={(e) => {
+                                  if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    void handleAddInlineSkill();
+                                  } else if (e.key === 'Escape') {
+                                    e.stopPropagation();
+                                    setAddingSkill(false);
+                                  }
+                                }}
+                                placeholder="e.g. Kubernetes"
+                                className="w-full min-w-0 flex-1 min-h-[44px] rounded-[var(--radius-control)] border px-3 py-2 text-sm"
+                                style={{
+                                  backgroundColor: 'var(--bg-surface)',
+                                  borderColor: 'var(--border-strong)',
+                                }}
+                              />
+                              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => void handleAddInlineSkill()}
+                                  className="btn-ink btn-tactile inline-flex min-h-[44px] flex-1 sm:flex-initial items-center justify-center px-4 py-2 text-xs font-semibold"
+                                >
+                                  Add skill
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAddingSkill(false);
+                                    setNewSkillError(null);
+                                  }}
+                                  className="inline-flex min-h-[44px] flex-1 sm:flex-initial items-center justify-center rounded-[var(--radius-control)] border px-3.5 py-2 text-xs font-medium"
+                                  style={{
+                                    backgroundColor: 'var(--bg-surface)',
+                                    borderColor: 'var(--border-strong)',
+                                    color: 'var(--text-secondary)',
+                                  }}
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </div>
                             {newSkillError && (
-                              <span id={newSkillErrId} className="text-[10px]" style={{ color: 'var(--crimson-text)' }}>
+                              <span
+                                id={newSkillErrId}
+                                role="alert"
+                                className="block text-xs font-medium"
+                                style={{ color: 'var(--crimson-text)' }}
+                              >
                                 {newSkillError}
                               </span>
                             )}
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => void handleAddInlineSkill()}
-                                className="compact-target btn-ink flex-1 px-2 py-1 text-[11px] font-semibold"
-                              >
-                                Add
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setAddingSkill(false);
-                                  setNewSkillError(null);
-                                }}
-                                className="compact-target rounded-[var(--radius-control)] border px-2 py-1 text-[11px]"
-                                style={{
-                                  borderColor: 'var(--border-subtle)',
-                                  color: 'var(--text-muted)',
-                                }}
-                              >
-                                Cancel
-                              </button>
-                            </div>
                           </div>
                         ) : (
                           <button
@@ -1429,7 +1747,7 @@ export function CareerLogModal({
                               setAddingSkill(true);
                               window.setTimeout(() => newSkillInputRef.current?.focus(), 20);
                             }}
-                            className="flex min-h-[108px] flex-col items-center justify-center gap-1.5 rounded-[var(--radius-card)] border border-dashed p-3 text-center transition-colors hover:opacity-90"
+                            className="flex min-h-[112px] flex-col items-center justify-center gap-1.5 rounded-[var(--radius-card)] border border-dashed p-3 text-center transition-colors hover:opacity-90"
                             style={{
                               backgroundColor: 'var(--bg-canvas)',
                               borderColor: 'var(--border-strong)',
@@ -1437,28 +1755,42 @@ export function CareerLogModal({
                             }}
                           >
                             <Plus className="h-5 w-5" aria-hidden="true" />
-                            <span className="text-xs font-semibold">New skill</span>
-                            <span className="text-[10px]" style={{ color: 'var(--text-muted)' }}>
+                            <span className="text-xs font-semibold">+ New skill</span>
+                            <span
+                              className="font-mono-num text-[11px]"
+                              style={{ color: 'var(--text-muted)' }}
+                            >
                               {localSkillTags.length} / {APP_CONFIG.defaults.maxSkillTags}
                             </span>
                           </button>
-                        )
-                      )}
+                        ))}
                     </div>
 
-                    {/* Rest Token Option (only when no entries yet) */}
+                    {/* Rest Token Card (normal block below grid with bottom padding, never clipped) */}
                     {entries.length === 0 && (
                       <div
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-control)] border px-3 py-2.5"
+                        data-testid="step1-rest-day-card"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border px-4 py-3"
                         style={{
                           backgroundColor: 'var(--bg-canvas)',
                           borderColor: 'var(--border-subtle)',
                         }}
                       >
-                        <div className="flex items-center gap-2 text-xs" style={{ color: 'var(--text-secondary)' }}>
-                          <Coffee className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+                        <div
+                          className="flex items-center gap-2 text-xs min-w-0 flex-1"
+                          style={{ color: 'var(--text-secondary)' }}
+                        >
+                          <Coffee
+                            className="h-4 w-4 shrink-0"
+                            style={{ color: 'var(--text-muted)' }}
+                            aria-hidden="true"
+                          />
                           <span>
-                            Taking a planned rest day? ({restStatus.isStrictMode ? 'Strict: 0 tokens' : `${restStatus.remaining}/${restStatus.quota} tokens left`})
+                            Taking a planned rest day? (
+                            {restStatus.isStrictMode
+                              ? 'Strict: 0 tokens'
+                              : `${restStatus.remaining}/${restStatus.quota} tokens left`}
+                            )
                           </span>
                         </div>
                         <button
@@ -1466,7 +1798,7 @@ export function CareerLogModal({
                           disabled={!restStatus.canUseRest || saving}
                           onClick={handleUseRestToken}
                           data-testid="use-rest-token-step1"
-                          className="min-h-[36px] rounded-[var(--radius-control)] border px-3 py-1.5 text-xs font-medium disabled:opacity-40"
+                          className="min-h-[44px] shrink-0 rounded-[var(--radius-control)] border px-3.5 py-2 text-xs font-medium disabled:opacity-40"
                           style={{
                             backgroundColor: 'var(--bg-surface)',
                             borderColor: 'var(--border-strong)',
@@ -1483,14 +1815,17 @@ export function CareerLogModal({
                   <motion.section
                     key="step-topic"
                     {...stepMotionProps}
-                    className="space-y-4"
+                    className="space-y-4 pb-4"
                     data-testid="step-2-topic"
                   >
                     <div>
-                      <div className="flex items-center gap-2 text-xs font-medium mb-1" style={{ color: 'var(--accent-text)' }}>
+                      <div
+                        className="flex items-center gap-2 text-xs font-semibold mb-1"
+                        style={{ color: 'var(--accent-text)' }}
+                      >
                         <span>{activeEntry.skillTag}</span>
                       </div>
-                      <h2 className="text-base font-semibold tracking-tight">
+                      <h2 className="nimbus-step-heading font-semibold tracking-tight">
                         What did you learn?
                       </h2>
                       <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -1498,7 +1833,7 @@ export function CareerLogModal({
                       </p>
                     </div>
 
-                    <div className="space-y-1.5">
+                    <div className="space-y-2 p-0.5">
                       <label htmlFor="understanding-topic-input" className="sr-only">
                         Topic studied
                       </label>
@@ -1527,27 +1862,35 @@ export function CareerLogModal({
                             handleAdvanceFromTopic();
                           }
                         }}
-                        placeholder="e.g. VPC route tables and NAT gateway"
-                        className="w-full min-h-[44px] rounded-[var(--radius-control)] border px-3 py-2.5 text-sm"
+                        placeholder="e.g. NAT gateways"
+                        className="w-full min-w-0 min-h-[44px] rounded-[var(--radius-control)] border px-3.5 py-2.5 text-sm"
                         style={{
                           backgroundColor: 'var(--bg-surface)',
                           borderColor: stepError ? 'var(--crimson-solid)' : 'var(--border-strong)',
                         }}
                       />
-                      <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                        <span>
+                      <div
+                        className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs"
+                        style={{ color: 'var(--text-muted)' }}
+                      >
+                        <span className="min-w-0 flex-1">
                           {activeEntry.focusTopicId
                             ? 'Linked to yesterday’s focus topic'
                             : activeEntry.openQuestionId
                               ? 'Linked to an open question'
                               : 'Matches topics across days automatically'}
                         </span>
-                        <span className="font-mono-num">
+                        <span className="font-mono-num shrink-0 whitespace-nowrap">
                           {activeEntry.topic.trim().length}/{APP_CONFIG.understandingLog.topicMaxChars}
                         </span>
                       </div>
                       {stepError && (
-                        <p id={topicErrId} role="alert" className="text-xs font-medium" style={{ color: 'var(--crimson-text)' }}>
+                        <p
+                          id={topicErrId}
+                          role="alert"
+                          className="text-xs font-medium"
+                          style={{ color: 'var(--crimson-text)' }}
+                        >
                           {stepError}
                         </p>
                       )}
@@ -1557,10 +1900,13 @@ export function CareerLogModal({
                     <div className="space-y-3">
                       {yesterdayFocusTopics.length > 0 && (
                         <div className="space-y-1.5">
-                          <div className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--text-muted)' }}>
+                          <div
+                            className="text-[11px] font-semibold uppercase tracking-wide"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
                             Focus topics from yesterday
                           </div>
-                          <div className="flex flex-wrap gap-1.5">
+                          <div className="flex flex-wrap gap-2">
                             {yesterdayFocusTopics.map((ft) => (
                               <button
                                 key={ft.id}
@@ -1575,7 +1921,7 @@ export function CareerLogModal({
                                     openQuestionId: undefined,
                                   }));
                                 }}
-                                className="min-h-[36px] rounded-[var(--radius-chip)] border px-3 py-1 text-xs font-medium transition-colors"
+                                className="min-h-[40px] rounded-[var(--radius-chip)] border px-3 py-1.5 text-xs font-medium text-left break-words transition-colors"
                                 style={{
                                   backgroundColor:
                                     activeEntry.focusTopicId === ft.id
@@ -1600,10 +1946,13 @@ export function CareerLogModal({
 
                       {skillOpenQuestions.length > 0 && (
                         <div className="space-y-1.5">
-                          <div className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--amber-text)' }}>
+                          <div
+                            className="text-[11px] font-semibold uppercase tracking-wide"
+                            style={{ color: 'var(--amber-text)' }}
+                          >
                             Open questions in {activeEntry.skillTag}
                           </div>
-                          <div className="flex flex-wrap gap-1.5">
+                          <div className="flex flex-wrap gap-2">
                             {skillOpenQuestions.map((oq) => (
                               <button
                                 key={oq.id}
@@ -1618,7 +1967,7 @@ export function CareerLogModal({
                                     focusTopicId: undefined,
                                   }));
                                 }}
-                                className="min-h-[36px] rounded-[var(--radius-chip)] border px-3 py-1 text-xs font-medium transition-colors"
+                                className="min-h-[40px] rounded-[var(--radius-chip)] border px-3 py-1.5 text-xs font-medium text-left break-words transition-colors"
                                 style={{
                                   backgroundColor:
                                     activeEntry.openQuestionId === oq.id
@@ -1643,10 +1992,13 @@ export function CareerLogModal({
 
                       {recentSkillTopics.length > 0 && (
                         <div className="space-y-1.5">
-                          <div className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--text-muted)' }}>
+                          <div
+                            className="text-[11px] font-semibold uppercase tracking-wide"
+                            style={{ color: 'var(--text-muted)' }}
+                          >
                             Recent in {activeEntry.skillTag}
                           </div>
-                          <div className="flex flex-wrap gap-1.5">
+                          <div className="flex flex-wrap gap-2">
                             {recentSkillTopics.map((topic) => (
                               <button
                                 key={topic}
@@ -1660,7 +2012,7 @@ export function CareerLogModal({
                                     openQuestionId: undefined,
                                   }));
                                 }}
-                                className="min-h-[36px] rounded-[var(--radius-chip)] border px-3 py-1 text-xs font-medium transition-colors"
+                                className="min-h-[40px] rounded-[var(--radius-chip)] border px-3 py-1.5 text-xs font-medium text-left break-words transition-colors"
                                 style={{
                                   backgroundColor: 'var(--bg-surface)',
                                   borderColor: 'var(--border-subtle)',
@@ -1674,31 +2026,6 @@ export function CareerLogModal({
                         </div>
                       )}
                     </div>
-
-                    <div className="flex items-center justify-between pt-2">
-                      <button
-                        type="button"
-                        onClick={() => goToStep('skill', -1)}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-control)] border px-3.5 py-2 text-xs font-medium"
-                        style={{
-                          backgroundColor: 'var(--bg-surface)',
-                          borderColor: 'var(--border-subtle)',
-                          color: 'var(--text-secondary)',
-                        }}
-                      >
-                        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                        Back
-                      </button>
-                      <button
-                        type="button"
-                        data-testid="next-to-understanding"
-                        onClick={handleAdvanceFromTopic}
-                        className="btn-ink btn-tactile inline-flex min-h-[44px] items-center gap-1.5 px-4 py-2 text-xs font-semibold"
-                      >
-                        Rate understanding
-                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    </div>
                   </motion.section>
                 )}
 
@@ -1706,11 +2033,11 @@ export function CareerLogModal({
                   <motion.section
                     key="step-understanding"
                     {...stepMotionProps}
-                    className="space-y-4"
+                    className="space-y-4 pb-4"
                     data-testid="step-3-understanding"
                   >
                     <div>
-                      <h2 className="text-base font-semibold tracking-tight">
+                      <h2 className="nimbus-step-heading font-semibold tracking-tight break-words">
                         How well do you understand {activeEntry.topic}?
                       </h2>
                       <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -1721,8 +2048,8 @@ export function CareerLogModal({
                     <Suspense
                       fallback={
                         <div className="space-y-3 py-4">
-                          <Skeleton className="h-[172px] w-full max-w-[300px] mx-auto" />
-                          <Skeleton className="h-14 w-full" />
+                          <Skeleton className="h-[190px] w-full max-w-[360px] mx-auto" />
+                          <Skeleton className="h-16 w-full" />
                         </div>
                       }
                     >
@@ -1746,7 +2073,10 @@ export function CareerLogModal({
                         }}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <label htmlFor="entry-unclear-input" className="text-xs font-semibold">
+                          <label
+                            htmlFor="entry-unclear-input"
+                            className="text-xs font-semibold min-w-0"
+                          >
                             What is unclear? (at least {APP_CONFIG.understandingLog.unclearMinWords} words)
                           </label>
                           <button
@@ -1759,7 +2089,7 @@ export function CareerLogModal({
                                 unclearText: APP_CONFIG.understandingLog.defaultUnclearChipText,
                               }));
                             }}
-                            className="compact-target rounded-[var(--radius-chip)] border px-2.5 py-1 text-[11px] font-medium"
+                            className="min-h-[36px] shrink-0 rounded-[var(--radius-chip)] border px-3 py-1 text-xs font-medium"
                             style={{
                               backgroundColor: 'var(--bg-surface)',
                               borderColor: 'var(--border-strong)',
@@ -1780,16 +2110,24 @@ export function CareerLogModal({
                             setStepError(null);
                             setActiveEntry((prev) => ({ ...prev, unclearText: e.target.value }));
                           }}
-                          placeholder="e.g. Why the private subnet needs a NAT gateway instead of an IGW"
-                          className="w-full min-h-[44px] rounded-[var(--radius-control)] border px-3 py-2 text-xs"
+                          placeholder="e.g. Why the private subnet needs a NAT gateway"
+                          className="w-full min-w-0 min-h-[44px] rounded-[var(--radius-control)] border px-3 py-2 text-sm"
                           style={{
                             backgroundColor: 'var(--bg-surface)',
                             borderColor: stepError ? 'var(--crimson-solid)' : 'var(--border-strong)',
                           }}
                         />
-                        <div className="flex items-center justify-between text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                          <span>Creates an Open question you can revisit tomorrow.</span>
-                          <span className="font-mono-num">
+                        <div
+                          className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
+                          <span data-testid="followup-helper" className="min-w-0 flex-1">
+                            Creates an Open question you can revisit tomorrow.
+                          </span>
+                          <span
+                            data-testid="followup-counter"
+                            className="font-mono-num shrink-0 whitespace-nowrap"
+                          >
                             {countWords(activeEntry.unclearText)} / {APP_CONFIG.understandingLog.unclearMinWords}+ words
                           </span>
                         </div>
@@ -1805,11 +2143,19 @@ export function CareerLogModal({
                         }}
                       >
                         <div className="space-y-1.5">
-                          <div className="flex items-center justify-between gap-2">
-                            <label htmlFor="entry-explanation-input" className="text-xs font-semibold">
+                          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                            <label
+                              htmlFor="entry-explanation-input"
+                              data-testid="followup-helper"
+                              className="text-xs font-semibold min-w-0 flex-1"
+                            >
                               Explain it in one sentence in your own words
                             </label>
-                            <span className="font-mono-num text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                            <span
+                              data-testid="followup-counter"
+                              className="font-mono-num shrink-0 whitespace-nowrap text-xs"
+                              style={{ color: 'var(--text-muted)' }}
+                            >
                               {countWords(activeEntry.explanation)} / {APP_CONFIG.understandingLog.explanationMinWords}+ words
                             </span>
                           </div>
@@ -1821,8 +2167,8 @@ export function CareerLogModal({
                             onChange={(e) =>
                               setActiveEntry((prev) => ({ ...prev, explanation: e.target.value }))
                             }
-                            placeholder="e.g. A NAT gateway sits in a public subnet so private instances can reach the internet without inbound exposure."
-                            className="w-full rounded-[var(--radius-control)] border px-3 py-2 text-xs"
+                            placeholder="e.g. A NAT gateway sits in a public subnet so private instances reach the internet safely."
+                            className="w-full min-w-0 rounded-[var(--radius-control)] border px-3 py-2 text-sm"
                             style={{
                               backgroundColor: 'var(--bg-surface)',
                               borderColor: 'var(--border-strong)',
@@ -1832,7 +2178,10 @@ export function CareerLogModal({
 
                         {activeEntry.rating === 5 && (
                           <div className="space-y-1.5">
-                            <label htmlFor="entry-proof-input" className="block text-xs font-semibold">
+                            <label
+                              htmlFor="entry-proof-input"
+                              className="block text-xs font-semibold"
+                            >
                               Proof link or short proof note (required to count as 5)
                             </label>
                             <input
@@ -1844,7 +2193,7 @@ export function CareerLogModal({
                                 setActiveEntry((prev) => ({ ...prev, proofInput: e.target.value }))
                               }
                               placeholder="https://github.com/... or short note of what you built"
-                              className="w-full min-h-[44px] rounded-[var(--radius-control)] border px-3 py-2 text-xs"
+                              className="w-full min-w-0 min-h-[44px] rounded-[var(--radius-control)] border px-3 py-2 text-sm"
                               style={{
                                 backgroundColor: 'var(--bg-surface)',
                                 borderColor: 'var(--border-strong)',
@@ -1859,48 +2208,28 @@ export function CareerLogModal({
                     {entryRatingNote && (
                       <div
                         data-testid="effective-rating-note"
-                        className="flex items-start gap-2 rounded-[var(--radius-control)] border px-3 py-2 text-xs"
+                        className="flex items-start gap-2 rounded-[var(--radius-control)] border px-3 py-2.5 text-xs"
                         style={{
                           backgroundColor: 'var(--amber-soft)',
                           borderColor: 'color-mix(in srgb, var(--amber-solid) 35%, transparent)',
                           color: 'var(--amber-text)',
                         }}
                       >
-                        <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
-                        <span>{entryRatingNote}</span>
+                        <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                        <span className="min-w-0 break-words">{entryRatingNote}</span>
                       </div>
                     )}
 
                     {stepError && (
-                      <p id={unclearErrId} role="alert" className="text-xs font-medium" style={{ color: 'var(--crimson-text)' }}>
+                      <p
+                        id={unclearErrId}
+                        role="alert"
+                        className="text-xs font-medium"
+                        style={{ color: 'var(--crimson-text)' }}
+                      >
                         {stepError}
                       </p>
                     )}
-
-                    <div className="flex items-center justify-between pt-2">
-                      <button
-                        type="button"
-                        onClick={() => goToStep('topic', -1)}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-control)] border px-3.5 py-2 text-xs font-medium"
-                        style={{
-                          backgroundColor: 'var(--bg-surface)',
-                          borderColor: 'var(--border-subtle)',
-                          color: 'var(--text-secondary)',
-                        }}
-                      >
-                        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                        Back
-                      </button>
-                      <button
-                        type="button"
-                        data-testid="next-to-time"
-                        onClick={handleAdvanceFromUnderstanding}
-                        className="btn-ink btn-tactile inline-flex min-h-[44px] items-center gap-1.5 px-4 py-2 text-xs font-semibold"
-                      >
-                        Set time
-                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                      </button>
-                    </div>
                   </motion.section>
                 )}
 
@@ -1908,11 +2237,11 @@ export function CareerLogModal({
                   <motion.section
                     key="step-time"
                     {...stepMotionProps}
-                    className="space-y-4"
+                    className="space-y-4 pb-4"
                     data-testid="step-4-time"
                   >
                     <div>
-                      <h2 className="text-base font-semibold tracking-tight">
+                      <h2 className="nimbus-step-heading font-semibold tracking-tight">
                         How long did you spend?
                       </h2>
                       <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -1920,9 +2249,15 @@ export function CareerLogModal({
                       </p>
                     </div>
 
-                    <div className="grid grid-cols-3 sm:grid-cols-6 gap-2" role="group" aria-label="Quick duration presets">
+                    <div
+                      className="flex flex-wrap gap-2 p-0.5"
+                      role="group"
+                      aria-label="Quick duration presets"
+                    >
                       {QUICK_MINUTES.map((mins) => {
-                        const selected = activeEntry.minutes === mins && activeEntry.customTimeText === String(mins);
+                        const selected =
+                          activeEntry.minutes === mins &&
+                          activeEntry.customTimeText === String(mins);
                         return (
                           <button
                             key={mins}
@@ -1937,7 +2272,7 @@ export function CareerLogModal({
                                 customTimeText: String(mins),
                               }));
                             }}
-                            className="btn-tactile min-h-[44px] rounded-[var(--radius-control)] border px-2 py-2 font-mono-num text-xs font-semibold transition-colors"
+                            className="btn-tactile min-h-[44px] min-w-[88px] flex-1 whitespace-nowrap rounded-[var(--radius-control)] border px-3 py-2 font-mono-num text-xs font-semibold transition-colors"
                             style={{
                               backgroundColor: selected ? 'var(--accent-soft)' : 'var(--bg-surface)',
                               borderColor: selected ? 'var(--accent-solid)' : 'var(--border-subtle)',
@@ -1950,8 +2285,12 @@ export function CareerLogModal({
                       })}
                     </div>
 
-                    <div className="space-y-1.5">
-                      <label htmlFor="custom-duration-input" className="block text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+                    <div className="space-y-1.5 p-0.5">
+                      <label
+                        htmlFor="custom-duration-input"
+                        className="block text-xs font-medium"
+                        style={{ color: 'var(--text-secondary)' }}
+                      >
                         Custom time (minutes or &ldquo;1h 30&rdquo;)
                       </label>
                       <input
@@ -1959,6 +2298,8 @@ export function CareerLogModal({
                         id="custom-duration-input"
                         data-testid="custom-time-input"
                         type="text"
+                        inputMode="numeric"
+                        enterKeyHint="done"
                         value={activeEntry.customTimeText}
                         aria-invalid={Boolean(stepError)}
                         aria-describedby={stepError ? timeErrId : undefined}
@@ -1979,14 +2320,19 @@ export function CareerLogModal({
                           }
                         }}
                         placeholder="e.g. 45 or 1h 30"
-                        className="font-mono-num w-full min-h-[44px] rounded-[var(--radius-control)] border px-3 py-2 text-sm"
+                        className="font-mono-num w-full min-w-0 min-h-[44px] rounded-[var(--radius-control)] border px-3.5 py-2.5 text-sm"
                         style={{
                           backgroundColor: 'var(--bg-surface)',
                           borderColor: stepError ? 'var(--crimson-solid)' : 'var(--border-strong)',
                         }}
                       />
                       {stepError && (
-                        <p id={timeErrId} role="alert" className="text-xs font-medium" style={{ color: 'var(--crimson-text)' }}>
+                        <p
+                          id={timeErrId}
+                          role="alert"
+                          className="text-xs font-medium"
+                          style={{ color: 'var(--crimson-text)' }}
+                        >
                           {stepError}
                         </p>
                       )}
@@ -1994,65 +2340,19 @@ export function CareerLogModal({
 
                     {exceedsTenHours && (
                       <div
-                        className="flex items-start gap-2 rounded-[var(--radius-control)] border px-3 py-2 text-xs"
+                        className="flex items-start gap-2 rounded-[var(--radius-control)] border px-3 py-2.5 text-xs"
                         style={{
                           backgroundColor: 'var(--amber-soft)',
                           borderColor: 'color-mix(in srgb, var(--amber-solid) 35%, transparent)',
                           color: 'var(--amber-text)',
                         }}
                       >
-                        <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                        <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                         <span>
                           Total logged time is over 10 hours ({totalMinutesPreview}m). Double-check for a typo — this never blocks saving.
                         </span>
                       </div>
                     )}
-
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
-                      <button
-                        type="button"
-                        onClick={() => goToStep('rating', -1)}
-                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-control)] border px-3.5 py-2 text-xs font-medium"
-                        style={{
-                          backgroundColor: 'var(--bg-surface)',
-                          borderColor: 'var(--border-subtle)',
-                          color: 'var(--text-secondary)',
-                        }}
-                      >
-                        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                        Back
-                      </button>
-
-                      <div className="flex flex-wrap items-center gap-2">
-                        <button
-                          type="button"
-                          data-testid="add-another-topic"
-                          disabled={
-                            !editingEntryId &&
-                            entries.length + 1 >= APP_CONFIG.understandingLog.maxEntriesPerDay
-                          }
-                          onClick={() => commitCurrentEntry('another')}
-                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-control)] border border-dashed px-3.5 py-2 text-xs font-semibold disabled:opacity-40"
-                          style={{
-                            backgroundColor: 'var(--bg-surface)',
-                            borderColor: 'var(--border-strong)',
-                            color: 'var(--text-primary)',
-                          }}
-                        >
-                          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                          Add another topic
-                        </button>
-                        <button
-                          type="button"
-                          data-testid="finish-entry"
-                          onClick={() => commitCurrentEntry('wrapup')}
-                          className="btn-ink btn-tactile inline-flex min-h-[44px] items-center gap-1.5 px-4 py-2 text-xs font-semibold"
-                        >
-                          Finish
-                          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                      </div>
-                    </div>
                   </motion.section>
                 )}
 
@@ -2060,14 +2360,14 @@ export function CareerLogModal({
                   <motion.section
                     key="step-wrapup"
                     {...stepMotionProps}
-                    className="space-y-4"
+                    className="space-y-4 pb-4"
                     data-testid="step-5-wrapup"
                   >
-                    <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <h2
                         ref={wrapupHeadingRef}
                         tabIndex={-1}
-                        className="text-base font-semibold tracking-tight outline-none"
+                        className="nimbus-step-heading font-semibold tracking-tight outline-none"
                       >
                         Wrap up today&apos;s log
                       </h2>
@@ -2079,7 +2379,7 @@ export function CareerLogModal({
                             setActiveEntry(createEmptyEntry(lastUsedSkill));
                             goToStep('skill', -1);
                           }}
-                          className="compact-target inline-flex items-center gap-1 rounded-[var(--radius-control)] border border-dashed px-2.5 py-1.5 text-xs font-medium"
+                          className="inline-flex min-h-[40px] items-center gap-1.5 rounded-[var(--radius-control)] border border-dashed px-3 py-1.5 text-xs font-medium"
                           style={{
                             backgroundColor: 'var(--bg-surface)',
                             borderColor: 'var(--border-strong)',
@@ -2096,50 +2396,58 @@ export function CareerLogModal({
                       {entries.map((entry) => (
                         <li
                           key={entry.id}
-                          className="flex items-center justify-between gap-3 rounded-[var(--radius-control)] border px-3 py-2.5"
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border px-3.5 py-2.5"
                           style={{
                             backgroundColor: 'var(--bg-surface)',
                             borderColor: 'var(--border-subtle)',
                           }}
                         >
                           <div className="min-w-0 flex-1">
-                            <div className="text-xs font-semibold truncate">{entry.topic}</div>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                            <div
+                              className="text-xs sm:text-sm font-semibold break-words"
+                              style={{ overflowWrap: 'anywhere' }}
+                            >
+                              {entry.topic}
+                            </div>
+                            <div
+                              className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs"
+                              style={{ color: 'var(--text-muted)' }}
+                            >
                               <span>{entry.skillTag}</span>
-                              <span>·</span>
+                              <span aria-hidden="true">·</span>
                               <span className="font-mono-num">
                                 {entry.rating}/5 {APP_CONFIG.understandingLog.ratings[entry.rating].word}
                               </span>
-                              <span>·</span>
+                              <span aria-hidden="true">·</span>
                               <span className="font-mono-num">{entry.minutes}m</span>
                             </div>
                           </div>
-                          <div className="flex items-center gap-1 shrink-0">
+                          <div className="flex items-center gap-1.5 shrink-0">
                             <button
                               type="button"
                               onClick={() => handleEditSavedEntry(entry)}
                               aria-label={`Edit ${entry.topic}`}
-                              className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] border"
+                              className="inline-flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] border"
                               style={{
                                 backgroundColor: 'var(--bg-canvas)',
                                 borderColor: 'var(--border-subtle)',
                                 color: 'var(--text-secondary)',
                               }}
                             >
-                              <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                              <Edit3 className="h-4 w-4" aria-hidden="true" />
                             </button>
                             <button
                               type="button"
                               onClick={() => handleDeleteSavedEntry(entry.id)}
                               aria-label={`Remove ${entry.topic}`}
-                              className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] border"
+                              className="inline-flex h-11 w-11 items-center justify-center rounded-[var(--radius-control)] border"
                               style={{
                                 backgroundColor: 'var(--bg-canvas)',
                                 borderColor: 'var(--border-subtle)',
                                 color: 'var(--text-muted)',
                               }}
                             >
-                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                              <Trash2 className="h-4 w-4" aria-hidden="true" />
                             </button>
                           </div>
                         </li>
@@ -2149,7 +2457,7 @@ export function CareerLogModal({
                     {/* Gentle note for focus topics from yesterday not studied */}
                     {unstudiedFocusTopics.length > 0 && (
                       <div
-                        className="rounded-[var(--radius-control)] border px-3 py-2.5 text-xs space-y-1"
+                        className="rounded-[var(--radius-control)] border px-3.5 py-2.5 text-xs space-y-1"
                         style={{
                           backgroundColor: 'var(--bg-canvas)',
                           borderColor: 'var(--border-subtle)',
@@ -2159,15 +2467,18 @@ export function CareerLogModal({
                         <div className="font-medium" style={{ color: 'var(--text-primary)' }}>
                           Focus topics from yesterday not studied
                         </div>
-                        <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        <p className="text-xs break-words" style={{ color: 'var(--text-muted)' }}>
                           {unstudiedFocusTopics.map((f) => f.topic).join(' · ')}
                         </p>
                       </div>
                     )}
 
                     {/* Tomorrow's one big task */}
-                    <div className="space-y-1.5">
-                      <label htmlFor="tomorrow-task-input" className="block text-xs font-semibold">
+                    <div className="space-y-1.5 p-0.5">
+                      <label
+                        htmlFor="tomorrow-task-input"
+                        className="block text-xs font-semibold"
+                      >
                         Tomorrow&apos;s one big task (optional)
                       </label>
                       <input
@@ -2176,7 +2487,7 @@ export function CareerLogModal({
                         value={tomorrowTask}
                         onChange={(e) => setTomorrowTask(e.target.value)}
                         placeholder="e.g. Deploy Terraform VPC module and verify NAT routing"
-                        className="w-full min-h-[44px] rounded-[var(--radius-control)] border px-3 py-2 text-xs"
+                        className="w-full min-w-0 min-h-[44px] rounded-[var(--radius-control)] border px-3 py-2 text-sm"
                         style={{
                           backgroundColor: 'var(--bg-surface)',
                           borderColor: 'var(--border-strong)',
@@ -2185,12 +2496,15 @@ export function CareerLogModal({
                     </div>
 
                     {/* Focus topics for tomorrow (1 to 3 optional) */}
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between text-xs">
-                        <label htmlFor="focus-topic-add" className="font-semibold">
+                    <div className="space-y-2 p-0.5">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+                        <label htmlFor="focus-topic-add" className="font-semibold min-w-0">
                           Focus topics for tomorrow (optional, up to {APP_CONFIG.understandingLog.maxFocusTopicsPerDay})
                         </label>
-                        <span className="font-mono-num text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        <span
+                          className="font-mono-num shrink-0 whitespace-nowrap"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
                           {focusTopics.length}/{APP_CONFIG.understandingLog.maxFocusTopicsPerDay}
                         </span>
                       </div>
@@ -2207,14 +2521,14 @@ export function CareerLogModal({
                                 color: 'var(--accent-text)',
                               }}
                             >
-                              <span>{ft.topic}</span>
+                              <span className="break-words">{ft.topic}</span>
                               <button
                                 type="button"
                                 aria-label={`Remove focus topic ${ft.topic}`}
                                 onClick={() =>
                                   setFocusTopics((prev) => prev.filter((f) => f.id !== ft.id))
                                 }
-                                className="compact-target opacity-80 hover:opacity-100"
+                                className="compact-target opacity-80 hover:opacity-100 px-1"
                               >
                                 ×
                               </button>
@@ -2234,7 +2548,7 @@ export function CareerLogModal({
                                     key={s.topicKey}
                                     type="button"
                                     onClick={() => handleAddFocusTopic(s.topic, s.skillTag)}
-                                    className="compact-target rounded-[var(--radius-chip)] border px-2.5 py-1 text-[11px] font-medium"
+                                    className="min-h-[36px] rounded-[var(--radius-chip)] border px-3 py-1 text-xs font-medium text-left break-words"
                                     style={{
                                       backgroundColor: 'var(--bg-canvas)',
                                       borderColor: 'var(--border-subtle)',
@@ -2246,7 +2560,7 @@ export function CareerLogModal({
                                 ))}
                             </div>
                           )}
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <input
                               id="focus-topic-add"
                               type="text"
@@ -2260,7 +2574,7 @@ export function CareerLogModal({
                                 }
                               }}
                               placeholder="Type a focus topic and press Enter"
-                              className="flex-1 min-h-[40px] rounded-[var(--radius-control)] border px-3 py-1.5 text-xs"
+                              className="flex-1 min-w-[180px] min-h-[44px] rounded-[var(--radius-control)] border px-3 py-2 text-sm"
                               style={{
                                 backgroundColor: 'var(--bg-surface)',
                                 borderColor: 'var(--border-strong)',
@@ -2269,7 +2583,7 @@ export function CareerLogModal({
                             <button
                               type="button"
                               onClick={() => handleAddFocusTopic(newFocusText)}
-                              className="min-h-[40px] rounded-[var(--radius-control)] border px-3 py-1.5 text-xs font-medium"
+                              className="min-h-[44px] shrink-0 rounded-[var(--radius-control)] border px-3.5 py-2 text-xs font-medium"
                               style={{
                                 backgroundColor: 'var(--bg-canvas)',
                                 borderColor: 'var(--border-subtle)',
@@ -2297,16 +2611,23 @@ export function CareerLogModal({
                         onClick={() => setJobHuntOpen((o) => !o)}
                         className="flex w-full min-h-[44px] items-center justify-between gap-2 px-3.5 py-2.5 text-left"
                       >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <Briefcase className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0 flex-1">
+                          <Briefcase
+                            className="h-4 w-4 shrink-0"
+                            style={{ color: 'var(--text-muted)' }}
+                            aria-hidden="true"
+                          />
                           <span className="text-xs font-semibold">Job hunt today</span>
-                          <span className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+                          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
                             Does not change today&apos;s grade
                           </span>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                           {totalJobHuntToday > 0 && (
-                            <span className="font-mono-num text-xs font-semibold" style={{ color: 'var(--accent-text)' }}>
+                            <span
+                              className="font-mono-num text-xs font-semibold"
+                              style={{ color: 'var(--accent-text)' }}
+                            >
                               {totalJobHuntToday}
                             </span>
                           )}
@@ -2319,7 +2640,10 @@ export function CareerLogModal({
                       </button>
 
                       {jobHuntOpen && (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 border-t p-3" style={{ borderColor: 'var(--border-subtle)' }}>
+                        <div
+                          className="grid grid-cols-1 sm:grid-cols-2 gap-2 border-t p-3"
+                          style={{ borderColor: 'var(--border-subtle)' }}
+                        >
                           {PIPELINE_ACTION_META.map((item) => {
                             const val = jobHuntCounts[item.type];
                             return (
@@ -2331,7 +2655,9 @@ export function CareerLogModal({
                                   borderColor: 'var(--border-subtle)',
                                 }}
                               >
-                                <span className="truncate font-medium">{item.shortLabel}</span>
+                                <span className="min-w-0 flex-1 font-medium break-words">
+                                  {item.shortLabel}
+                                </span>
                                 <div className="flex items-center gap-1.5 shrink-0">
                                   <button
                                     type="button"
@@ -2343,13 +2669,13 @@ export function CareerLogModal({
                                         [item.type]: Math.max(0, prev[item.type] - 1),
                                       }))
                                     }
-                                    className="compact-target inline-flex h-7 w-7 items-center justify-center rounded-md border disabled:opacity-40"
+                                    className="inline-flex h-9 w-9 items-center justify-center rounded-md border disabled:opacity-40"
                                     style={{ borderColor: 'var(--border-subtle)' }}
                                   >
-                                    <Minus className="h-3 w-3" aria-hidden="true" />
+                                    <Minus className="h-3.5 w-3.5" aria-hidden="true" />
                                   </button>
                                   <span
-                                    className="font-mono-num w-5 text-center text-xs font-semibold"
+                                    className="font-mono-num w-6 text-center text-xs font-semibold"
                                     data-testid={`job-hunt-count-${item.type}`}
                                   >
                                     {val}
@@ -2364,10 +2690,10 @@ export function CareerLogModal({
                                         [item.type]: Math.min(50, prev[item.type] + 1),
                                       }))
                                     }
-                                    className="compact-target inline-flex h-7 w-7 items-center justify-center rounded-md border"
+                                    className="inline-flex h-9 w-9 items-center justify-center rounded-md border"
                                     style={{ borderColor: 'var(--border-subtle)' }}
                                   >
-                                    <Plus className="h-3 w-3" aria-hidden="true" />
+                                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                                   </button>
                                 </div>
                               </div>
@@ -2379,14 +2705,14 @@ export function CareerLogModal({
 
                     {exceedsTenHours && (
                       <div
-                        className="flex items-start gap-2 rounded-[var(--radius-control)] border px-3 py-2 text-xs"
+                        className="flex items-start gap-2 rounded-[var(--radius-control)] border px-3 py-2.5 text-xs"
                         style={{
                           backgroundColor: 'var(--amber-soft)',
                           borderColor: 'color-mix(in srgb, var(--amber-solid) 35%, transparent)',
                           color: 'var(--amber-text)',
                         }}
                       >
-                        <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                        <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                         <span>
                           Total logged time is {totalMinutesPreview}m (over 10 hours). Double-check before saving.
                         </span>
@@ -2394,12 +2720,129 @@ export function CareerLogModal({
                     )}
 
                     {stepError && (
-                      <p role="alert" className="text-xs font-medium" style={{ color: 'var(--crimson-text)' }}>
+                      <p
+                        role="alert"
+                        className="text-xs font-medium"
+                        style={{ color: 'var(--crimson-text)' }}
+                      >
                         {stepError}
                       </p>
                     )}
+                  </motion.section>
+                )}
+              </div>
 
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+              {/* Sticky Step Action Bar — ALWAYS visible above blind footer & mobile keyboard */}
+              {step !== 'skill' && (
+                <div
+                  data-testid="modal-sticky-action-bar"
+                  className="shrink-0 border-t py-3"
+                  style={{
+                    borderColor: 'var(--border-subtle)',
+                    backgroundColor: 'var(--bg-elevated)',
+                  }}
+                >
+                  {step === 'topic' && (
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => goToStep('skill', -1)}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-control)] border px-3.5 py-2 text-xs font-medium"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-secondary)',
+                        }}
+                      >
+                        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                        Back
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="next-to-understanding"
+                        onClick={handleAdvanceFromTopic}
+                        className="btn-ink btn-tactile inline-flex min-h-[44px] items-center gap-1.5 px-4 py-2 text-xs font-semibold"
+                      >
+                        Rate understanding
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
+
+                  {step === 'rating' && (
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => goToStep('topic', -1)}
+                        className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-control)] border px-3.5 py-2 text-xs font-medium"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-secondary)',
+                        }}
+                      >
+                        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                        Back
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="next-to-time"
+                        onClick={handleAdvanceFromUnderstanding}
+                        className="btn-ink btn-tactile inline-flex min-h-[44px] items-center gap-1.5 px-4 py-2 text-xs font-semibold"
+                      >
+                        Set time
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
+
+                  {step === 'time' && (
+                    <div className="ul-step4-actions">
+                      <button
+                        type="button"
+                        onClick={() => goToStep('rating', -1)}
+                        className="ul-step4-back inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-control)] border px-3.5 py-2 text-xs font-medium"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-secondary)',
+                        }}
+                      >
+                        <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                        Back
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="add-another-topic"
+                        disabled={
+                          !editingEntryId &&
+                          entries.length + 1 >= APP_CONFIG.understandingLog.maxEntriesPerDay
+                        }
+                        onClick={() => commitCurrentEntry('another')}
+                        className="ul-step4-another inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-control)] border border-dashed px-3.5 py-2 text-xs font-semibold disabled:opacity-40"
+                        style={{
+                          backgroundColor: 'var(--bg-surface)',
+                          borderColor: 'var(--border-strong)',
+                          color: 'var(--text-primary)',
+                        }}
+                      >
+                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                        Add another topic
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="finish-entry"
+                        onClick={() => commitCurrentEntry('wrapup')}
+                        className="ul-step4-finish btn-ink btn-tactile inline-flex min-h-[44px] items-center gap-1.5 px-4 py-2 text-xs font-semibold"
+                      >
+                        Finish
+                        <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
+
+                  {step === 'wrapup' && (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       {entries.length === 0 ? (
                         <button
                           type="button"
@@ -2415,7 +2858,10 @@ export function CareerLogModal({
                           Use rest token
                         </button>
                       ) : (
-                        <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        <span
+                          className="text-xs min-w-0"
+                          style={{ color: 'var(--text-muted)' }}
+                        >
                           Sealed after saving — ratings cannot be raised later.
                         </span>
                       )}
@@ -2425,13 +2871,14 @@ export function CareerLogModal({
                         disabled={saving || entries.length === 0}
                         onClick={handleSaveDay}
                         data-testid="save-understanding-day"
-                        className="btn-ink btn-primary-sheen btn-tactile inline-flex min-h-[44px] items-center gap-2 px-5 py-2 text-sm font-semibold disabled:opacity-50"
+                        className="btn-ink btn-primary-sheen btn-tactile inline-flex min-h-[44px] items-center justify-center gap-2 px-5 py-2 text-sm font-semibold disabled:opacity-50"
                       >
                         {saving ? 'Saving…' : 'Save day'}
                       </button>
                     </div>
-                  </motion.section>
-                )}
+                  )}
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -2440,10 +2887,16 @@ export function CareerLogModal({
         {!isSelectedDateLocked && (
           <div
             data-testid="blind-modal-footer"
-            className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-xs"
-            style={{ borderColor: 'var(--border-subtle)' }}
+            className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-4 py-2.5 sm:px-6 text-xs"
+            style={{
+              borderColor: 'var(--border-subtle)',
+              backgroundColor: 'var(--bg-canvas)',
+            }}
           >
-            <div className="flex items-center gap-3 font-mono-num" style={{ color: 'var(--text-secondary)' }}>
+            <div
+              className="flex items-center gap-2.5 font-mono-num"
+              style={{ color: 'var(--text-secondary)' }}
+            >
               <span>{totalMinutesPreview}m logged</span>
               <span aria-hidden="true">·</span>
               <span>
@@ -2453,14 +2906,18 @@ export function CareerLogModal({
 
             <div
               data-testid="blind-grade-pill"
-              className="blind-lock-float inline-flex items-center gap-1.5 rounded-[var(--radius-chip)] border px-3 py-1 text-[11px] font-medium"
+              className="blind-lock-float inline-flex items-center gap-1.5 rounded-[var(--radius-chip)] border px-3 py-1 text-xs font-medium"
               style={{
-                backgroundColor: 'var(--bg-canvas)',
+                backgroundColor: 'var(--bg-surface)',
                 borderColor: 'var(--border-strong)',
                 color: 'var(--text-secondary)',
               }}
             >
-              <Lock className="h-3 w-3 shrink-0" style={{ color: 'var(--accent-text)' }} aria-hidden="true" />
+              <Lock
+                className="h-3.5 w-3.5 shrink-0"
+                style={{ color: 'var(--accent-text)' }}
+                aria-hidden="true"
+              />
               <span>Grade hidden until you save</span>
             </div>
           </div>
