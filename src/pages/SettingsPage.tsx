@@ -41,6 +41,7 @@ import {
   getCareerCutoffOptions,
   resolveCareerCutoffTime,
 } from '../domain/day-status';
+import { PIPELINE_ACTION_META, resolveWeeklyTargets } from '../domain/learning';
 import { formatDateWithYear } from '../domain/dates';
 import { useStoragePersistence } from '../hooks/useStoragePersistence';
 import { CATEGORY_COLORS, CATEGORY_COLOR_ORDER, resolveCategoryColor } from '../domain/contrast';
@@ -48,7 +49,14 @@ import { useResolvedTheme, useTheme } from '../hooks/useTheme';
 import { useToday } from '../hooks/useToday';
 import { useMotionLevel } from '../motion/MotionProvider';
 import { switchThemeWithReveal } from '../motion/view-transitions';
-import type { CurrencyCode, ExpenseType, MotionLevel, ThemePreference } from '../domain/types';
+import type {
+  CurrencyCode,
+  ExpenseType,
+  GuardMode,
+  MotionLevel,
+  PipelineActionType,
+  ThemePreference,
+} from '../domain/types';
 
 const CUSTOM_COLORS = CATEGORY_COLOR_ORDER.slice(0, 6).map(
   (key) => CATEGORY_COLORS.light[key]
@@ -175,6 +183,22 @@ export function SettingsPage() {
   const handleCareerCutoffChange = async (nextCutoff: string) => {
     await db.settings.update('default', {
       careerCutoffTime: resolveCareerCutoffTime(nextCutoff),
+    });
+  };
+
+  const handleGuardModeChange = async (mode: GuardMode) => {
+    await db.settings.update('default', { guardMode: mode });
+  };
+
+  const resolvedWeeklyTargets = resolveWeeklyTargets(settings.weeklyTargets);
+
+  const handleWeeklyTargetChange = async (type: PipelineActionType, value: number) => {
+    const clean = Math.max(0, Math.min(100, Math.floor(Number.isFinite(value) ? value : 0)));
+    await db.settings.update('default', {
+      weeklyTargets: {
+        ...resolvedWeeklyTargets,
+        [type]: clean,
+      },
     });
   };
 
@@ -784,6 +808,103 @@ export function SettingsPage() {
               </option>
             ))}
           </select>
+        </div>
+
+        {/* Understanding Gate Mode (Standard vs Strict) */}
+        <div
+          className="space-y-2 border-t pt-4"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          <div className="text-xs font-medium">Understanding gate mode</div>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            Controls when weak topics (effective rating 1 or 2) hold a day at 74 below emerald.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5" role="group" aria-label="Understanding gate mode">
+            {(
+              [
+                {
+                  value: 'standard' as const,
+                  label: 'Standard (Default)',
+                  detail: 'Holds if weak entries are 25%+ of today’s time, or any yesterday focus topic ends at 1–2.',
+                },
+                {
+                  value: 'strict' as const,
+                  label: 'Strict',
+                  detail: 'Also holds if any single entry rated 1 or 2 took 30 or more minutes.',
+                },
+              ] as const
+            ).map((opt) => {
+              const currentMode: GuardMode = settings.guardMode ?? APP_CONFIG.understandingLog.defaultGuardMode;
+              const active = currentMode === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={active}
+                  data-testid={`guard-mode-${opt.value}`}
+                  onClick={() => void handleGuardModeChange(opt.value)}
+                  className="btn-tactile flex flex-col items-start rounded-lg border px-3.5 py-2.5 text-left transition-colors"
+                  style={{
+                    backgroundColor: active ? 'var(--accent-soft)' : 'var(--bg-canvas)',
+                    borderColor: active ? 'var(--accent-solid)' : 'var(--border-subtle)',
+                  }}
+                >
+                  <span
+                    className="text-xs font-semibold"
+                    style={{ color: active ? 'var(--accent-text)' : 'var(--text-primary)' }}
+                  >
+                    {opt.label}
+                  </span>
+                  <span className="mt-0.5 text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    {opt.detail}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Weekly Job-Hunt Targets */}
+        <div
+          className="space-y-2.5 border-t pt-4"
+          style={{ borderColor: 'var(--border-subtle)' }}
+        >
+          <div>
+            <div className="text-xs font-medium">Weekly job-hunt targets (ISO week Mon–Sun)</div>
+            <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+              Tracked separately on the Career page — never changes your daily understanding grade.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {PIPELINE_ACTION_META.map((item) => (
+              <div
+                key={item.type}
+                className="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <label htmlFor={`weekly-target-input-${item.type}`} className="font-medium truncate">
+                  {item.shortLabel}
+                </label>
+                <input
+                  id={`weekly-target-input-${item.type}`}
+                  data-testid={`settings-weekly-target-${item.type}`}
+                  type="number"
+                  min={0}
+                  max={100}
+                  value={resolvedWeeklyTargets[item.type]}
+                  onChange={(e) => void handleWeeklyTargetChange(item.type, Number(e.target.value))}
+                  className="font-mono-num w-16 rounded-md border px-2 py-1 text-center text-xs font-semibold"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-strong)',
+                  }}
+                />
+              </div>
+            ))}
+          </div>
         </div>
 
         {activeGoal && (

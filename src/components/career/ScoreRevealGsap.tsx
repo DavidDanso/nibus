@@ -274,20 +274,25 @@ export function ScoreRevealGsap({
       });
       timelineRef.current = tl;
 
+      const root = scopeRef.current;
+      const hasEl = (sel: string) => Boolean(root?.querySelector(sel));
+
       // SUBTLE MODE: 500 ms stamp fade + scale only (no particles, vignette, or XP flight)
       if (isSubtleMotion) {
-        tl.fromTo(
-          '.verdict-stamp-el',
-          { opacity: 0, scale: 0.94 },
-          {
-            opacity: 1,
-            scale: 1,
-            duration: v.subtleStampDuration,
-            ease: MOTION_EASINGS.gsapOut,
-          },
-          0
-        );
-        if (!isGreen) {
+        if (hasEl('.verdict-stamp-el')) {
+          tl.fromTo(
+            '.verdict-stamp-el',
+            { opacity: 0, scale: 0.94 },
+            {
+              opacity: 1,
+              scale: 1,
+              duration: v.subtleStampDuration,
+              ease: MOTION_EASINGS.gsapOut,
+            },
+            0
+          );
+        }
+        if (!isGreen && hasEl('.verdict-comeback-row')) {
           tl.fromTo(
             '.verdict-comeback-row',
             { opacity: 0 },
@@ -302,16 +307,18 @@ export function ScoreRevealGsap({
       const proxy = { val: 0 };
       let pulsedNotch = false;
 
-      tl.fromTo(
-        '.gauge-arc-fill',
-        { drawSVG: '0%' },
-        {
-          drawSVG: `0% ${clampedScore}%`,
-          duration: v.gaugeSweep,
-          ease: isGreen ? 'power2.out' : 'power3.out',
-        },
-        0
-      );
+      if (hasEl('.gauge-arc-fill')) {
+        tl.fromTo(
+          '.gauge-arc-fill',
+          { drawSVG: '0%' },
+          {
+            drawSVG: `0% ${clampedScore}%`,
+            duration: v.gaugeSweep,
+            ease: isGreen ? 'power2.out' : 'power3.out',
+          },
+          0
+        );
+      }
 
       tl.to(
         proxy,
@@ -325,16 +332,20 @@ export function ScoreRevealGsap({
             if (isGreen && !pulsedNotch && current >= threshold) {
               pulsedNotch = true;
               setCrossedThreshold(true);
-              gsap.fromTo(
-                '.gauge-notch-glow',
-                { scale: 0.7, opacity: 0.95, transformOrigin: 'center center' },
-                { scale: 2.3, opacity: 0, duration: v.greenBloom, ease: 'power2.out' }
-              );
-              gsap.fromTo(
-                '.gauge-emerald-bloom',
-                { scale: 0.65, opacity: 0 },
-                { scale: 1.08, opacity: 0.35, duration: v.greenBloom, ease: 'power2.out' }
-              );
+              if (hasEl('.gauge-notch-glow')) {
+                gsap.fromTo(
+                  '.gauge-notch-glow',
+                  { scale: 0.7, opacity: 0.95, transformOrigin: 'center center' },
+                  { scale: 2.3, opacity: 0, duration: v.greenBloom, ease: 'power2.out' }
+                );
+              }
+              if (hasEl('.gauge-emerald-bloom')) {
+                gsap.fromTo(
+                  '.gauge-emerald-bloom',
+                  { scale: 0.65, opacity: 0 },
+                  { scale: 1.08, opacity: 0.35, duration: v.greenBloom, ease: 'power2.out' }
+                );
+              }
             }
           },
         },
@@ -345,63 +356,71 @@ export function ScoreRevealGsap({
         const afterGauge = v.gaugeSweep;
 
         // 1. Ensure emerald bloom behind gauge is active
-        tl.to(
-          '.gauge-emerald-bloom',
-          { opacity: 0.24, scale: 1, duration: v.greenBloom },
-          afterGauge
-        );
+        if (hasEl('.gauge-emerald-bloom')) {
+          tl.to(
+            '.gauge-emerald-bloom',
+            { opacity: 0.24, scale: 1, duration: v.greenBloom },
+            afterGauge
+          );
+        }
 
         // 2. Two expanding ring pulses from gauge center
-        tl.fromTo(
-          '.verdict-green-ring',
-          { scale: 0.65, opacity: 0.72 },
-          {
-            scale: 1.62,
-            opacity: 0,
-            duration: v.ringPulse,
-            stagger: v.ringStagger,
-            ease: 'power2.out',
-          },
-          afterGauge
-        );
+        if (hasEl('.verdict-green-ring')) {
+          tl.fromTo(
+            '.verdict-green-ring',
+            { scale: 0.65, opacity: 0.72 },
+            {
+              scale: 1.62,
+              opacity: 0,
+              duration: v.ringPulse,
+              stagger: v.ringStagger,
+              ease: 'power2.out',
+            },
+            afterGauge
+          );
+        }
 
         // 3. Verdict stamp scales in from 1.25 with heavy ease-out + sparkle particle burst
-        tl.fromTo(
-          '.verdict-stamp-el',
-          { opacity: 0, scale: MOTION_LIMITS.verdictStampScaleFrom },
-          {
-            opacity: 1,
-            scale: 1,
-            duration: v.stampIn,
-            ease: MOTION_EASINGS.gsapHeavyOut,
-          },
-          afterGauge + 0.08
-        );
+        if (hasEl('.verdict-stamp-el')) {
+          tl.fromTo(
+            '.verdict-stamp-el',
+            { opacity: 0, scale: MOTION_LIMITS.verdictStampScaleFrom },
+            {
+              opacity: 1,
+              scale: 1,
+              duration: v.stampIn,
+              ease: MOTION_EASINGS.gsapHeavyOut,
+            },
+            afterGauge + 0.08
+          );
+        }
 
-        tl.fromTo(
-          '.verdict-sparkle',
-          { x: 0, y: 0, scale: 0.35, opacity: 0 },
-          {
-            x: (_i: number, el: Element) => Number((el as HTMLElement).dataset.dx ?? 0),
-            y: (_i: number, el: Element) => Number((el as HTMLElement).dataset.dy ?? 0),
-            scale: 1,
-            opacity: 1,
-            duration: v.sparkleDuration * 0.45,
-            stagger: { amount: 0.12, from: 'center' },
-            ease: 'power2.out',
-          },
-          afterGauge + 0.08
-        );
-        tl.to(
-          '.verdict-sparkle',
-          {
-            opacity: 0,
-            scale: 0.2,
-            duration: v.sparkleDuration * 0.55,
-            ease: 'power2.in',
-          },
-          afterGauge + 0.08 + v.sparkleDuration * 0.45
-        );
+        if (hasEl('.verdict-sparkle')) {
+          tl.fromTo(
+            '.verdict-sparkle',
+            { x: 0, y: 0, scale: 0.35, opacity: 0 },
+            {
+              x: (_i: number, el: Element) => Number((el as HTMLElement).dataset.dx ?? 0),
+              y: (_i: number, el: Element) => Number((el as HTMLElement).dataset.dy ?? 0),
+              scale: 1,
+              opacity: 1,
+              duration: v.sparkleDuration * 0.45,
+              stagger: { amount: 0.12, from: 'center' },
+              ease: 'power2.out',
+            },
+            afterGauge + 0.08
+          );
+          tl.to(
+            '.verdict-sparkle',
+            {
+              opacity: 0,
+              scale: 0.2,
+              duration: v.sparkleDuration * 0.55,
+              ease: 'power2.in',
+            },
+            afterGauge + 0.08 + v.sparkleDuration * 0.45
+          );
+        }
 
         // 4. "+N XP" chip flies from verdict toward the sidebar XP bar
         if (xpAwarded > 0 && xpChipRef.current) {
@@ -437,7 +456,7 @@ export function ScoreRevealGsap({
         }
 
         // Outstanding tier adds one sweeping highlight across the verdict card
-        if (isOutstanding) {
+        if (isOutstanding && hasEl('.verdict-outstanding-sweep')) {
           tl.fromTo(
             '.verdict-outstanding-sweep',
             { xPercent: -120, opacity: 0.8 },
@@ -451,94 +470,118 @@ export function ScoreRevealGsap({
           );
         }
 
-        // Pillar cards & missed points settle cleanly within <= 2.4s total
-        tl.fromTo(
-          '.reveal-pillar-card',
-          { opacity: 0, y: 8 },
-          { opacity: 1, y: 0, duration: v.pillarDuration, stagger: v.pillarStagger },
-          afterGauge + 0.38
-        );
-        tl.fromTo(
-          '.reveal-pillar-bar',
-          { scaleX: 0 },
-          { scaleX: 1, duration: 0.3, stagger: v.pillarStagger, ease: 'power2.out' },
-          afterGauge + 0.44
-        );
-        tl.fromTo(
-          '.reveal-missed-points',
-          { opacity: 0, y: 8 },
-          { opacity: 1, y: 0, duration: v.missedPointsDuration },
-          afterGauge + 0.82
-        );
+        // Breakdown cards & next-move / missed-points settle cleanly within <= 2.4s total
+        if (hasEl('.reveal-pillar-card')) {
+          tl.fromTo(
+            '.reveal-pillar-card',
+            { opacity: 0, y: 8 },
+            { opacity: 1, y: 0, duration: v.pillarDuration, stagger: v.pillarStagger },
+            afterGauge + 0.38
+          );
+        }
+        if (hasEl('.reveal-pillar-bar')) {
+          tl.fromTo(
+            '.reveal-pillar-bar',
+            { scaleX: 0 },
+            { scaleX: 1, duration: 0.3, stagger: v.pillarStagger, ease: 'power2.out' },
+            afterGauge + 0.44
+          );
+        }
+        if (hasEl('.reveal-missed-points')) {
+          tl.fromTo(
+            '.reveal-missed-points',
+            { opacity: 0, y: 8 },
+            { opacity: 1, y: 0, duration: v.missedPointsDuration },
+            afterGauge + 0.82
+          );
+        }
       } else {
         // RED MOMENT (close, reset): 200ms tension hold after gauge stops short of 75
         const afterHold = v.gaugeSweep + v.redTensionHold;
 
         // 1. Gap bracket & "N points to go" appear during tension hold
-        tl.fromTo(
-          '.verdict-red-gap',
-          { opacity: 0 },
-          { opacity: 1, duration: v.redTensionHold, ease: 'power2.out' },
-          v.gaugeSweep
-        );
+        if (hasEl('.verdict-red-gap')) {
+          tl.fromTo(
+            '.verdict-red-gap',
+            { opacity: 0 },
+            { opacity: 1, duration: v.redTensionHold, ease: 'power2.out' },
+            v.gaugeSweep
+          );
+        }
 
         // 2. Soft backdrop vignette (~12%), one rose ring pulse, and 6px drop-and-settle stamp (NO shake, NO rotation)
-        tl.fromTo(
-          '.verdict-red-vignette',
-          { opacity: 0 },
-          { opacity: MOTION_LIMITS.verdictRedVignetteOpacity, duration: v.vignetteFadeIn },
-          afterHold
-        );
-        tl.fromTo(
-          '.verdict-red-ring',
-          { scale: 0.72, opacity: 0.65 },
-          { scale: 1.55, opacity: 0, duration: v.ringPulse, ease: 'power2.out' },
-          afterHold
-        );
-        tl.fromTo(
-          '.verdict-stamp-el',
-          { opacity: 0, y: -MOTION_LIMITS.verdictRedDropPx },
-          {
-            opacity: 1,
-            y: 0,
-            duration: v.stampIn,
-            ease: MOTION_EASINGS.gsapHeavyOut,
-          },
-          afterHold
-        );
+        if (hasEl('.verdict-red-vignette')) {
+          tl.fromTo(
+            '.verdict-red-vignette',
+            { opacity: 0 },
+            { opacity: MOTION_LIMITS.verdictRedVignetteOpacity, duration: v.vignetteFadeIn },
+            afterHold
+          );
+        }
+        if (hasEl('.verdict-red-ring')) {
+          tl.fromTo(
+            '.verdict-red-ring',
+            { scale: 0.72, opacity: 0.65 },
+            { scale: 1.55, opacity: 0, duration: v.ringPulse, ease: 'power2.out' },
+            afterHold
+          );
+        }
+        if (hasEl('.verdict-stamp-el')) {
+          tl.fromTo(
+            '.verdict-stamp-el',
+            { opacity: 0, y: -MOTION_LIMITS.verdictRedDropPx },
+            {
+              opacity: 1,
+              y: 0,
+              duration: v.stampIn,
+              ease: MOTION_EASINGS.gsapHeavyOut,
+            },
+            afterHold
+          );
+        }
 
-        // 3. Immediately after, "Comeback plan" row appears with weakest pillar + next step
-        tl.fromTo(
-          '.verdict-comeback-row',
-          { opacity: 0, y: 8 },
-          { opacity: 1, y: 0, duration: v.comebackIn, ease: MOTION_EASINGS.gsapOut },
-          afterHold + 0.28
-        );
+        // 3. Immediately after, gate banner / comeback plan row appears
+        if (hasEl('.verdict-comeback-row')) {
+          tl.fromTo(
+            '.verdict-comeback-row',
+            { opacity: 0, y: 8 },
+            { opacity: 1, y: 0, duration: v.comebackIn, ease: MOTION_EASINGS.gsapOut },
+            afterHold + 0.28
+          );
+        }
 
-        // Settle pillars & missed points and release backdrop vignette gently
-        tl.fromTo(
-          '.reveal-pillar-card',
-          { opacity: 0, y: 8 },
-          { opacity: 1, y: 0, duration: v.pillarDuration, stagger: v.pillarStagger },
-          afterHold + 0.45
-        );
-        tl.fromTo(
-          '.reveal-pillar-bar',
-          { scaleX: 0 },
-          { scaleX: 1, duration: 0.3, stagger: v.pillarStagger, ease: 'power2.out' },
-          afterHold + 0.52
-        );
-        tl.fromTo(
-          '.reveal-missed-points',
-          { opacity: 0, y: 8 },
-          { opacity: 1, y: 0, duration: v.missedPointsDuration },
-          afterHold + 0.85
-        );
-        tl.to(
-          '.verdict-red-vignette',
-          { opacity: 0, duration: v.vignetteFadeOut, ease: 'power2.out' },
-          afterHold + 0.78
-        );
+        // Settle breakdown cards & next move and release backdrop vignette gently
+        if (hasEl('.reveal-pillar-card')) {
+          tl.fromTo(
+            '.reveal-pillar-card',
+            { opacity: 0, y: 8 },
+            { opacity: 1, y: 0, duration: v.pillarDuration, stagger: v.pillarStagger },
+            afterHold + 0.45
+          );
+        }
+        if (hasEl('.reveal-pillar-bar')) {
+          tl.fromTo(
+            '.reveal-pillar-bar',
+            { scaleX: 0 },
+            { scaleX: 1, duration: 0.3, stagger: v.pillarStagger, ease: 'power2.out' },
+            afterHold + 0.52
+          );
+        }
+        if (hasEl('.reveal-missed-points')) {
+          tl.fromTo(
+            '.reveal-missed-points',
+            { opacity: 0, y: 8 },
+            { opacity: 1, y: 0, duration: v.missedPointsDuration },
+            afterHold + 0.85
+          );
+        }
+        if (hasEl('.verdict-red-vignette')) {
+          tl.to(
+            '.verdict-red-vignette',
+            { opacity: 0, duration: v.vignetteFadeOut, ease: 'power2.out' },
+            afterHold + 0.78
+          );
+        }
       }
     },
     [day.date, day.score, shouldPlay, isSubtleMotion, isGreen, isOutstanding, xpAwarded]

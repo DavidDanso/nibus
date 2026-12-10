@@ -17,8 +17,10 @@ import { EmptyStateIllustration } from '../components/ui/EmptyStateIllustration'
 import { StatusChip } from '../components/ui/StatusChip';
 import { CoachNoteCard } from '../components/advice/CoachNoteCard';
 import { JourneyBar } from '../components/career/JourneyBar';
+import { LearningPanel } from '../components/career/LearningPanel';
 import { ScoreRevealMeter } from '../components/career/ScoreRevealMeter';
 import { SealedRevisionModal } from '../components/career/SealedRevisionModal';
+import { WeeklyJobHuntCard } from '../components/career/WeeklyJobHuntCard';
 import { GoalAtRiskCard } from '../components/career/GoalAtRiskCard';
 import { GoalCompleteModal } from '../components/career/GoalCompleteModal';
 import { db } from '../db/database';
@@ -33,6 +35,7 @@ import {
   getYesterdayCommittedTask,
   shouldPlayVerdictAnimation,
 } from '../domain/career';
+import { computeWeeklyPipelineProgress } from '../domain/learning';
 import { normalizeTopicKey } from '../domain/scoring-v2';
 import {
   addDays,
@@ -73,6 +76,8 @@ export function CareerPage({
   const goals = useLiveQuery(() => db.goals.toArray());
   const allGoalDays = useLiveQuery(() => db.goalDays.toArray());
   const allOpenQuestions = useLiveQuery(() => db.openQuestions.toArray());
+  const allReRates = useLiveQuery(() => db.reRates.toArray());
+  const allPipelineLogs = useLiveQuery(() => db.pipelineLogs.toArray());
   const careerPeriodAdvices = useLiveQuery(() =>
     db.periodAdvice.where('feature').equals('career').toArray()
   );
@@ -185,6 +190,17 @@ export function CareerPage({
         (q) => q.goalId === currentGoal?.id && q.status === 'open'
       ),
     [allOpenQuestions, currentGoal?.id]
+  );
+
+  const weeklyPipelineProgress = useMemo(
+    () =>
+      computeWeeklyPipelineProgress({
+        anchorDate: today,
+        pipelineLogs: allPipelineLogs ?? [],
+        goalDays: allGoalDays ?? [],
+        weeklyTargets: settings?.weeklyTargets,
+      }),
+    [today, allPipelineLogs, allGoalDays, settings?.weeklyTargets]
   );
 
   const handlePinFocusTopic = async (topic: string, skillTag?: string) => {
@@ -677,6 +693,23 @@ export function CareerPage({
           )}
         </Card>
       )}
+
+      {/* Learning Memory Panel (Open Questions, Banked, Re-rate Due + Calibration) */}
+      <LearningPanel
+        goalId={currentGoal.id}
+        today={today}
+        goalDays={allGoalDays ?? []}
+        openQuestions={allOpenQuestions ?? []}
+        reRates={allReRates ?? []}
+        onToast={onToast}
+      />
+
+      {/* Weekly Job-Hunt Target Card (Separate from daily understanding grade) */}
+      <WeeklyJobHuntCard
+        today={today}
+        progress={weeklyPipelineProgress}
+        onToast={onToast}
+      />
 
       {/* Period Coach Notes (Week / Month / Year) */}
       {(careerPeriodAdvices?.length ?? 0) > 0 && (

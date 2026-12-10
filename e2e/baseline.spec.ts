@@ -1,4 +1,5 @@
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test';
+import { fillAndSaveUnderstandingLog } from './helpers/career-v2';
 
 const REQUIRED_SECURITY_HEADERS: Record<string, RegExp> = {
   'x-content-type-options': /^nosniff$/i,
@@ -228,14 +229,21 @@ test.describe('Nimbus Stage A Baseline E2E (production preview + CSP)', () => {
     await closeDialog.getByRole('button', { name: /Done|Close/i }).first().click();
     await expect(closeDialog).toBeHidden();
 
-    // 3. Press L -> log a career day
+    // 3. Press L -> log a career day (Understanding Log Step Cards)
     await page.keyboard.press('l');
     const careerDialog = page.locator('dialog[open]');
     await expect(careerDialog).toBeVisible();
-    const descInput = careerDialog.locator('input[placeholder*="Built"], input[placeholder*="VPC"], textarea').first();
-    await descInput.fill('Built VPC subnet routing table and deployed Terraform module with automated checks');
-    await careerDialog.getByRole('button', { name: /Save & reveal score/i }).click();
-    await expect(careerDialog).toBeHidden();
+    await fillAndSaveUnderstandingLog(page, careerDialog, [
+      {
+        skillIndex: 1,
+        topic: 'VPC subnet routing tables',
+        rating: 5,
+        minutes: '240',
+        explanation:
+          'Configured public and private subnet route tables with NAT gateway routing from memory cleanly.',
+        proof: 'https://github.com/example/nimbus-infra/commit/abc123',
+      },
+    ]);
     await expect(page).toHaveURL(/\/career$/);
     await expect(page.getByText(/Saved .*\/100/i)).toBeVisible();
 

@@ -242,6 +242,10 @@ export function HistoryDayLedger({
         if (a.skillTag.toLowerCase().includes(q)) return true;
         if (a.description.toLowerCase().includes(q)) return true;
       }
+      for (const e of day.entries ?? []) {
+        if (e.skillTag.toLowerCase().includes(q)) return true;
+        if (e.topic.toLowerCase().includes(q)) return true;
+      }
       return false;
     });
   }, [careerEntries, search, monthFilter, period]);
@@ -740,7 +744,11 @@ export function HistoryDayLedger({
             {filteredCareerEntries.map((day) => {
               const status = mapCareerHeatmapStatus(day);
               const goal = goalMap.get(day.goalId);
-              const totalMinutes = day.activities.reduce((s, a) => s + a.minutes, 0);
+              const isV2 = (day.scoringVersion ?? 1) === 2;
+              const v2Entries = day.entries ?? [];
+              const totalMinutes = isV2
+                ? v2Entries.reduce((s, e) => s + e.minutes, 0)
+                : day.activities.reduce((s, a) => s + a.minutes, 0);
               const hours = Number((totalMinutes / 60).toFixed(1));
               const expanded = Boolean(expandedDates[day.date]);
 
@@ -809,7 +817,9 @@ export function HistoryDayLedger({
                         >
                           {day.result === 'rest'
                             ? 'Rest token used — streak preserved'
-                            : `${day.activities.length} ${day.activities.length === 1 ? 'activity' : 'activities'} · ${hours}h logged`}
+                            : isV2
+                              ? `${v2Entries.length} ${v2Entries.length === 1 ? 'topic' : 'topics'} · ${hours}h logged${day.gate?.held ? ' · Held by gate' : ''}`
+                              : `${day.activities.length} ${day.activities.length === 1 ? 'activity' : 'activities'} · ${hours}h logged`}
                         </div>
                       </div>
                     </div>
@@ -842,6 +852,25 @@ export function HistoryDayLedger({
                         <p style={{ color: 'var(--text-secondary)' }}>
                           Rest token used for this date.
                         </p>
+                      ) : isV2 && v2Entries.length > 0 ? (
+                        <ul className="space-y-1.5">
+                          {v2Entries.map((e) => (
+                            <li key={e.id} className="space-y-0.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-medium">
+                                  {e.topic}{' '}
+                                  <span
+                                    className="text-[10px]"
+                                    style={{ color: 'var(--text-muted)' }}
+                                  >
+                                    · {e.skillTag} · {e.effectiveRating}/5
+                                  </span>
+                                </span>
+                                <span className="font-mono-num">{e.minutes}m</span>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
                       ) : day.activities.length > 0 ? (
                         <ul className="space-y-1.5">
                           {day.activities.map((a) => (

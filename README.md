@@ -3,7 +3,7 @@
 Nimbus is a local-first, desktop-first web application combining two focused daily systems:
 
 1. **Money Tracker** — Log expenses and income in ~5 seconds during the day, reconcile with an evening Wallet Check (cash + mobile money), separate Savings from loss, detect repeated small spending leaks, and review clear profit/loss across Day, Week, Month, and Year views.
-2. **Career Goal Tracker** — Set a target role (e.g., Cloud Engineer), deadline, and core skill tags. Log daily work and receive a deterministic **0–100** score across four transparent pillars (`75+` = emerald day, `<75` = crimson day) with a segmented Journey Bar, rest tokens, pace projections, and calm, data-backed Coach Notes.
+2. **Career Goal Tracker (Understanding Log v2)** — Set a target role (e.g., Cloud Engineer), deadline, and core skill tags. Log each studied topic via blind Step Cards and rate true understanding on a `1–5` dial (`75+` = emerald day, `<75` or gate-held at `74` = crimson day), with Open Questions, 3-day and 10-day recall checks, separate Weekly Job-Hunt Targets, a segmented Journey Bar, rest tokens, pace projections, and calm, data-backed Coach Notes.
 
 ---
 
@@ -54,10 +54,12 @@ nimbus/
 │   │   ├── money-math.ts       # Exact integer minor-unit currency arithmetic
 │   │   ├── currencies.ts       # 8 supported currencies, formatting, 60d/30d lock
 │   │   ├── money.ts            # Day Result, Wallet Check, aggregates, leaks, streaks
-│   │   ├── scoring.ts          # SCORING_CONFIG + deterministic 4-pillar evaluator
+│   │   ├── scoring.ts          # Legacy v1 SCORING_CONFIG + 4-pillar evaluator (read-only for old days)
+│   │   ├── scoring-v2.ts       # Understanding Log v2 formulas, gate, sealing, skill mastery
+│   │   ├── learning.ts         # Open questions, 3/10-day re-rates, calibration & weekly job-hunt targets
 │   │   ├── day-status.ts       # Pure dayStatus, cutoff math, verdictTier, comeback plan
 │   │   ├── career.ts           # Journey bar, projection, at-risk, rest tokens, streaks
-│   │   ├── advice.ts           # Rule-based Coach Note engine (24 rules × 4 variants)
+│   │   ├── advice.ts           # Rule-based Coach Note engine (30 rules × 4 variants)
 │   │   ├── history.ts          # Calendar grids, heatmap status mappers, chart builders
 │   │   ├── progression.ts      # Idempotent XP, 5 levels, 6 badges, starter week, reminders
 │   │   ├── backup-schema.ts    # Backup payload builder & zero-dependency JSON validator
@@ -80,6 +82,7 @@ No magic numbers are hidden inside logic. Tune every threshold in two places:
   - Currency lock windows (`60` days initial, `30` days subsequent)
   - Late-entry edit windows (`14` days Money, `7` days Career)
   - Daily Career cutoff (`careerCutoff`: default `"21:00"`, allowed Settings range `"18:00"`–`"23:00"` in 30-min steps; persisted as optional `settings.careerCutoffTime`)
+  - Understanding Log v2 (`understandingLog`: rating shares `0/25/60/90/100%`, word/minute/entry limits, `25%` standard gate / `30m` strict gate, `74` gate cap, `sealAfterSave: true`, `[3, 10]` re-rate intervals, `0.5` calibration threshold, `"Get unstuck"` clipboard template) and `weeklyTargets` defaults (`5/3/2/1/2/1`)
   - Default greens ratio (`0.8`), daily target hours (`4`), rest tokens/week (`1`)
   - Daily spending cap ring thresholds (`75%` amber, `100%` crimson)
   - Per-currency Money Leak ceilings & minimum count (`3` small expenses/week)
@@ -92,20 +95,36 @@ No magic numbers are hidden inside logic. Tune every threshold in two places:
 
 ---
 
-## How Career Scoring Works (Plain English)
+## How Career Scoring Works (Understanding Log v2)
 
-Every logged career day is scored deterministically from **0 to 100** with zero AI or external APIs. **75 or above** earns an emerald (green) day that fills one segment of your Journey Bar; **below 75** records a crimson (red) day without removing any existing greens.
+Every logged career day is scored deterministically from **0 to 100** with zero AI or external APIs. **75 or above** earns an emerald (green) day that fills one segment of your Journey Bar; **below 75** records a crimson (red) day without removing any existing greens. A green day measures **understanding**, not hours spent.
 
-1. **Execution & Tangible Output (0–40 pts)**
-   - **Effort (0–28):** Minutes on role-aligned skill tags weighted by mode (`Build 1.0×`, `Practice 0.9×`, `Study 0.5×`, `Off-target 0×`) compared to your daily target hours.
-   - **Output (0–12):** `12` if yesterday's committed task is finished (`Yes`), `6` if `Partly`. Selecting any artifact chip with proof guarantees at least `8`.
-2. **Role-Aligned Skill Depth (0–25 pts)**
-   - **Focus (0–15):** Share of total logged minutes spent on your core role skill tags (or `"Job search & networking"`).
-   - **Deep block (0–10):** `10` if any single core skill tag has `90+` minutes that day, `5` for `45–89` minutes.
-3. **Hiring Pipeline Momentum (0–20 pts, capped at 20)**
-   - Job applications (`8` each), tailored CV/LinkedIn (`5`), GitHub/portfolio publish (`5`), interview prep/mock (`5`), networking/outreach (`4` each), public content post (`3`).
-4. **Specificity & Clarity (0–15 pts)**
-   - Valid `http(s)` proof link (`6`) or proof note (`3`), detailed activity descriptions averaging `12+` words (`4`) or `6+` words (`2`), naming a specific tool/technology (`3`), and stating a concrete number or outcome verb (`2`).
+### 1. Rating Scale & Effective Rating
+Each learning entry records a skill tag, topic (`3–60` chars), rating (`1–5`), duration (`1–600m`, accepting `"1h 30"`), and a rating-specific follow-up:
+
+| Rating | Label | Meaning | Counted Time Share | Follow-up Requirement |
+| :---: | :--- | :--- | :---: | :--- |
+| **1** | Lost | "I could not follow it." | `0%` | `"What is unclear?"` (`4+` words, or `"I can't tell yet"` chip) → creates an Open Question |
+| **2** | Foggy | "I recognise it but cannot explain it." | `25%` | `"What is unclear?"` (`4+` words, or `"I can't tell yet"` chip) → creates an Open Question |
+| **3** | With notes | "I can explain it using my notes." | `60%` | None |
+| **4** | No notes | "I can explain it from memory." | `90%` | One-sentence explanation (`8+` words) — without it, effective rating drops to `3` |
+| **5** | Hands-on | "I did it without a guide and can show proof." | `100%` | `8+` word explanation **and** proof link or note — missing proof drops to `4`, missing explanation drops to `3` |
+
+### 2. Formula, Understanding Gate & Blind Sealing
+- **Quality minutes & Learning grade:** `qualityMinutes = sum(minutes × countedShare)`, `learningGrade = floor(min(qualityMinutes / dailyTargetMinutes, 1) × 100)` (always rounded **down** using exact integer math so `74.5` stays `74`).
+- **Understanding Gate (`settings.guardMode`, default `standard`):** Holds `finalScore` at **`74` (crimson)** if **either**:
+  - **(a)** entries with effective rating `<= 2` make up `>= 25%` of total minutes today, **or**
+  - **(b)** any entry linked to a focus topic from yesterday has effective rating `<= 2`.
+  - In **`strict`** mode (Settings → Career tracker), the gate also holds if any single weak entry (`<= 2`) took `30+` minutes.
+- **Blind rating & sealing (`sealAfterSave: true`):** While filling the Step Cards modal, no day score, learning grade, quality minutes, or green/red verdict is shown until you press **Save day**. After saving, the day is **sealed**: you can only lower ratings, trim minutes, or delete entries — raising a rating happens only via later re-rates or re-studying on a future day.
+
+### 3. Open Questions, 3/10-Day Re-Rates & Weekly Job-Hunt Targets
+- **Open Questions (`db.openQuestions`):** Created automatically for every entry with effective rating `<= 2` (one per normalized topic key) and resolved automatically when a later entry for the same topic reaches effective rating `>= 3`. Questions open for `3+` days are marked **Stuck** and offer a one-click **Get unstuck** button that copies a structured prompt to your clipboard (zero API calls).
+- **3-Day & 10-Day Re-Rates (`db.reRates`):** Saving an effective `4` or `5` schedules recall checks `3` and `10` days later on the Dashboard and Career **Learning memory** panel (`Yes (without notes)` keeps it banked; `Mostly (need a nudge)` marks it Shaky; `No` removes it from Banked and opens a `"Re-learn: <topic>"` Open Question). Re-rates never change past day scores or XP, and the last 10 completed checks compute your **self-rating calibration** gap.
+- **Weekly Job-Hunt Targets (`db.pipelineLogs`):** Hiring pipeline actions (applications, outreach, GitHub/portfolio publish, CV/LinkedIn update, interview prep, public content post) are tracked independently across each ISO week (Monday–Sunday) via the wrap-up drawer or the Career card's quick `+ Log a job-hunt action` control. Editable in **Settings → Career tracker** (defaults `5 / 3 / 2 / 1 / 2 / 1`) and never affect your daily understanding grade.
+
+### 4. Legacy v1 Compatibility
+Days saved before `v1.5.0` keep `scoringVersion: 1` (Dexie v3 → v4 migration preserves all fields untouched), render their original 4-pillar breakdown in History and Career, and have their legacy `pipelineActions` counted automatically inside weekly job-hunt progress and mixed v1+v2 period summaries. Older JSON backups (v1 and v2 schema) import cleanly without requiring the new tables or settings fields.
 
 ### Career Day Status Model & Daily Cutoff
 

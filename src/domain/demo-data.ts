@@ -1,21 +1,56 @@
 import { APP_CONFIG } from '../config/app-config';
 import { adviceForDay } from './advice';
 import { addDays } from './dates';
+import {
+  applyReRateAnswer,
+  reconcileOpenQuestionsForDay,
+  scheduleReRatesForDay,
+} from './learning';
 import { computeDayTotals } from './money';
 import { addMoney, subMoney } from './money-math';
 import { evaluateCareerDay } from './scoring';
-import type { CurrencyCode, ExpenseEntry, Goal, GoalDay, IncomeEntry, MoneyDay } from './types';
+import { evaluateUnderstandingDay, normalizeTopicKey } from './scoring-v2';
+import type {
+  CurrencyCode,
+  ExpenseEntry,
+  FocusTopic,
+  Goal,
+  GoalDay,
+  IncomeEntry,
+  LearningEntry,
+  MoneyDay,
+  OpenQuestion,
+  PipelineLog,
+  ReRateRecord,
+} from './types';
 
 export interface DemoDataset {
   moneyDays: MoneyDay[];
   goalDays: GoalDay[];
+  openQuestions: OpenQuestion[];
+  reRates: ReRateRecord[];
+  pipelineLogs: PipelineLog[];
 }
 
 const DEMO_DAYS_COUNT = 45;
+const V2_START_DAY_INDEX = 18; // Days 0..17 stay legacy v1 for mixed-data testing; 18..44 are v2
+
+const DEMO_TOPICS_BY_SKILL: Record<string, string[]> = {
+  AWS: ['IAM role trust policies', 'VPC route tables and NAT', 'ALB health checks and targets', 'S3 bucket lifecycle rules'],
+  Linux: ['systemd unit files and logs', 'Linux file permissions and ACLs', 'Process signals and cgroups', 'SSH agent forwarding'],
+  Networking: ['CIDR subnet calculation', 'DNS A vs CNAME and TTL', 'TLS handshake flow', 'TCP 3-way handshake and RST'],
+  'Terraform/IaC': ['Remote state locking in S3', 'Terraform module outputs', 'Lifecycle prevent_destroy', 'Count vs for_each blocks'],
+  'Docker/Containers': ['Multi-stage Dockerfile builds', 'Container bridge networking', 'Non-root user hardening', 'Docker layer caching'],
+  'CI/CD': ['GitHub Actions matrix builds', 'OIDC deploy without static keys', 'Artifact caching workflows', 'Branch protection checks'],
+  'Scripting (Python/Bash)': ['Bash set -euo pipefail traps', 'Python boto3 pagination', 'Structured JSON log parsing', 'CLI argument parsing'],
+  'Cloud Security': ['Least-privilege IAM conditions', 'Security group vs NACL rules', 'KMS envelope encryption', 'Secrets Manager rotation'],
+};
 
 /**
  * Pure deterministic generator producing 45 days of realistic Money & Career history
- * ending yesterday (`today - 45` through `today - 1`). Every record is tagged `demo: true`.
+ * ending yesterday (`today - 45` through `today - 1`), with mixed v1 (days 0..17) and v2 (days 18..44)
+ * career data, open questions (some resolved, one stuck), re-rates (some done + due today),
+ * and weekly pipeline logs. Every record is tagged `demo: true`.
  */
 export function generateDemoDataset(params: {
   today: string;
@@ -26,33 +61,40 @@ export function generateDemoDataset(params: {
 }): DemoDataset {
   const { today, currency, dailyCap, goal, restTokensPerWeek } = params;
   const smallThresh = APP_CONFIG.moneyLeaks.smallExpenseThresholdByCurrency[currency];
-  // Scale sample amounts cleanly relative to currency's small-expense scale
   const unit = Math.max(1, Math.round(smallThresh / 5));
 
   const moneyDays: MoneyDay[] = [];
   const goalDays: GoalDay[] = [];
+  let openQuestions: OpenQuestion[] = [];
+  let reRates: ReRateRecord[] = [];
+  const pipelineLogs: PipelineLog[] = [];
   const lastVariantByRule: Record<string, number> = {};
 
   let runningBalance = unit * 25;
-  const skills = goal.skillTags.length >= 4
-    ? goal.skillTags
-    : ['AWS', 'Linux', 'Terraform/IaC', 'Docker/Containers'];
+  const skills =
+    goal.skillTags.length >= 4
+      ? goal.skillTags
+      : ['AWS', 'Linux', 'Terraform/IaC', 'Docker/Containers'];
+
+  let idSeq = 1;
+  const nextId = (prefix: string) => `demo-${prefix}-${idSeq++}`;
+
+  const pickTopic = (skill: string, idx: number) => {
+    const bank = DEMO_TOPICS_BY_SKILL[skill];
+    if (bank && bank.length > 0) return bank[idx % bank.length];
+    return `${skill} architecture concept ${idx + 1}`;
+  };
 
   for (let offset = DEMO_DAYS_COUNT; offset >= 1; offset -= 1) {
     const date = addDays(today, -offset);
     const dayIndex = DEMO_DAYS_COUNT - offset; // 0..44 (44 = yesterday)
 
-    // ==================== MONEY DAY ====================
+    // ==================== MONEY DAY (unchanged) ====================
     const incomes: IncomeEntry[] = [];
     const expenses: ExpenseEntry[] = [];
     let isNoSpend = false;
     let unknownAmount: number | null = null;
 
-    // Specific crafted days for clear demo inspection:
-    // - Day 38 (7 days ago): Wallet check shortfall with Unknown expense
-    // - Days 4, 15, 29, 41: No-spend days
-    // - Days 35, 36, 37, 42, 43, 44: include repeated small Food expenses (leaks)
-    // - Irregular income every ~5 days
     const isNoSpendDay = dayIndex === 4 || dayIndex === 15 || dayIndex === 29 || dayIndex === 41;
     const isWalletShortfallDay = dayIndex === 38;
 
@@ -69,7 +111,6 @@ export function generateDemoDataset(params: {
     if (isNoSpendDay) {
       isNoSpend = true;
     } else {
-      // Small Food expense (triggers Money Leaks in weeks with 3+ occurrences)
       if (dayIndex % 2 === 0 || dayIndex >= 35) {
         expenses.push({
           id: `demo-exp-${date}-food`,
@@ -178,21 +219,11 @@ export function generateDemoDataset(params: {
     draftMoneyDay.advice = moneyAdvice;
     moneyDays.push(draftMoneyDay);
 
-    // ==================== CAREER DAY ====================
-    // Crafted realistic pattern across 45 days ending yesterday (index 0..44):
-    // - 0..2: 3-day green streak (hits 3-green milestone on index 2)
-    // - 3: First red after streak
-    // - 4..10: 7-day green streak (hits 3 on index 6, 7 on index 10!)
-    // - 11: Rest day (preserves streak!)
-    // - 12: First red after streak
-    // - 13: Second red in a row (triggers career_two_reds!)
-    // - 14..16: 3 days with zero pipeline actions (triggers career_no_pipeline_3_days on index 16)
-    // - 17..44: Realistic mix including another 7-day green streak (33..39),
-    //   first red after streak (40), two reds in a row (41), rest day (42),
-    //   strong green days on 43 and 44 (yesterday) with tomorrowTask set for today!
+    // ==================== CAREER DAY (Mixed v1: 0..17, v2: 18..44) ====================
     const isRest = dayIndex === 11 || dayIndex === 26 || dayIndex === 42;
     const isTwoRedsSecond = dayIndex === 13 || dayIndex === 41;
-    const isRedAfterStreak = dayIndex === 3 || dayIndex === 12 || dayIndex === 21 || dayIndex === 40;
+    const isRedAfterStreak =
+      dayIndex === 3 || dayIndex === 12 || dayIndex === 21 || dayIndex === 40;
     const isNoPipelineRun = dayIndex === 14 || dayIndex === 15 || dayIndex === 16;
     const isWeakDay = isRedAfterStreak || isTwoRedsSecond || dayIndex === 28;
 
@@ -206,6 +237,7 @@ export function generateDemoDataset(params: {
       const restDay: GoalDay = {
         date,
         goalId: goal.id,
+        scoringVersion: dayIndex >= V2_START_DAY_INDEX ? 2 : 1,
         activities: [],
         pipelineActions: {
           applications: 0,
@@ -220,7 +252,8 @@ export function generateDemoDataset(params: {
         proofLinks: [],
         proofNote: '',
         artifactTypes: [],
-        tomorrowTask: committedTaskText ?? 'Deploy Terraform VPC module with 2 private subnets',
+        tomorrowTask:
+          committedTaskText ?? 'Deploy Terraform VPC module with 2 private subnets',
         score: 0,
         breakdown: {
           execution: 0,
@@ -259,96 +292,361 @@ export function generateDemoDataset(params: {
     const primarySkill = skills[dayIndex % skills.length];
     const secondarySkill = skills[(dayIndex + 1) % skills.length];
 
-    const activities = isWeakDay
-      ? [
-          {
-            id: `demo-act-${date}-1`,
-            skillTag: primarySkill,
-            mode: 'study' as const,
-            minutes: isTwoRedsSecond ? 90 : 120,
-            description: `Reviewed ${primarySkill} notes`,
-          },
-        ]
-      : [
-          {
-            id: `demo-act-${date}-1`,
-            skillTag: primarySkill,
-            mode: 'build' as const,
-            minutes: 150,
-            description: `Built and deployed ${primarySkill} lab module using Terraform and Docker with 0 configuration errors.`,
-          },
-          {
-            id: `demo-act-${date}-2`,
-            skillTag: secondarySkill,
-            mode: dayIndex % 3 === 0 ? ('practice' as const) : ('build' as const),
-            minutes: 90,
-            description: `Configured ${secondarySkill} IAM policies and automated 4 health check tests in GitHub Actions.`,
-          },
-        ];
+    // ---------- LEGACY V1 DAYS (indices 0..17) ----------
+    if (dayIndex < V2_START_DAY_INDEX) {
+      const activities = isWeakDay
+        ? [
+            {
+              id: `demo-act-${date}-1`,
+              skillTag: primarySkill,
+              mode: 'study' as const,
+              minutes: isTwoRedsSecond ? 90 : 120,
+              description: `Reviewed ${primarySkill} notes`,
+            },
+          ]
+        : [
+            {
+              id: `demo-act-${date}-1`,
+              skillTag: primarySkill,
+              mode: 'build' as const,
+              minutes: 150,
+              description: `Built and deployed ${primarySkill} lab module using Terraform and Docker with 0 configuration errors.`,
+            },
+            {
+              id: `demo-act-${date}-2`,
+              skillTag: secondarySkill,
+              mode: dayIndex % 3 === 0 ? ('practice' as const) : ('build' as const),
+              minutes: 90,
+              description: `Configured ${secondarySkill} IAM policies and automated 4 health check tests in GitHub Actions.`,
+            },
+          ];
 
-    const pipelineActions =
-      isWeakDay || isNoPipelineRun
-        ? {
-            applications: 0,
-            cvUpdate: false,
-            githubPublish: false,
-            outreach: 0,
-            interviewPrep: false,
-            contentPost: false,
-          }
-        : {
-            applications: dayIndex % 4 === 0 ? 1 : 0,
-            cvUpdate: dayIndex % 9 === 0,
-            githubPublish: true,
-            outreach: dayIndex % 3 === 0 ? 1 : 0,
-            interviewPrep: dayIndex % 7 === 0,
-            contentPost: false,
-          };
+      const pipelineActions =
+        isWeakDay || isNoPipelineRun
+          ? {
+              applications: 0,
+              cvUpdate: false,
+              githubPublish: false,
+              outreach: 0,
+              interviewPrep: false,
+              contentPost: false,
+            }
+          : {
+              applications: dayIndex % 4 === 0 ? 1 : 0,
+              cvUpdate: dayIndex % 9 === 0,
+              githubPublish: true,
+              outreach: dayIndex % 3 === 0 ? 1 : 0,
+              interviewPrep: dayIndex % 7 === 0,
+              contentPost: false,
+            };
 
-    const proofLinks = isWeakDay
-      ? []
-      : [`https://github.com/example/cloud-portfolio/commit/demo${dayIndex}`];
-    const artifactTypes = isWeakDay ? [] : (['repo_commit'] as const);
-    const committedTaskDone = committedTaskText
-      ? isWeakDay
-        ? ('no' as const)
-        : ('yes' as const)
-      : null;
+      const proofLinks = isWeakDay
+        ? []
+        : [`https://github.com/example/cloud-portfolio/commit/demo${dayIndex}`];
+      const artifactTypes = isWeakDay ? [] : (['repo_commit'] as const);
+      const committedTaskDone = committedTaskText
+        ? isWeakDay
+          ? ('no' as const)
+          : ('yes' as const)
+        : null;
 
-    const evaluation = evaluateCareerDay({
-      activities,
-      pipelineActions,
-      committedTaskDone,
-      proofLinks,
-      proofNote: isWeakDay ? '' : `Verified ${primarySkill} deployment output`,
-      artifactTypes: [...artifactTypes],
+      const evaluation = evaluateCareerDay({
+        activities,
+        pipelineActions,
+        committedTaskDone,
+        proofLinks,
+        proofNote: isWeakDay ? '' : `Verified ${primarySkill} deployment output`,
+        artifactTypes: [...artifactTypes],
+        dailyTargetHours: goal.dailyTargetHours,
+        goalSkillTags: goal.skillTags,
+      });
+
+      const careerDay: GoalDay = {
+        date,
+        goalId: goal.id,
+        scoringVersion: 1,
+        activities,
+        pipelineActions,
+        committedTaskText,
+        committedTaskDone,
+        proofLinks,
+        proofNote: isWeakDay ? '' : `Verified ${primarySkill} deployment output`,
+        artifactTypes: [...artifactTypes],
+        tomorrowTask: `Ship ${secondarySkill} hands-on lab and push clean Terraform state to GitHub`,
+        score: evaluation.score,
+        breakdown: evaluation.breakdown,
+        result: evaluation.result,
+        lateEntry: false,
+        advice: null,
+        demo: true,
+      };
+
+      const careerAdvice = adviceForDay(
+        {
+          feature: 'career',
+          day: careerDay,
+          goal,
+          allGoalDays: goalDays,
+          restTokensPerWeek,
+        },
+        { lastVariantByRule }
+      );
+      lastVariantByRule[careerAdvice.ruleId] = careerAdvice.variantIndex;
+      careerDay.advice = careerAdvice;
+      goalDays.push(careerDay);
+      continue;
+    }
+
+    // ---------- V2 UNDERSTANDING LOG DAYS (indices 18..44) ----------
+    const targetMinutes = Math.max(60, Math.round(goal.dailyTargetHours * 60));
+    const entries: LearningEntry[] = [];
+    const focusTopics: FocusTopic[] = [];
+
+    if (dayIndex === 40) {
+      // Crafted gate-held day (high learningGrade held at 74 by >= 25% weak share)
+      const weakTopic = 'KMS envelope encryption';
+      entries.push(
+        {
+          id: `demo-v2-${date}-1`,
+          skillTag: primarySkill,
+          topic: pickTopic(primarySkill, dayIndex),
+          topicKey: normalizeTopicKey(pickTopic(primarySkill, dayIndex)),
+          rating: 5,
+          minutes: Math.round(targetMinutes * 0.8),
+          explanation:
+            'Explained end-to-end architecture, routing rules, and failure recovery from memory cleanly.',
+          proofLink: `https://github.com/example/cloud-portfolio/commit/demo-v2-${dayIndex}`,
+        },
+        {
+          id: `demo-v2-${date}-2`,
+          skillTag: 'Cloud Security',
+          topic: weakTopic,
+          topicKey: normalizeTopicKey(weakTopic),
+          rating: 2,
+          minutes: Math.round(targetMinutes * 0.35),
+          unclearText:
+            'How the data key is decrypted locally without sending plaintext to KMS',
+        }
+      );
+    } else if (dayIndex === 28) {
+      // Opens a question that resolves 2 days later on dayIndex 30
+      const resolveLaterTopic = 'CIDR subnet calculation';
+      entries.push({
+        id: `demo-v2-${date}-1`,
+        skillTag: 'Networking',
+        topic: resolveLaterTopic,
+        topicKey: normalizeTopicKey(resolveLaterTopic),
+        rating: 2,
+        minutes: Math.round(targetMinutes * 0.5),
+        unclearText:
+          'Calculating host mask boundaries cleanly for /26 and /27 subnets',
+      });
+    } else if (dayIndex === 30) {
+      // Resolves the day-28 open question + hits green
+      const resolvedTopic = 'CIDR subnet calculation';
+      entries.push(
+        {
+          id: `demo-v2-${date}-1`,
+          skillTag: 'Networking',
+          topic: resolvedTopic,
+          topicKey: normalizeTopicKey(resolvedTopic),
+          rating: 4,
+          minutes: Math.round(targetMinutes * 0.6),
+          explanation:
+            'Split a /24 network into four /26 subnets by stepping block sizes of 64 addresses.',
+        },
+        {
+          id: `demo-v2-${date}-2`,
+          skillTag: secondarySkill,
+          topic: pickTopic(secondarySkill, dayIndex),
+          topicKey: normalizeTopicKey(pickTopic(secondarySkill, dayIndex)),
+          rating: 5,
+          minutes: Math.round(targetMinutes * 0.45),
+          explanation:
+            'Built and verified the service configuration from scratch without checking reference docs.',
+          proofNote: 'Verified output in local sandbox with passing checks',
+        }
+      );
+    } else if (isWeakDay) {
+      // Clean red day (below 75)
+      const topic = pickTopic(primarySkill, dayIndex);
+      entries.push({
+        id: `demo-v2-${date}-1`,
+        skillTag: primarySkill,
+        topic,
+        topicKey: normalizeTopicKey(topic),
+        rating: 2,
+        minutes: Math.round(targetMinutes * 0.5),
+        unclearText: `How ${topic} behaves under failover and timeout conditions`,
+      });
+    } else {
+      // Strong green day (effective 4 and 5)
+      const topic1 =
+        dayIndex === 42
+          ? 'VPC route tables and NAT'
+          : pickTopic(primarySkill, dayIndex);
+      const topic2 = pickTopic(secondarySkill, dayIndex + 1);
+      entries.push(
+        {
+          id: `demo-v2-${date}-1`,
+          skillTag: primarySkill,
+          topic: topic1,
+          topicKey: normalizeTopicKey(topic1),
+          rating: 5,
+          minutes: Math.round(targetMinutes * 0.55),
+          explanation:
+            'Built the configuration from scratch and explained every component and trade-off clearly.',
+          proofLink: `https://github.com/example/cloud-portfolio/commit/demo-v2-${dayIndex}`,
+        },
+        {
+          id: `demo-v2-${date}-2`,
+          skillTag: secondarySkill,
+          topic: topic2,
+          topicKey: normalizeTopicKey(topic2),
+          rating: 4,
+          minutes: Math.round(targetMinutes * 0.45),
+          explanation:
+            'Walked through the full workflow from memory and identified two common edge cases.',
+        }
+      );
+    }
+
+    if (dayIndex === DEMO_DAYS_COUNT - 1) {
+      focusTopics.push({
+        id: nextId('focus'),
+        skillTag: 'Cloud Security',
+        topic: 'KMS envelope encryption',
+        topicKey: normalizeTopicKey('KMS envelope encryption'),
+      });
+    }
+
+    const v2Eval = evaluateUnderstandingDay({
+      entries,
       dailyTargetHours: goal.dailyTargetHours,
-      goalSkillTags: goal.skillTags,
+      guardMode: 'standard',
     });
 
     const tomorrowTask =
       dayIndex === DEMO_DAYS_COUNT - 1
-        ? 'Deploy containerized API behind an AWS Application Load Balancer and verify health checks'
-        : `Ship ${secondarySkill} hands-on lab and push clean Terraform state to GitHub`;
+        ? 'Walk through KMS envelope encryption diagram and explain data-key caching without notes'
+        : `Revisit ${secondarySkill} fundamentals and test recall from memory`;
 
     const careerDay: GoalDay = {
       date,
       goalId: goal.id,
-      activities,
-      pipelineActions,
+      scoringVersion: 2,
+      entries: v2Eval.entries,
+      learningGrade: v2Eval.learningGrade,
+      finalScore: v2Eval.finalScore,
+      qualityMinutes: v2Eval.qualityMinutes,
+      gate: v2Eval.gate,
+      focusTopics,
+      sealed: true,
+      activities: [],
+      pipelineActions: {
+        applications: 0,
+        cvUpdate: false,
+        githubPublish: false,
+        outreach: 0,
+        interviewPrep: false,
+        contentPost: false,
+      },
       committedTaskText,
-      committedTaskDone,
-      proofLinks,
-      proofNote: isWeakDay ? '' : `Verified ${primarySkill} deployment output`,
-      artifactTypes: [...artifactTypes],
+      committedTaskDone: null,
+      proofLinks: [],
+      proofNote: '',
+      artifactTypes: [],
       tomorrowTask,
-      score: evaluation.score,
-      breakdown: evaluation.breakdown,
-      result: evaluation.result,
+      score: v2Eval.finalScore,
+      breakdown: {
+        execution: 0,
+        skillDepth: 0,
+        pipeline: 0,
+        specificity: 0,
+        reasons: {
+          execution: `Understanding Log v2: ${v2Eval.qualityMinutes}m quality time.`,
+          skillDepth: `Learning grade ${v2Eval.learningGrade}/100.`,
+          pipeline: 'Tracked weekly independently.',
+          specificity: v2Eval.gate.held ? v2Eval.gate.reasons[0] : 'Understanding gate passed.',
+        },
+        missedPoints: [],
+      },
+      result: v2Eval.result,
       lateEntry: false,
       advice: null,
       demo: true,
     };
+
+    // Reconcile open questions & schedule re-rates deterministically
+    const oqRes = reconcileOpenQuestionsForDay({
+      goalId: goal.id,
+      date,
+      entries: v2Eval.entries,
+      existingQuestions: openQuestions,
+      makeId: () => nextId('oq'),
+      demo: true,
+    });
+    const oqMap = new Map(openQuestions.map((q) => [q.id, q]));
+    for (const q of oqRes.toUpsert) oqMap.set(q.id, { ...q, demo: true });
+    openQuestions = Array.from(oqMap.values());
+
+    const rrRes = scheduleReRatesForDay({
+      goalId: goal.id,
+      date,
+      entries: v2Eval.entries,
+      existingReRates: reRates,
+      makeId: () => nextId('rr'),
+      demo: true,
+    });
+    const rrMap = new Map(reRates.map((r) => [r.id, r]));
+    for (const r of rrRes.toUpsert) rrMap.set(r.id, { ...r, demo: true });
+    reRates = Array.from(rrMap.values());
+
+    // Complete historical re-rates that came due well before today (leave checks due near today open!)
+    const cutoffCompleteDate = addDays(today, -3);
+    for (let i = 0; i < reRates.length; i += 1) {
+      const r = reRates[i];
+      if (r.status === 'due' && r.dueDate <= date && r.dueDate <= cutoffCompleteDate) {
+        const answer = i % 5 === 0 ? 'mostly' : 'yes';
+        const applied = applyReRateAnswer({
+          record: r,
+          answer,
+          today: r.dueDate,
+          existingQuestions: openQuestions,
+          makeId: () => nextId('oq'),
+        });
+        reRates[i] = { ...applied.updatedReRate, demo: true };
+      }
+    }
+
+    // Add realistic pipelineLogs on non-weak v2 days
+    if (!isWeakDay && dayIndex % 2 === 0) {
+      pipelineLogs.push({
+        id: nextId('pl'),
+        date,
+        type: 'applications',
+        count: 1,
+        demo: true,
+      });
+    }
+    if (!isWeakDay && dayIndex % 3 === 0) {
+      pipelineLogs.push({
+        id: nextId('pl'),
+        date,
+        type: 'outreach',
+        count: 1,
+        demo: true,
+      });
+    }
+    if (!isWeakDay && dayIndex % 5 === 0) {
+      pipelineLogs.push({
+        id: nextId('pl'),
+        date,
+        type: 'githubPublish',
+        count: 1,
+        demo: true,
+      });
+    }
 
     const careerAdvice = adviceForDay(
       {
@@ -357,6 +655,9 @@ export function generateDemoDataset(params: {
         goal,
         allGoalDays: goalDays,
         restTokensPerWeek,
+        openQuestions,
+        reRates,
+        pipelineLogs,
       },
       { lastVariantByRule }
     );
@@ -365,5 +666,26 @@ export function generateDemoDataset(params: {
     goalDays.push(careerDay);
   }
 
-  return { moneyDays, goalDays };
+  // Ensure at least one due recall check exists on `today` for immediate demo inspection
+  const hasDueToday = reRates.some((r) => r.status === 'due' && r.dueDate <= today);
+  if (!hasDueToday) {
+    reRates.push({
+      id: nextId('rr'),
+      goalId: goal.id,
+      skillTag: skills[0],
+      topic: pickTopic(skills[0], 0),
+      topicKey: normalizeTopicKey(pickTopic(skills[0], 0)),
+      entryId: `demo-v2-${addDays(today, -3)}-1`,
+      originalRating: 4,
+      intervalDays: 3,
+      createdDate: addDays(today, -3),
+      dueDate: today,
+      status: 'due',
+      answer: null,
+      doneDate: null,
+      demo: true,
+    });
+  }
+
+  return { moneyDays, goalDays, openQuestions, reRates, pipelineLogs };
 }

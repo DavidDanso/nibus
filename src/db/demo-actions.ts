@@ -36,7 +36,15 @@ export async function loadDemoData(
 
   await db.transaction(
     'rw',
-    [db.moneyDays, db.goalDays, db.goals, db.settings],
+    [
+      db.moneyDays,
+      db.goalDays,
+      db.goals,
+      db.settings,
+      db.openQuestions,
+      db.reRates,
+      db.pipelineLogs,
+    ],
     async () => {
       const earliestDemoDate = dataset.goalDays[0]?.date;
       if (earliestDemoDate && activeGoal.startDate > earliestDemoDate) {
@@ -62,6 +70,16 @@ export async function loadDemoData(
           await db.goalDays.put(day);
           careerAdded += 1;
         }
+      }
+
+      if (dataset.openQuestions.length > 0) {
+        await db.openQuestions.bulkPut(dataset.openQuestions);
+      }
+      if (dataset.reRates.length > 0) {
+        await db.reRates.bulkPut(dataset.reRates);
+      }
+      if (dataset.pipelineLogs.length > 0) {
+        await db.pipelineLogs.bulkPut(dataset.pipelineLogs);
       }
     }
   );
@@ -89,7 +107,16 @@ export async function removeDemoData(today: string = getLocalToday()): Promise<{
 
   await db.transaction(
     'rw',
-    [db.moneyDays, db.goalDays, db.periodAdvice, db.goals, db.settings],
+    [
+      db.moneyDays,
+      db.goalDays,
+      db.periodAdvice,
+      db.goals,
+      db.settings,
+      db.openQuestions,
+      db.reRates,
+      db.pipelineLogs,
+    ],
     async () => {
       const demoMoney = await db.moneyDays.filter((d) => d.demo === true).toArray();
       moneyRemoved = demoMoney.length;
@@ -102,6 +129,21 @@ export async function removeDemoData(today: string = getLocalToday()): Promise<{
       const demoAdvice = await db.periodAdvice.filter((p) => p.demo === true).toArray();
       periodAdviceRemoved = demoAdvice.length;
       await db.periodAdvice.bulkDelete(demoAdvice.map((p) => p.id));
+
+      const demoQuestions = await db.openQuestions.filter((q) => q.demo === true).toArray();
+      if (demoQuestions.length > 0) {
+        await db.openQuestions.bulkDelete(demoQuestions.map((q) => q.id));
+      }
+
+      const demoReRates = await db.reRates.filter((r) => r.demo === true).toArray();
+      if (demoReRates.length > 0) {
+        await db.reRates.bulkDelete(demoReRates.map((r) => r.id));
+      }
+
+      const demoPipelines = await db.pipelineLogs.filter((p) => p.demo === true).toArray();
+      if (demoPipelines.length > 0) {
+        await db.pipelineLogs.bulkDelete(demoPipelines.map((p) => p.id));
+      }
 
       const settings = await db.settings.get('default');
       const goals = await db.goals.toArray();

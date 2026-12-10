@@ -52,12 +52,15 @@ export function navigateWithViewTransition(
         navigate(to, options);
       });
     });
-    void transition.finished.finally(() => {
-      if (root.dataset.vt === 'route') {
-        delete root.dataset.vt;
-      }
-      focusMain();
-    });
+    void transition.ready.catch(() => {});
+    void transition.finished
+      .catch(() => {})
+      .finally(() => {
+        if (root.dataset.vt === 'route') {
+          delete root.dataset.vt;
+        }
+        focusMain();
+      });
   } catch {
     delete root.dataset.vt;
     navigate(to, options);
@@ -109,14 +112,17 @@ export function switchThemeWithReveal(
         applyTheme();
       });
     });
-    void transition.finished.finally(() => {
-      if (root.dataset.vt === 'theme') {
-        delete root.dataset.vt;
-      }
-      root.style.removeProperty('--vt-x');
-      root.style.removeProperty('--vt-y');
-      root.style.removeProperty('--vt-r');
-    });
+    void transition.ready.catch(() => {});
+    void transition.finished
+      .catch(() => {})
+      .finally(() => {
+        if (root.dataset.vt === 'theme') {
+          delete root.dataset.vt;
+        }
+        root.style.removeProperty('--vt-x');
+        root.style.removeProperty('--vt-y');
+        root.style.removeProperty('--vt-r');
+      });
   } catch {
     delete root.dataset.vt;
     applyTheme();

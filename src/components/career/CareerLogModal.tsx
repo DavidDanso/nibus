@@ -9,7 +9,7 @@ import {
   useState,
 } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { AnimatePresence, motion } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
   AlertCircle,
   ArrowLeft,
@@ -214,10 +214,13 @@ export function CareerLogModal({
   const minDate = addDays(today, -APP_CONFIG.lateEntryWindows.careerDays);
   const [selectedDate, setSelectedDate] = useState(initialDate);
   const [localSkillTags, setLocalSkillTags] = useState<string[]>(goal.skillTags);
+  const goalSkillTagsRef = useRef<string[]>(goal.skillTags);
+  goalSkillTagsRef.current = goal.skillTags;
 
+  const skillTagsKey = goal.skillTags.join('\u0000');
   useEffect(() => {
-    setLocalSkillTags(goal.skillTags);
-  }, [goal.skillTags]);
+    setLocalSkillTags(goalSkillTagsRef.current);
+  }, [skillTagsKey]);
 
   const existingSelectedGoalDay = useMemo(
     () => (allGoalDays ?? []).find((d) => d.date === selectedDate),
@@ -296,11 +299,12 @@ export function CareerLogModal({
       ]);
       if (cancelled) return;
 
+      const currentTags = goalSkillTagsRef.current;
       const defaultSkill =
         currentSettings?.lastCareerSkillTag &&
-        goal.skillTags.includes(currentSettings.lastCareerSkillTag)
+        currentTags.includes(currentSettings.lastCareerSkillTag)
           ? currentSettings.lastCareerSkillTag
-          : goal.skillTags[0] ?? '';
+          : currentTags[0] ?? '';
 
       setLastUsedSkill(defaultSkill);
 
@@ -352,7 +356,7 @@ export function CareerLogModal({
     return () => {
       cancelled = true;
     };
-  }, [open, selectedDate, goal.id, goal.skillTags]);
+  }, [open, selectedDate, goal.id]);
 
   // Autosave draft to IndexedDB (blind: no score stored)
   useEffect(() => {
@@ -614,7 +618,9 @@ export function CareerLogModal({
       }
     }, 30);
     return () => window.clearTimeout(timer);
-  }, [open, hydrated, step, localSkillTags, activeEntry.skillTag]);
+    // Focus only when modal opens/hydrates or step transitions
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, hydrated, step]);
 
   // Keyboard shortcuts inside Step 1 (1-9 pick skill) and Step 3 (1-5 pick rating)
   useEffect(() => {
@@ -928,18 +934,16 @@ export function CareerLogModal({
 
   const stepMotionProps =
     motionLevel === 'off'
-      ? { initial: false, animate: { opacity: 1, x: 0 }, exit: { opacity: 1, x: 0 }, transition: { duration: 0 } }
+      ? { initial: false as const, animate: { opacity: 1, x: 0 }, transition: { duration: 0 } }
       : motionLevel === 'subtle'
         ? {
             initial: { opacity: 0 },
             animate: { opacity: 1 },
-            exit: { opacity: 0 },
             transition: { duration: MOTION_DURATIONS.fast, ease: MOTION_EASINGS.out },
           }
         : {
             initial: { opacity: 0, x: slideDir * 16 },
             animate: { opacity: 1, x: 0 },
-            exit: { opacity: 0, x: slideDir * -16 },
             transition: {
               duration: MOTION_DURATIONS.understandingLog.stepSlide,
               ease: MOTION_EASINGS.out,
@@ -1211,8 +1215,7 @@ export function CareerLogModal({
 
             {/* Active Step Card */}
             <div className="min-w-0 flex flex-col justify-between space-y-4">
-              <AnimatePresence mode="wait" initial={false}>
-                {step === 'skill' && (
+              {step === 'skill' && (
                   <motion.section
                     key="step-skill"
                     {...stepMotionProps}
@@ -2406,7 +2409,6 @@ export function CareerLogModal({
                     </div>
                   </motion.section>
                 )}
-              </AnimatePresence>
             </div>
           </div>
         )}

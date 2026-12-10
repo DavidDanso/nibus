@@ -1,7 +1,9 @@
 import {
+  AlertTriangle,
   CalendarClock,
   CheckCircle2,
   ExternalLink,
+  HelpCircle,
   Lock,
   PenLine,
   Plus,
@@ -11,6 +13,7 @@ import { CoachNoteCard } from '../advice/CoachNoteCard';
 import { CategoryIcon } from '../money/CategoryIcon';
 import { EmptyStateIllustration } from '../ui/EmptyStateIllustration';
 import { StatusChip } from '../ui/StatusChip';
+import { APP_CONFIG } from '../../config/app-config';
 import { computeBudgetProgress } from '../../domain/budgets';
 import { resolveCategoryColor } from '../../domain/contrast';
 import { formatMoney } from '../../domain/currencies';
@@ -25,7 +28,14 @@ import {
 } from '../../domain/history';
 import { computeDayTotals } from '../../domain/money';
 import { SCORING_CONFIG } from '../../domain/scoring';
-import type { BudgetRecord, Category, Goal, GoalDay, MoneyDay } from '../../domain/types';
+import type {
+  BudgetRecord,
+  Category,
+  Goal,
+  GoalDay,
+  MoneyDay,
+  OpenQuestion,
+} from '../../domain/types';
 
 interface DayDetailContentProps {
   feature: HistoryFeature;
@@ -35,6 +45,7 @@ interface DayDetailContentProps {
   cutoffTime?: string;
   moneyDay?: MoneyDay;
   goalDay?: GoalDay;
+  openQuestions?: readonly OpenQuestion[];
   dayBudget?: BudgetRecord;
   weekBudget?: BudgetRecord;
   monthBudget?: BudgetRecord;
@@ -54,6 +65,7 @@ export function DayDetailContent({
   cutoffTime,
   moneyDay,
   goalDay,
+  openQuestions = [],
   dayBudget,
   weekBudget,
   monthBudget,
@@ -481,9 +493,152 @@ export function DayDetailContent({
             >
               Rest token used on this day — neither green nor red, and streak preserved.
             </div>
+          ) : (goalDay.scoringVersion ?? 1) === 2 ? (
+            <div className="space-y-3" data-testid="history-v2-detail">
+              {/* V2 Gate Banner if held */}
+              {goalDay.gate?.held && (
+                <div
+                  className="rounded-lg border p-3 text-xs space-y-1"
+                  style={{
+                    backgroundColor: 'var(--amber-soft)',
+                    borderColor: 'color-mix(in srgb, var(--amber-solid) 40%, var(--border-subtle))',
+                  }}
+                >
+                  <div className="flex items-center gap-1.5 font-semibold" style={{ color: 'var(--amber-text)' }}>
+                    <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      Learning grade {goalDay.learningGrade ?? goalDay.score}, held at {APP_CONFIG.understandingLog.gateCapScore} by the gate
+                    </span>
+                  </div>
+                  <ul className="space-y-0.5" style={{ color: 'var(--text-primary)' }}>
+                    {goalDay.gate.reasons.map((r) => (
+                      <li key={r}>• {r}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {/* V2 Per-Entry Table */}
+              <div
+                className="rounded-lg border overflow-hidden"
+                style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
+              >
+                <div
+                  className="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2 text-xs"
+                  style={{ borderColor: 'var(--border-subtle)' }}
+                >
+                  <span className="font-semibold">
+                    Understanding log ({goalDay.entries?.length ?? 0} topics)
+                  </span>
+                  <span className="font-mono-num text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    Quality: {goalDay.qualityMinutes ?? 0}m · Grade: {goalDay.learningGrade ?? goalDay.score}
+                  </span>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs border-collapse">
+                    <thead>
+                      <tr className="border-b text-[11px]" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}>
+                        <th className="px-3 py-1.5 font-medium">Topic</th>
+                        <th className="px-2.5 py-1.5 font-medium">Rating</th>
+                        <th className="px-2.5 py-1.5 font-medium text-right">Time</th>
+                        <th className="px-3 py-1.5 font-medium text-right">Quality</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+                      {(goalDay.entries ?? []).map((entry) => {
+                        const effMeta = APP_CONFIG.understandingLog.ratings[entry.effectiveRating];
+                        return (
+                          <tr key={entry.id} style={{ borderColor: 'var(--border-subtle)' }}>
+                            <td className="px-3 py-2 align-top">
+                              <div className="font-medium">{entry.topic}</div>
+                              <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                                {entry.skillTag}
+                              </div>
+                            </td>
+                            <td className="px-2.5 py-2 align-top">
+                              <div className="font-mono-num font-semibold">
+                                {entry.effectiveRating}/5 {effMeta.word}
+                                {entry.effectiveRating !== entry.rating ? ` (from ${entry.rating})` : ''}
+                              </div>
+                              {entry.downgradeReason && (
+                                <div className="text-[10px]" style={{ color: 'var(--amber-text)' }}>
+                                  {entry.downgradeReason}
+                                </div>
+                              )}
+                            </td>
+                            <td className="px-2.5 py-2 align-top text-right font-mono-num">
+                              {entry.minutes}m
+                            </td>
+                            <td className="px-3 py-2 align-top text-right font-mono-num font-semibold">
+                              {entry.qualityMinutes}m
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Open Questions created on this date */}
+              {(() => {
+                const createdOnDate = openQuestions.filter(
+                  (q) => q.goalId === goalDay.goalId && q.createdDate === goalDay.date
+                );
+                if (createdOnDate.length === 0) return null;
+                return (
+                  <div
+                    className="rounded-lg border p-3 text-xs space-y-1.5"
+                    style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
+                  >
+                    <div className="flex items-center gap-1.5 font-semibold">
+                      <HelpCircle className="h-3.5 w-3.5" style={{ color: 'var(--amber-text)' }} aria-hidden="true" />
+                      <span>Open questions logged ({createdOnDate.length})</span>
+                    </div>
+                    <ul className="space-y-1">
+                      {createdOnDate.map((q) => (
+                        <li key={q.id} className="flex items-start justify-between gap-2">
+                          <div>
+                            <span className="font-medium">{q.topic}: </span>
+                            <span style={{ color: 'var(--text-secondary)' }}>{q.text}</span>
+                          </div>
+                          <StatusChip variant={q.status === 'resolved' ? 'emerald' : 'amber'}>
+                            {q.status === 'resolved' ? 'Resolved' : 'Open'}
+                          </StatusChip>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })()}
+
+              {(goalDay.tomorrowTask || (goalDay.focusTopics?.length ?? 0) > 0) && (
+                <div
+                  className="rounded-lg border p-3 text-xs space-y-1.5"
+                  style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
+                >
+                  {goalDay.tomorrowTask && (
+                    <div>
+                      <span style={{ color: 'var(--text-muted)' }}>Tomorrow&apos;s task: </span>
+                      <span className="font-medium">{goalDay.tomorrowTask}</span>
+                    </div>
+                  )}
+                  {(goalDay.focusTopics?.length ?? 0) > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span style={{ color: 'var(--text-muted)' }}>Focus topics:</span>
+                      {(goalDay.focusTopics ?? []).map((ft) => (
+                        <StatusChip key={ft.id} variant="brand">
+                          {ft.topic}
+                        </StatusChip>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           ) : (
-            <>
-              {/* Four Pillar Breakdown */}
+            <div className="space-y-4" data-testid="history-v1-detail">
+              {/* Legacy v1 Four Pillar Breakdown */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 {[
                   {
@@ -538,12 +693,12 @@ export function DayDetailContent({
                   </ul>
                 </div>
               )}
-            </>
+            </div>
           )}
 
           {goalDay.advice && <CoachNoteCard note={goalDay.advice} label="Saved coach note" />}
 
-          {goalDay.result !== 'rest' && (
+          {goalDay.result !== 'rest' && (goalDay.scoringVersion ?? 1) !== 2 && (
             <>
               <div className="space-y-1.5">
                 <h3 className="text-xs font-semibold uppercase tracking-wide" style={{ color: 'var(--text-muted)' }}>

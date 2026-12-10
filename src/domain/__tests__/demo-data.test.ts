@@ -30,7 +30,7 @@ const DEMO_GOAL: Goal = {
 describe('domain/demo-data — 45-day dev-only generator', () => {
   it('generates 45 tagged days ending yesterday covering all key Money and Career advice scenarios', () => {
     const today = '2026-12-05';
-    const { moneyDays, goalDays } = generateDemoDataset({
+    const { moneyDays, goalDays, openQuestions, reRates, pipelineLogs } = generateDemoDataset({
       today,
       currency: 'GHS',
       dailyCap: 150,
@@ -46,6 +46,18 @@ describe('domain/demo-data — 45-day dev-only generator', () => {
     // Every single record tagged demo: true
     expect(moneyDays.every((d) => d.demo === true)).toBe(true);
     expect(goalDays.every((d) => d.demo === true)).toBe(true);
+    expect(openQuestions.every((q) => q.demo === true)).toBe(true);
+    expect(reRates.every((r) => r.demo === true)).toBe(true);
+    expect(pipelineLogs.every((p) => p.demo === true)).toBe(true);
+
+    // Mixed v1 legacy + v2 Understanding Log records present
+    expect(goalDays.some((d) => (d.scoringVersion ?? 1) === 1)).toBe(true);
+    expect(goalDays.some((d) => d.scoringVersion === 2)).toBe(true);
+    expect(openQuestions.some((q) => q.status === 'resolved')).toBe(true);
+    expect(openQuestions.some((q) => q.status === 'open')).toBe(true);
+    expect(reRates.some((r) => r.status === 'done')).toBe(true);
+    expect(reRates.some((r) => r.status === 'due' && r.dueDate <= today)).toBe(true);
+    expect(pipelineLogs.length).toBeGreaterThan(0);
 
     // Money scenarios present
     expect(moneyDays.some((d) => d.isNoSpend)).toBe(true);
@@ -53,12 +65,13 @@ describe('domain/demo-data — 45-day dev-only generator', () => {
     const agg = computePeriodAggregates(moneyDays, DEFAULT_CATEGORIES).byCurrency[0];
     expect(agg.moneyLeaks.some((l) => l.categoryId === 'food')).toBe(true);
 
-    // Career scenarios present
+    // Career scenarios present (including both v1 and v2 rules)
     const careerRuleIds = new Set(goalDays.map((d) => d.advice?.ruleId));
     expect(careerRuleIds.has('career_green_streak_milestone')).toBe(true);
     expect(careerRuleIds.has('career_first_red_after_streak')).toBe(true);
     expect(careerRuleIds.has('career_two_reds')).toBe(true);
     expect(careerRuleIds.has('career_no_pipeline_3_days')).toBe(true);
+    expect(careerRuleIds.has('career_gate_held')).toBe(true);
     expect(goalDays.some((d) => d.result === 'rest')).toBe(true);
 
     // Yesterday has a tomorrowTask so today's Career log shows Yesterday's Committed Task

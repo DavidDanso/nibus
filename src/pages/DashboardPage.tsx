@@ -24,6 +24,7 @@ import { PageSkeleton } from '../components/ui/Skeleton';
 import { useMotionLevel } from '../motion/MotionProvider';
 import { MOTION_DURATIONS, MOTION_EASINGS, MOTION_LIMITS } from '../motion/tokens';
 import { JourneyProgressRing } from '../components/career/JourneyProgressRing';
+import { ReRateDueCard } from '../components/dashboard/ReRateDueCard';
 import { StarterWeekChecklist } from '../components/dashboard/StarterWeekChecklist';
 import { APP_CONFIG } from '../config/app-config';
 import { downloadNimbusBackup } from '../db/backup';
@@ -52,6 +53,7 @@ import {
   dayStatus,
   getYesterdayCommittedTask,
 } from '../domain/career';
+import { computeWeeklyPipelineProgress } from '../domain/learning';
 import {
   computeBackupReminder,
   computeStarterWeekStatus,
@@ -108,15 +110,38 @@ export function DashboardPage({
 
   // Single combined live query prevents cascading re-renders on multi-table writes
   const dashboardData = useLiveQuery(async () => {
-    const [settings, goals, allMoneyDays, allGoalDays, todayBudget, categories] = await Promise.all([
+    const [
+      settings,
+      goals,
+      allMoneyDays,
+      allGoalDays,
+      todayBudget,
+      categories,
+      openQuestions,
+      reRates,
+      pipelineLogs,
+    ] = await Promise.all([
       db.settings.get('default'),
       db.goals.toArray(),
       db.moneyDays.toArray(),
       db.goalDays.toArray(),
       db.budgets.get(`day:${today}`),
       db.categories.toArray(),
+      db.openQuestions.toArray(),
+      db.reRates.toArray(),
+      db.pipelineLogs.toArray(),
     ]);
-    return { settings, goals, allMoneyDays, allGoalDays, todayBudget, categories };
+    return {
+      settings,
+      goals,
+      allMoneyDays,
+      allGoalDays,
+      todayBudget,
+      categories,
+      openQuestions,
+      reRates,
+      pipelineLogs,
+    };
   }, [today]);
 
   const last7 = useMemo(() => getLastNDays(today, 7), [today]);
@@ -124,7 +149,17 @@ export function DashboardPage({
 
   const derived = useMemo(() => {
     if (!dashboardData?.settings) return null;
-    const { settings, goals, allMoneyDays, allGoalDays, todayBudget, categories } = dashboardData;
+    const {
+      settings,
+      goals,
+      allMoneyDays,
+      allGoalDays,
+      todayBudget,
+      categories,
+      openQuestions,
+      reRates,
+      pipelineLogs,
+    } = dashboardData;
 
     const activeGoal =
       goals.find((g) => g.status === 'active') ?? goals[0] ?? null;
@@ -190,6 +225,21 @@ export function DashboardPage({
     });
     const maxBarMag = Math.max(1, ...last7Bars.map((b) => b.magnitude));
 
+    const activeOpenQuestionsCount = activeGoal
+      ? openQuestions.filter((q) => q.goalId === activeGoal.id && q.status === 'open').length
+      : 0;
+    const dueReRates = activeGoal
+      ? reRates
+          .filter((r) => r.goalId === activeGoal.id && r.status === 'due' && r.dueDate <= today)
+          .sort((a, b) => (a.dueDate < b.dueDate ? -1 : 1))
+      : [];
+    const weeklyJobHunt = computeWeeklyPipelineProgress({
+      anchorDate: today,
+      pipelineLogs,
+      goalDays: allGoalDays,
+      weeklyTargets: settings.weeklyTargets,
+    });
+
     return {
       settings,
       activeGoal,
@@ -209,6 +259,9 @@ export function DashboardPage({
       topWeekCategories,
       last7Bars,
       maxBarMag,
+      activeOpenQuestionsCount,
+      dueReRates,
+      weeklyJobHunt,
     };
   }, [dashboardData, last7, today, now, cutoffTime, weekRange]);
 
@@ -235,6 +288,9 @@ export function DashboardPage({
     topWeekCategories,
     last7Bars,
     maxBarMag,
+    activeOpenQuestionsCount,
+    dueReRates,
+    weeklyJobHunt,
   } = derived;
 
   const todayTotals = todayMoney ? computeDayTotals(todayMoney) : null;
@@ -400,6 +456,13 @@ export function DashboardPage({
 
       {/* Starter Week Checklist (first 7 days; auto-hides when complete) */}
       <StarterWeekChecklist status={starterStatus} />
+
+      {/* Due 3-day / 10-day Recall Check Card */}
+      <ReRateDueCard
+        today={today}
+        dueReRates={dueReRates}
+        onToast={onToast}
+      />
 
       {/* Committed Task Banner if one exists for today */}
       {committedTaskToday && (
@@ -953,6 +1016,22 @@ export function DashboardPage({
                         {formatDateWithYear(activeGoal.deadline)} ({careerProgress.daysLeft}d)
                       </strong>
                     </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    <Link to="/career" data-testid="dashboard-open-questions-count">
+                      <StatusChip variant={activeOpenQuestionsCount > 0 ? 'amber' : 'neutral'}>
+                        <span className="font-mono-num">{activeOpenQuestionsCount}</span> open{' '}
+                        {activeOpenQuestionsCount === 1 ? 'question' : 'questions'}
+                      </StatusChip>
+                    </Link>
+                    <Link to="/career" data-testid="dashboard-weekly-jobhunt-chip">
+                      <StatusChip variant={weeklyJobHunt.isWeekDone ? 'emerald' : 'brand'}>
+                        Job hunt:{' '}
+                        <span className="font-mono-num">
+                          {weeklyJobHunt.totalCount}/{weeklyJobHunt.totalTarget}
+                        </span>
+                      </StatusChip>
+                    </Link>
                   </div>
                 </div>
 

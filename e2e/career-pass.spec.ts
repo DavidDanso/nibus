@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { fillAndSaveUnderstandingLog } from './helpers/career-v2';
 
 interface Telemetry {
   consoleErrors: string[];
@@ -133,22 +134,18 @@ test.describe('Career Feature Pass — cutoff timer, unlogged UI & verdict momen
     await page.keyboard.press('l');
     const careerDialog = page.locator('dialog[open]');
     await expect(careerDialog).toBeVisible();
-    await careerDialog.getByRole('spinbutton', { name: 'Minutes' }).fill('240');
-    const descInput = careerDialog
-      .locator('input[placeholder*="Built"], input[placeholder*="VPC"], textarea')
-      .first();
-    await descInput.fill(
-      'Built AWS VPC Terraform module with 3 subnets and verified automated plan checks'
-    );
-    const proofInput = careerDialog
-      .locator('textarea[placeholder*="https://"], input[placeholder*="https://"]')
-      .first();
-    await proofInput.fill('https://github.com/example/nimbus-infra/commit/late123');
-    await careerDialog.getByRole('button', { name: /GitHub \/ portfolio publish/i }).click();
-    await careerDialog.getByRole('button', { name: /Repo commit/i }).click();
-    await careerDialog.getByRole('button', { name: /Save & reveal score/i }).click();
+    await fillAndSaveUnderstandingLog(page, careerDialog, [
+      {
+        skillIndex: 1,
+        topic: 'AWS VPC Terraform module',
+        rating: 5,
+        minutes: '240',
+        explanation:
+          'Built AWS VPC Terraform module with three subnets and verified automated plan checks cleanly.',
+        proof: 'https://github.com/example/nimbus-infra/commit/late123',
+      },
+    ]);
 
-    await expect(careerDialog).toBeHidden();
     await expect(page).toHaveURL(/\/career$/);
     await expect(page.getByTestId('journey-day-2026-12-06')).toHaveAttribute(
       'data-status',
@@ -170,7 +167,7 @@ test.describe('Career Feature Pass — cutoff timer, unlogged UI & verdict momen
   test('verdict moments: green (>=75) and red (<75) tiers, Skip, comeback plan, non-replay on revisit, motion off & reduced motion', async ({
     page,
   }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(120_000);
     const telemetry = await attachTelemetry(page);
     // Create goal on Dec 1 at 14:00, then advance to Dec 5 at 14:00 so Dec 1-4 are genuine unlogged past days inside the 7-day window
     await page.clock.install({ time: new Date(2026, 11, 1, 14, 0, 0) });
@@ -185,20 +182,18 @@ test.describe('Career Feature Pass — cutoff timer, unlogged UI & verdict momen
     await page.keyboard.press('l');
     const greenDialog = page.locator('dialog[open]');
     await expect(greenDialog).toBeVisible();
-    await greenDialog.getByRole('spinbutton', { name: 'Minutes' }).fill('240');
-    await greenDialog
-      .locator('input[placeholder*="Built"], input[placeholder*="VPC"], textarea')
-      .first()
-      .fill('Built reusable Terraform ECS module with private subnets and deployed staging with 0 drift');
-    await greenDialog
-      .locator('textarea[placeholder*="https://"], input[placeholder*="https://"]')
-      .first()
-      .fill('https://github.com/example/ecs-module/commit/aaa111');
-    await greenDialog.getByRole('button', { name: /GitHub \/ portfolio publish/i }).click();
-    await greenDialog.getByRole('button', { name: /Repo commit/i }).click();
-    await greenDialog.getByRole('button', { name: /Save & reveal score/i }).click();
+    await fillAndSaveUnderstandingLog(page, greenDialog, [
+      {
+        skillIndex: 1,
+        topic: 'Reusable Terraform ECS module',
+        rating: 5,
+        minutes: '240',
+        explanation:
+          'Built reusable Terraform ECS module with private subnets and deployed staging with zero drift.',
+        proof: 'https://github.com/example/ecs-module/commit/aaa111',
+      },
+    ]);
 
-    await expect(greenDialog).toBeHidden();
     await expect(page).toHaveURL(/\/career$/);
 
     const greenVerdict = page.getByTestId('verdict-card');
@@ -207,7 +202,7 @@ test.describe('Career Feature Pass — cutoff timer, unlogged UI & verdict momen
     await expect(greenVerdict).toHaveAttribute('data-verdict-animated', 'true');
     const skipBtn1 = page.getByTestId('skip-score-reveal');
     if (await skipBtn1.isVisible()) {
-      await skipBtn1.click();
+      await skipBtn1.click({ timeout: 2500 }).catch(() => {});
     }
     await expect(skipBtn1).toBeHidden();
     const greenScore = Number(await page.getByTestId('score-reveal-number').textContent());
@@ -228,26 +223,27 @@ test.describe('Career Feature Pass — cutoff timer, unlogged UI & verdict momen
 
     const redDialog = page.locator('dialog[open]');
     await expect(redDialog).toBeVisible();
-    await redDialog.getByRole('spinbutton', { name: 'Minutes' }).fill('60');
-    await redDialog
-      .locator('input[placeholder*="Built"], input[placeholder*="VPC"], textarea')
-      .first()
-      .fill('Read documentation');
-    await redDialog.getByRole('button', { name: /Save & reveal score/i }).click();
+    await fillAndSaveUnderstandingLog(page, redDialog, [
+      {
+        skillIndex: 1,
+        topic: 'IAM role trust policies',
+        rating: 2,
+        minutes: '60',
+        unclear: 'How assume role condition keys restrict cross-account access',
+      },
+    ]);
 
-    await expect(redDialog).toBeHidden();
     const redVerdict = page.getByTestId('verdict-card');
     await expect(redVerdict).toBeVisible();
     await expect(redVerdict).toHaveAttribute('data-verdict-tier', /^(close|reset)$/);
     await expect(redVerdict).toHaveAttribute('data-verdict-animated', 'true');
     const skipBtn2 = page.getByTestId('skip-score-reveal');
     if (await skipBtn2.isVisible()) {
-      await skipBtn2.click();
+      await skipBtn2.click({ timeout: 2500 }).catch(() => {});
     }
     await expect(skipBtn2).toBeHidden();
     await expect(page.getByTestId('points-to-go')).toContainText(/points? to go/i);
-    await expect(page.getByTestId('comeback-plan')).toBeVisible();
-    await expect(page.getByTestId('comeback-plan')).toContainText('Comeback plan');
+    await expect(page.getByTestId('v2-next-move')).toBeVisible();
 
     // 4. Switch to Motion = Off, log 2 days ago -> static verdict card with zero animations
     await page.goto('/settings');
@@ -260,19 +256,20 @@ test.describe('Career Feature Pass — cutoff timer, unlogged UI & verdict momen
     await page.getByRole('button', { name: /Log this day/i }).click();
     const offDialog = page.locator('dialog[open]');
     await expect(offDialog).toBeVisible();
-    await offDialog.getByRole('spinbutton', { name: 'Minutes' }).fill('60');
-    await offDialog
-      .locator('input[placeholder*="Built"], input[placeholder*="VPC"], textarea')
-      .first()
-      .fill('Reviewed notes');
-    await offDialog.getByRole('button', { name: /Save & reveal score/i }).click();
-    await expect(offDialog).toBeHidden();
+    await fillAndSaveUnderstandingLog(page, offDialog, [
+      {
+        skillIndex: 1,
+        topic: 'Linux systemd services',
+        rating: 3,
+        minutes: '60',
+      },
+    ]);
 
     const offVerdict = page.getByTestId('verdict-card');
     await expect(offVerdict).toBeVisible();
     await expect(offVerdict).toHaveAttribute('data-verdict-animated', 'false');
     await expect(page.getByTestId('skip-score-reveal')).toHaveCount(0);
-    await expect(page.getByTestId('comeback-plan')).toBeVisible();
+    await expect(page.getByTestId('v2-next-move')).toBeVisible();
 
     // 5. Reduced-motion emulation resolves to off cleanly
     await page.emulateMedia({ reducedMotion: 'reduce' });

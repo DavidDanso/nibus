@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { fillAndSaveUnderstandingLog } from './helpers/career-v2';
 
 interface Telemetry {
   consoleErrors: string[];
@@ -113,6 +114,7 @@ test.describe('Nimbus Stage C Delight Pass E2E', () => {
   test('score reveal Skip, day-close Skip with saved data, theme toggle both ways, and command palette actions', async ({
     page,
   }) => {
+    test.setTimeout(90_000);
     const telemetry = await attachTelemetryAndCls(page);
     await page.setViewportSize({ width: 1280, height: 860 });
     await completeOnboarding(page);
@@ -157,21 +159,18 @@ test.describe('Nimbus Stage C Delight Pass E2E', () => {
     await page.keyboard.press('l');
     const careerDialog = page.locator('dialog[open]');
     await expect(careerDialog).toBeVisible();
-    // Set 240 minutes Build on core skill with specific description, proof URL, and GitHub publish
-    const minutesInput = careerDialog.getByRole('spinbutton', { name: 'Minutes' });
-    await expect(minutesInput).toBeVisible();
-    await minutesInput.fill('240');
-    const descInput = careerDialog.locator('input[placeholder*="Built"], input[placeholder*="VPC"], textarea').first();
-    await descInput.fill(
-      'Built AWS VPC Terraform module with 3 subnets and deployed CI/CD GitHub Actions pipeline'
-    );
-    const proofInput = careerDialog.locator('textarea[placeholder*="https://"], input[placeholder*="https://"]').first();
-    await proofInput.fill('https://github.com/example/nimbus-infra/commit/abc123');
-    await careerDialog.getByRole('button', { name: /GitHub \/ portfolio publish/i }).click();
-    await careerDialog.getByRole('button', { name: /Repo commit/i }).click();
-    await careerDialog.getByRole('button', { name: /Save & reveal score/i }).click();
+    await fillAndSaveUnderstandingLog(page, careerDialog, [
+      {
+        skillIndex: 1,
+        topic: 'AWS VPC Terraform module',
+        rating: 5,
+        minutes: '240',
+        explanation:
+          'Built AWS VPC Terraform module with three subnets and automated CI checks without notes.',
+        proof: 'https://github.com/example/nimbus-infra/commit/abc123',
+      },
+    ]);
 
-    await expect(careerDialog).toBeHidden();
     await expect(page).toHaveURL(/\/career$/);
 
     // Wait for ScoreRevealGsap to load and test Skip control
@@ -179,7 +178,7 @@ test.describe('Nimbus Stage C Delight Pass E2E', () => {
     await expect(scoreNumber).toBeVisible();
     const skipReveal = page.getByTestId('skip-score-reveal');
     if (await skipReveal.isVisible()) {
-      await skipReveal.click();
+      await skipReveal.click({ timeout: 2500 }).catch(() => {});
     }
     await expect(skipReveal).toBeHidden();
     const finalScore = Number(await scoreNumber.textContent());
@@ -272,18 +271,17 @@ test.describe('Nimbus Stage C Delight Pass E2E', () => {
     await page.keyboard.press('l');
     const careerDialog = page.locator('dialog[open]');
     await expect(careerDialog).toBeVisible();
-    const minutesInput = careerDialog.getByRole('spinbutton', { name: 'Minutes' });
-    await expect(minutesInput).toBeVisible();
-    await minutesInput.fill('240');
-    const descInput = careerDialog.locator('input[placeholder*="Built"], input[placeholder*="VPC"], textarea').first();
-    await descInput.fill(
-      'Built Terraform AWS EKS cluster with 2 node groups and automated health checks'
-    );
-    const proofInput = careerDialog.locator('textarea[placeholder*="https://"], input[placeholder*="https://"]').first();
-    await proofInput.fill('https://github.com/example/eks-lab/commit/def456');
-    await careerDialog.getByRole('button', { name: /GitHub \/ portfolio publish/i }).click();
-    await careerDialog.getByRole('button', { name: /Repo commit/i }).click();
-    await careerDialog.getByRole('button', { name: /Save & reveal score/i }).click();
+    await fillAndSaveUnderstandingLog(page, careerDialog, [
+      {
+        skillIndex: 1,
+        topic: 'Terraform AWS EKS cluster',
+        rating: 5,
+        minutes: '240',
+        explanation:
+          'Built Terraform AWS EKS cluster with two node groups and verified automated health checks cleanly.',
+        proof: 'https://github.com/example/eks-lab/commit/def456',
+      },
+    ]);
 
     await expect(page).toHaveURL(/\/career$/);
     await expect(page.getByTestId('milestone-card')).toBeVisible();

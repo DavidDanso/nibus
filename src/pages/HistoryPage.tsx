@@ -122,6 +122,7 @@ export function HistoryPage({
   const settings = useLiveQuery(() => db.settings.get('default'));
   const categories = useLiveQuery(() => db.categories.toArray()) ?? [];
   const goals = useLiveQuery(() => db.goals.toArray()) ?? [];
+  const openQuestions = useLiveQuery(() => db.openQuestions.toArray()) ?? [];
 
   const periodRange = useMemo(
     () => getPeriodDateRange(period, anchorDate),
@@ -457,6 +458,7 @@ export function HistoryPage({
                 cutoffTime={cutoffTime}
                 moneyDay={selectedDayMoney}
                 goalDay={selectedDayCareer}
+                openQuestions={openQuestions}
                 dayBudget={budgetMap.get(makeBudgetId('day', anchorDate))}
                 weekBudget={budgetMap.get(
                   makeBudgetId('week', getBudgetPeriodKeyForDate('week', anchorDate))
@@ -483,9 +485,11 @@ export function HistoryPage({
                 />
               )}
 
-            {feature === 'career' && selectedDayCareer && (
-              <CareerDayPillarsChart day={selectedDayCareer} />
-            )}
+            {feature === 'career' &&
+              selectedDayCareer &&
+              (selectedDayCareer.scoringVersion ?? 1) !== 2 && (
+                <CareerDayPillarsChart day={selectedDayCareer} />
+              )}
           </div>
         </div>
       )}
@@ -686,6 +690,7 @@ export function HistoryPage({
             cutoffTime={cutoffTime}
             moneyDay={moneyDayMap.get(drawerDate)}
             goalDay={goalDayMap.get(drawerDate)}
+            openQuestions={openQuestions}
             dayBudget={budgetMap.get(makeBudgetId('day', drawerDate))}
             weekBudget={budgetMap.get(
               makeBudgetId('week', getBudgetPeriodKeyForDate('week', drawerDate))
