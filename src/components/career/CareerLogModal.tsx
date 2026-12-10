@@ -321,6 +321,7 @@ export function CareerLogModal({
 
   // Focus & draft refs
   const stepScrollRef = useRef<HTMLDivElement>(null);
+  const newSkillFormRef = useRef<HTMLDivElement>(null);
   const skillTileRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const newSkillInputRef = useRef<HTMLInputElement>(null);
   const topicInputRef = useRef<HTMLInputElement>(null);
@@ -1662,6 +1663,7 @@ export function CareerLogModal({
                       {localSkillTags.length < APP_CONFIG.defaults.maxSkillTags &&
                         (addingSkill ? (
                           <div
+                            ref={newSkillFormRef}
                             data-testid="new-skill-inline-form"
                             className="col-span-full rounded-[var(--radius-card)] border border-dashed p-4 space-y-3"
                             style={{
@@ -1745,7 +1747,10 @@ export function CareerLogModal({
                             data-testid="add-new-skill-tile"
                             onClick={() => {
                               setAddingSkill(true);
-                              window.setTimeout(() => newSkillInputRef.current?.focus(), 20);
+                              window.setTimeout(() => {
+                                newSkillInputRef.current?.focus();
+                                newSkillFormRef.current?.scrollIntoView({ block: 'end' });
+                              }, 20);
                             }}
                             className="flex min-h-[112px] flex-col items-center justify-center gap-1.5 rounded-[var(--radius-card)] border border-dashed p-3 text-center transition-colors hover:opacity-90"
                             style={{

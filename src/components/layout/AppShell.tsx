@@ -406,12 +406,9 @@ export function AppShell({
         </div>
       </header>
 
-      {/* Floating non-layout-shifting toast stack (zero CLS, never covers mobile header or bottom nav) */}
+      {/* Floating non-layout-shifting toast stack (zero CLS; sits above bottom nav on mobile so top action bars are never covered) */}
       <div
-        className="pointer-events-none fixed left-4 right-4 z-40 flex flex-col gap-2.5 sm:left-auto sm:w-[min(420px,calc(100vw-2rem))] lg:right-6"
-        style={{
-          top: 'calc(4rem + env(safe-area-inset-top, 0px))',
-        }}
+        className="pointer-events-none fixed left-4 right-4 z-40 flex flex-col gap-2.5 bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] sm:left-auto sm:w-[min(420px,calc(100vw-2rem))] lg:bottom-auto lg:top-6 lg:right-6"
       >
         <AnimatePresence initial={false}>
           {milestoneBanner && (

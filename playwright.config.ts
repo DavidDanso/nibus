@@ -27,8 +27,8 @@ export default defineConfig({
     },
     {
       name: 'firefox',
-      timeout: 90_000,
-      testMatch: /baseline\.spec\.ts/,
+      timeout: 120_000,
+      testMatch: /(baseline|responsive-layout)\.spec\.ts/,
       use: {
         ...devices['Desktop Firefox'],
         launchOptions: {
@@ -40,8 +40,8 @@ export default defineConfig({
     },
     {
       name: 'webkit',
-      timeout: 90_000,
-      testMatch: /baseline\.spec\.ts/,
+      timeout: 120_000,
+      testMatch: /(baseline|responsive-layout)\.spec\.ts/,
       use: {
         ...devices['Desktop Safari'],
       },
