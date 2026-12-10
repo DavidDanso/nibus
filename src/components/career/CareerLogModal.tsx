@@ -362,6 +362,25 @@ export function CareerLogModal({
   useEffect(() => {
     if (!open || !hydrated || isSelectedDateLocked) return;
 
+    const hasAnyContent =
+      entries.length > 0 ||
+      activeEntry.topic.trim().length > 0 ||
+      activeEntry.rating !== null ||
+      activeEntry.explanation.trim().length > 0 ||
+      activeEntry.proofInput.trim().length > 0 ||
+      activeEntry.unclearText.trim().length > 0 ||
+      tomorrowTask.trim().length > 0 ||
+      focusTopics.length > 0 ||
+      Object.values(jobHuntCounts).some((n) => n > 0);
+
+    if (!hasAnyContent) {
+      if (draftTimerRef.current) {
+        window.clearTimeout(draftTimerRef.current);
+        draftTimerRef.current = null;
+      }
+      return;
+    }
+
     const proof = splitProofInput(activeEntry.proofInput);
     const draft: CareerDraft = {
       date: selectedDate,
@@ -840,6 +859,10 @@ export function CareerLogModal({
   };
 
   const handleDiscardDraft = async () => {
+    if (draftTimerRef.current) {
+      window.clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = null;
+    }
     await clearCareerDraft(selectedDate);
     setEntries([]);
     setEditingEntryId(null);

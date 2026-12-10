@@ -311,6 +311,19 @@ describe('db/backup & domain/backup-schema — round-trip, validation & transact
       expect((await v2DstDb.openQuestions.get('oq-1'))?.topic).toBe('IAM Trust Policy');
       expect((await v2DstDb.reRates.get('rr-1'))?.dueDate).toBe('2026-12-05');
       expect((await v2DstDb.pipelineLogs.get('pl-1'))?.count).toBe(2);
+
+      // Optional v4UpgradeBackupBannerPending flag: missing is accepted, boolean is accepted, non-boolean is rejected
+      const withFlag = structuredClone(exported);
+      withFlag.tables.settings[0].v4UpgradeBackupBannerPending = false;
+      expect(validateBackupJson(JSON.stringify(withFlag)).ok).toBe(true);
+
+      const withoutFlag = structuredClone(exported);
+      delete withoutFlag.tables.settings[0].v4UpgradeBackupBannerPending;
+      expect(validateBackupJson(JSON.stringify(withoutFlag)).ok).toBe(true);
+
+      const badFlag = structuredClone(exported);
+      (badFlag.tables.settings[0] as unknown as Record<string, unknown>).v4UpgradeBackupBannerPending = 'yes';
+      expect(validateBackupJson(JSON.stringify(badFlag)).ok).toBe(false);
     } finally {
       await legacyDb.delete();
       await v2SrcDb.delete();

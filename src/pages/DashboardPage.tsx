@@ -57,6 +57,8 @@ import { computeWeeklyPipelineProgress } from '../domain/learning';
 import {
   computeBackupReminder,
   computeStarterWeekStatus,
+  dismissV4UpgradeBackupBannerPatch,
+  shouldShowV4UpgradeBackupBanner,
 } from '../domain/progression';
 import { useClock } from '../hooks/useToday';
 
@@ -341,9 +343,18 @@ export function DashboardPage({
 
   const showTodayReminder = (!todayMoney?.closed || !todayCareer) && !showWelcomeBack;
 
+  const showUpgradeBackupBanner = shouldShowV4UpgradeBackupBanner(settings);
+
   const handleQuickBackup = async () => {
     await downloadNimbusBackup(today);
+    if (showUpgradeBackupBanner) {
+      await db.settings.update('default', dismissV4UpgradeBackupBannerPatch());
+    }
     onToast(`Exported nimbus-backup-${today}.json.`);
+  };
+
+  const handleDismissUpgradeBanner = async () => {
+    await db.settings.update('default', dismissV4UpgradeBackupBannerPatch());
   };
 
   const entrance = (index: number) =>
@@ -422,8 +433,55 @@ export function DashboardPage({
         </div>
       </motion.div>
 
+      {/* One-time schema v4 upgrade safety-net banner */}
+      {showUpgradeBackupBanner && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="v4-upgrade-backup-banner"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[var(--radius-card)] border px-4 py-3 text-xs"
+          style={{
+            backgroundColor: 'var(--brand-soft)',
+            borderColor: 'var(--border-strong)',
+          }}
+        >
+          <div className="min-w-0">
+            <span className="font-semibold" style={{ color: 'var(--brand-text)' }}>
+              Nimbus was upgraded. Export a backup now.
+            </span>{' '}
+            <span style={{ color: 'var(--text-secondary)' }}>
+              Save a fresh JSON copy of your upgraded local database so you can always restore it cleanly.
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => void handleQuickBackup()}
+              className="btn-ink btn-tactile inline-flex min-h-[36px] items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              Export backup
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleDismissUpgradeBanner()}
+              aria-label="Dismiss upgrade backup banner"
+              className="btn-tactile inline-flex min-h-[36px] items-center gap-1 rounded-[var(--radius-control)] border px-2.5 py-1.5 text-xs font-medium"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Gentle 30-day / Post-7-day Backup Reminder Banner */}
-      {backupReminder.shouldRemind && (
+      {backupReminder.shouldRemind && !showUpgradeBackupBanner && (
         <div
           role="status"
           aria-live="polite"

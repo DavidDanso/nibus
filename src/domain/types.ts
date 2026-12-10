@@ -188,6 +188,8 @@ export interface Settings {
   lastCareerMode?: ActivityMode;
   demoPreStartDate?: string | null;
   celebratedMilestones?: MilestoneMomentId[];
+  /** One-time safety banner shown once after upgrading an existing DB to schema v4. */
+  v4UpgradeBackupBannerPending?: boolean;
 }
 
 export interface Category {

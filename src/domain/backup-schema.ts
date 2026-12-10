@@ -228,6 +228,15 @@ export function validateBackupJson(rawText: string): BackupValidationResult {
       error: 'Backup settings record has an invalid weeklyTargets value.',
     };
   }
+  if (
+    firstSettings.v4UpgradeBackupBannerPending !== undefined &&
+    typeof firstSettings.v4UpgradeBackupBannerPending !== 'boolean'
+  ) {
+    return {
+      ok: false,
+      error: 'Backup settings record has an invalid v4UpgradeBackupBannerPending value.',
+    };
+  }
 
   // Validate categories
   for (const cat of tables.categories as unknown[]) {

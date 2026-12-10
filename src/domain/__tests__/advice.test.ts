@@ -423,7 +423,14 @@ describe('domain/advice — every Career rule triggers cleanly', () => {
       }).ruleId
     ).toBe('career_high_hours_low_output');
 
-    // 5. No pipeline action for 3 days
+    // 5. No pipeline action for 3 days (legacy v1)
+    // Use an on-track goal and a 4-day streak (non-milestone) so neither pace_behind nor green_streak_milestone outranks it.
+    const onTrackGoalForNoPipe: Goal = {
+      ...SAMPLE_GOAL,
+      startDate: '2026-12-01',
+      deadline: '2026-12-20',
+      greensNeeded: 6,
+    };
     const noPipe = {
       applications: 0,
       cvUpdate: false,
@@ -433,18 +440,27 @@ describe('domain/advice — every Career rule triggers cleanly', () => {
       contentPost: false,
     };
     const noPipeDays = [
+      makeGoalDay('2026-12-02', 'green', {
+        goalId: onTrackGoalForNoPipe.id,
+        pipelineActions: noPipe,
+        breakdown: { execution: 40, skillDepth: 25, pipeline: 0, specificity: 15, reasons: { execution: '', skillDepth: '', pipeline: '', specificity: '' }, missedPoints: ['+8 pts: pipeline'] },
+        score: 80,
+      }),
       makeGoalDay('2026-12-03', 'green', {
+        goalId: onTrackGoalForNoPipe.id,
         pipelineActions: noPipe,
         breakdown: { execution: 40, skillDepth: 25, pipeline: 0, specificity: 15, reasons: { execution: '', skillDepth: '', pipeline: '', specificity: '' }, missedPoints: ['+8 pts: pipeline'] },
         score: 80,
       }),
       makeGoalDay('2026-12-04', 'green', {
+        goalId: onTrackGoalForNoPipe.id,
         pipelineActions: noPipe,
         breakdown: { execution: 40, skillDepth: 25, pipeline: 0, specificity: 15, reasons: { execution: '', skillDepth: '', pipeline: '', specificity: '' }, missedPoints: ['+8 pts: pipeline'] },
         score: 80,
       }),
     ];
     const noPipeToday = makeGoalDay('2026-12-05', 'green', {
+      goalId: onTrackGoalForNoPipe.id,
       pipelineActions: noPipe,
       breakdown: { execution: 40, skillDepth: 25, pipeline: 0, specificity: 15, reasons: { execution: '', skillDepth: '', pipeline: '', specificity: '' }, missedPoints: ['+8 pts: pipeline'] },
       score: 80,
@@ -453,7 +469,7 @@ describe('domain/advice — every Career rule triggers cleanly', () => {
       adviceForDay({
         feature: 'career',
         day: noPipeToday,
-        goal: SAMPLE_GOAL,
+        goal: onTrackGoalForNoPipe,
         allGoalDays: noPipeDays,
         restTokensPerWeek: 1,
       }).ruleId
@@ -750,17 +766,29 @@ describe('domain/advice — variant rotation, priority selection, idempotency & 
     });
     expect(hoursNoUnder.ruleId).toBe('career_hours_without_understanding');
 
+    // On-track goal so lower-priority v2 rules are not shadowed by career_pace_behind
+    const onTrackGoal: Goal = {
+      ...SAMPLE_GOAL,
+      startDate: '2026-12-01',
+      deadline: '2026-12-20',
+      greensNeeded: 6,
+    };
+    const onTrackPriorDays: GoalDay[] = [
+      makeGoalDay('2026-12-02', 'green', { goalId: onTrackGoal.id }),
+      makeGoalDay('2026-12-03', 'green', { goalId: onTrackGoal.id }),
+    ];
+
     // 3. career_open_question_stuck (open >= 3 days)
     const stuckNote = adviceForDay({
       feature: 'career',
       day: v2Base({ result: 'green', score: 85, finalScore: 85, learningGrade: 85 }),
-      goal: SAMPLE_GOAL,
-      allGoalDays: [],
+      goal: onTrackGoal,
+      allGoalDays: onTrackPriorDays,
       restTokensPerWeek: 1,
       openQuestions: [
         {
           id: 'oq-stuck',
-          goalId: SAMPLE_GOAL.id,
+          goalId: onTrackGoal.id,
           skillTag: 'AWS',
           topic: 'IAM Role Trust',
           topicKey: 'iam role trust',
@@ -779,13 +807,13 @@ describe('domain/advice — variant rotation, priority selection, idempotency & 
     const calNote = adviceForDay({
       feature: 'career',
       day: v2Base({ result: 'green', score: 85, finalScore: 85, learningGrade: 85 }),
-      goal: SAMPLE_GOAL,
-      allGoalDays: [],
+      goal: onTrackGoal,
+      allGoalDays: onTrackPriorDays,
       restTokensPerWeek: 1,
       reRates: [
         {
           id: 'rr1',
-          goalId: SAMPLE_GOAL.id,
+          goalId: onTrackGoal.id,
           skillTag: 'AWS',
           topic: 'ECS',
           topicKey: 'ecs',
@@ -806,8 +834,8 @@ describe('domain/advice — variant rotation, priority selection, idempotency & 
     const pipeBehindNote = adviceForDay({
       feature: 'career',
       day: v2Base({ result: 'green', score: 85, finalScore: 85, learningGrade: 85 }),
-      goal: SAMPLE_GOAL,
-      allGoalDays: [],
+      goal: onTrackGoal,
+      allGoalDays: onTrackPriorDays,
       restTokensPerWeek: 1,
       pipelineLogs: [{ id: 'p1', date: '2026-12-02', type: 'applications', count: 2 }],
     });
@@ -817,14 +845,38 @@ describe('domain/advice — variant rotation, priority selection, idempotency & 
     const pipeDoneNote = adviceForDay({
       feature: 'career',
       day: v2Base({ result: 'green', score: 85, finalScore: 85, learningGrade: 85 }),
-      goal: SAMPLE_GOAL,
-      allGoalDays: [],
+      goal: onTrackGoal,
+      allGoalDays: onTrackPriorDays,
       restTokensPerWeek: 1,
       pipelineLogs: [{ id: 'p2', date: '2026-12-05', type: 'applications', count: 14 }],
     });
     expect(pipeDoneNote.ruleId).toBe('career_pipeline_week_done');
 
-    // 7. Mixed v1 + v2 week summary reports v2 gate holds & average rating
+    // 7. Priority assertions: streak milestone and pace_behind both outrank career_pipeline_behind_week
+    const streakBeatsPipeline = adviceForDay({
+      feature: 'career',
+      day: v2Base({ date: '2026-12-05', result: 'green', score: 85, finalScore: 85, learningGrade: 85 }),
+      goal: onTrackGoal,
+      allGoalDays: [
+        makeGoalDay('2026-12-03', 'green', { goalId: onTrackGoal.id }),
+        makeGoalDay('2026-12-04', 'green', { goalId: onTrackGoal.id }),
+      ],
+      restTokensPerWeek: 1,
+      pipelineLogs: [], // 0/14 on Saturday Dec 5 -> pipeline_behind_week also eligible
+    });
+    expect(streakBeatsPipeline.ruleId).toBe('career_green_streak_milestone');
+
+    const paceBehindBeatsPipeline = adviceForDay({
+      feature: 'career',
+      day: v2Base({ date: '2026-12-05', result: 'green', score: 85, finalScore: 85, learningGrade: 85 }),
+      goal: SAMPLE_GOAL, // behind pace (1/40 greens, 40 days left)
+      allGoalDays: [],
+      restTokensPerWeek: 1,
+      pipelineLogs: [], // 0/14 on Saturday Dec 5 -> pipeline_behind_week also eligible
+    });
+    expect(paceBehindBeatsPipeline.ruleId).toBe('career_pace_behind');
+
+    // 8. Mixed v1 + v2 week summary reports v2 gate holds & average rating
     const mixedWeek = adviceForWeek({
       feature: 'career',
       periodKey: '2026-W49',

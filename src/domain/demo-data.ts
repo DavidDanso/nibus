@@ -224,7 +224,8 @@ export function generateDemoDataset(params: {
     const isTwoRedsSecond = dayIndex === 13 || dayIndex === 41;
     const isRedAfterStreak =
       dayIndex === 3 || dayIndex === 12 || dayIndex === 21 || dayIndex === 40;
-    const isNoPipelineRun = dayIndex === 14 || dayIndex === 15 || dayIndex === 16;
+    const isNoPipelineRun =
+      dayIndex === 14 || dayIndex === 15 || dayIndex === 16 || dayIndex === 17;
     const isWeakDay = isRedAfterStreak || isTwoRedsSecond || dayIndex === 28;
 
     const prevCareer = goalDays[goalDays.length - 1];

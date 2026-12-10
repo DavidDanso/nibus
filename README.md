@@ -242,6 +242,10 @@ All data in Nimbus stays strictly inside **this browser's IndexedDB for this exa
 - **Import:** Click **Import JSON backup** in Settings. Nimbus validates the JSON structure and schema version, displays a preview of every table count, automatically downloads a safety backup of your current data first, and applies the restore inside a single atomic IndexedDB transaction (all or nothing).
 - **Persistent storage:** After onboarding, Nimbus calls `navigator.storage.persist()` to lower the risk of browser storage eviction, and displays the status under **Settings → Storage**. Clearing browser site data still deletes IndexedDB, so keep periodic JSON backups.
 
+### Upgrading
+
+Before opening a new version of Nimbus on an origin that holds real tracking data, **export a JSON backup first** (**Settings → Backup & local storage → Export JSON backup**). When Nimbus upgrades an existing IndexedDB schema (for example from schema v3 to v4), a one-time Dashboard safety banner also prompts you to export a fresh backup of the upgraded database. If you ever need to roll back or restore after an upgrade, open **Settings → Backup & local storage → Import JSON backup**, select your saved `nimbus-backup-YYYY-MM-DD.json` file, review the table counts, and confirm — Nimbus downloads a safety copy of the current browser state first and restores your backup atomically.
+
 ---
 
 ## Deploying as a Static Site

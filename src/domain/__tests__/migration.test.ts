@@ -95,8 +95,11 @@ describe('db/database — Dexie schema v1 -> v4 upgrade without data loss', () =
       await v4Db.open();
       expect(v4Db.verno).toBe(4);
 
-      // All v1 records must survive intact, and legacy goalDay keeps scoringVersion 1 + original score
-      expect((await v4Db.settings.get('default'))?.currency).toBe('GHS');
+      // All v1 records must survive intact, legacy goalDay keeps scoringVersion 1 + original score,
+      // and the one-time schema v4 upgrade safety-net banner flag is set to true.
+      const upgradedSettings = await v4Db.settings.get('default');
+      expect(upgradedSettings?.currency).toBe('GHS');
+      expect(upgradedSettings?.v4UpgradeBackupBannerPending).toBe(true);
       expect(await v4Db.categories.count()).toBe(DEFAULT_CATEGORIES.length);
       expect((await v4Db.moneyDays.get('2026-11-15'))?.closingBalance).toBe(300);
       expect((await v4Db.goals.get('legacy-goal'))?.jobTitle).toBe('Cloud Engineer');

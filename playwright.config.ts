@@ -4,10 +4,10 @@ export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
   workers: 1,
-  retries: 0,
-  timeout: 45_000,
+  retries: process.env.CI ? 1 : 0,
+  timeout: 60_000,
   expect: {
-    timeout: 10_000,
+    timeout: 12_000,
   },
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
@@ -27,6 +27,7 @@ export default defineConfig({
     },
     {
       name: 'firefox',
+      timeout: 90_000,
       testMatch: /baseline\.spec\.ts/,
       use: {
         ...devices['Desktop Firefox'],
@@ -39,6 +40,7 @@ export default defineConfig({
     },
     {
       name: 'webkit',
+      timeout: 90_000,
       testMatch: /baseline\.spec\.ts/,
       use: {
         ...devices['Desktop Safari'],

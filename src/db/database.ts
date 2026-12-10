@@ -146,6 +146,15 @@ export class NimbusDatabase extends Dexie {
               day.scoringVersion = 1;
             }
           });
+        await tx
+          .table('settings')
+          .where('id')
+          .equals('default')
+          .modify((settings: Settings) => {
+            if (settings.v4UpgradeBackupBannerPending === undefined) {
+              settings.v4UpgradeBackupBannerPending = true;
+            }
+          });
       });
   }
 }

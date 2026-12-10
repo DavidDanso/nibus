@@ -427,3 +427,25 @@ export function computeBackupReminder(
     daysSinceBackup: null,
   };
 }
+
+/**
+ * Pure predicate for the one-time schema-v4 upgrade backup safety-net banner.
+ * Returns true strictly when Dexie upgraded an existing database to v4 and the
+ * user has not yet exported a backup or dismissed the banner.
+ */
+export function shouldShowV4UpgradeBackupBanner(
+  settings: Pick<Settings, 'v4UpgradeBackupBannerPending'> | null | undefined
+): boolean {
+  return settings?.v4UpgradeBackupBannerPending === true;
+}
+
+/**
+ * Settings patch applied when the user exports a backup from or dismisses the
+ * one-time schema-v4 upgrade banner so it never reappears.
+ */
+export function dismissV4UpgradeBackupBannerPatch(): Pick<
+  Settings,
+  'v4UpgradeBackupBannerPending'
+> {
+  return { v4UpgradeBackupBannerPending: false };
+}

@@ -8,7 +8,7 @@ import type { Goal, GoalDay } from '../types';
 const DEMO_GOAL: Goal = {
   id: 'demo-goal',
   jobTitle: 'Cloud Engineer',
-  startDate: '2026-10-01',
+  startDate: '2026-10-21',
   deadline: '2027-03-01',
   dailyTargetHours: 4,
   greensNeeded: 60,

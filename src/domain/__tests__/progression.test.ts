@@ -5,9 +5,11 @@ import {
   computeBackupReminder,
   computeStarterWeekStatus,
   computeTotalXp,
+  dismissV4UpgradeBackupBannerPatch,
   evaluateNewlyEarnedBadges,
   getLevelForXp,
   selectNewMilestoneMoments,
+  shouldShowV4UpgradeBackupBanner,
 } from '../progression';
 import type { Goal, GoalDay, MoneyDay } from '../types';
 
@@ -296,5 +298,20 @@ describe('domain/progression — idempotent XP, 5 levels & exact 6 badges', () =
       reason: 'overdue',
       daysSinceBackup: 31,
     });
+  });
+
+  it('shows the one-time v4 upgrade backup banner only when pending and hides it permanently after dismiss/export', () => {
+    const fresh = createDefaultSettings('2026-12-01');
+    expect(shouldShowV4UpgradeBackupBanner(fresh)).toBe(false);
+    expect(shouldShowV4UpgradeBackupBanner(undefined)).toBe(false);
+    expect(shouldShowV4UpgradeBackupBanner({ v4UpgradeBackupBannerPending: undefined })).toBe(false);
+    expect(shouldShowV4UpgradeBackupBanner({ v4UpgradeBackupBannerPending: false })).toBe(false);
+
+    const upgraded = { ...fresh, v4UpgradeBackupBannerPending: true };
+    expect(shouldShowV4UpgradeBackupBanner(upgraded)).toBe(true);
+
+    const dismissed = { ...upgraded, ...dismissV4UpgradeBackupBannerPatch() };
+    expect(dismissed.v4UpgradeBackupBannerPending).toBe(false);
+    expect(shouldShowV4UpgradeBackupBanner(dismissed)).toBe(false);
   });
 });
