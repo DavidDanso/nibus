@@ -39,6 +39,13 @@ export const MOTION_DURATIONS = {
     pillarStagger: 0.09,
     missedPointsDuration: 0.28,
   },
+  /** Understanding Log Step Cards & Dial timings */
+  understandingLog: {
+    dialNeedle: 0.48,
+    dialNeedleSubtle: 0.18,
+    stepSlide: 0.22,
+    tileStagger: 0.035,
+  },
 } as const;
 
 export const MOTION_EASINGS = {

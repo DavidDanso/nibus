@@ -18,12 +18,14 @@ import { StatusChip } from '../components/ui/StatusChip';
 import { CoachNoteCard } from '../components/advice/CoachNoteCard';
 import { JourneyBar } from '../components/career/JourneyBar';
 import { ScoreRevealMeter } from '../components/career/ScoreRevealMeter';
+import { SealedRevisionModal } from '../components/career/SealedRevisionModal';
 import { GoalAtRiskCard } from '../components/career/GoalAtRiskCard';
 import { GoalCompleteModal } from '../components/career/GoalCompleteModal';
 import { db } from '../db/database';
 import { APP_CONFIG } from '../config/app-config';
 import {
   CUTOFF_COPY,
+  canEditCareerDate,
   canLogCareerDay,
   computeJourneyProgress,
   dayStatus,
@@ -31,6 +33,7 @@ import {
   getYesterdayCommittedTask,
   shouldPlayVerdictAnimation,
 } from '../domain/career';
+import { normalizeTopicKey } from '../domain/scoring-v2';
 import {
   addDays,
   formatDateWithYear,
@@ -69,10 +72,12 @@ export function CareerPage({
   const settings = useLiveQuery(() => db.settings.get('default'));
   const goals = useLiveQuery(() => db.goals.toArray());
   const allGoalDays = useLiveQuery(() => db.goalDays.toArray());
+  const allOpenQuestions = useLiveQuery(() => db.openQuestions.toArray());
   const careerPeriodAdvices = useLiveQuery(() =>
     db.periodAdvice.where('feature').equals('career').toArray()
   );
   const [periodTab, setPeriodTab] = useState<'week' | 'month' | 'year'>('week');
+  const [sealedRevisionOpen, setSealedRevisionOpen] = useState(false);
 
   // Prefer active goal; otherwise show latest completed goal so user can inspect or start next
   const currentGoal = useMemo(() => {
@@ -141,10 +146,12 @@ export function CareerPage({
       scored.length === 0
         ? 0
         : Math.round(scored.reduce((sum, d) => sum + d.score, 0) / scored.length);
-    const totalMinutes = forGoal.reduce(
-      (sum, d) => sum + d.activities.reduce((m, a) => m + a.minutes, 0),
-      0
-    );
+    const totalMinutes = forGoal.reduce((sum, d) => {
+      if ((d.scoringVersion ?? 1) === 2 && d.entries) {
+        return sum + d.entries.reduce((m, e) => m + e.minutes, 0);
+      }
+      return sum + d.activities.reduce((m, a) => m + a.minutes, 0);
+    }, 0);
     return {
       avgScore,
       totalDaysLogged: forGoal.length,
@@ -171,6 +178,33 @@ export function CareerPage({
       .sort((a, b) => (a.periodKey < b.periodKey ? 1 : -1));
     return filtered[0] ?? null;
   }, [careerPeriodAdvices, periodTab]);
+
+  const goalOpenQuestions = useMemo(
+    () =>
+      (allOpenQuestions ?? []).filter(
+        (q) => q.goalId === currentGoal?.id && q.status === 'open'
+      ),
+    [allOpenQuestions, currentGoal?.id]
+  );
+
+  const handlePinFocusTopic = async (topic: string, skillTag?: string) => {
+    if (!selectedDay) return;
+    const key = normalizeTopicKey(topic);
+    if (!key) return;
+    const existing = selectedDay.focusTopics ?? [];
+    if (existing.some((f) => f.topicKey === key)) return;
+    const updatedFocus = [
+      ...existing.slice(0, APP_CONFIG.understandingLog.maxFocusTopicsPerDay - 1),
+      {
+        id: crypto.randomUUID(),
+        topic,
+        topicKey: key,
+        skillTag: skillTag || currentGoal?.skillTags[0] || 'General',
+      },
+    ];
+    await db.goalDays.update(selectedDay.date, { focusTopics: updatedFocus });
+    onToast(`Pinned "${topic}" as a focus topic for tomorrow.`);
+  };
 
   if (!currentGoal || !progress) {
     return (
@@ -267,11 +301,32 @@ export function CareerPage({
               Set next goal
             </button>
           ) : selectedDay ? (
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <StatusChip variant="neutral" data-testid="career-day-locked" className="py-1.5 px-3">
                 <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                {selectedDate === today ? 'Today closed & locked' : 'Day closed & locked'}
+                {(selectedDay.scoringVersion ?? 1) === 2 && selectedDay.sealed
+                  ? 'Sealed after save'
+                  : selectedDate === today
+                    ? 'Today closed & locked'
+                    : 'Day closed & locked'}
               </StatusChip>
+              {(selectedDay.scoringVersion ?? 1) === 2 &&
+                selectedDay.result !== 'rest' &&
+                canEditCareerDate(selectedDay.date, today) && (
+                  <button
+                    type="button"
+                    data-testid="open-sealed-revision"
+                    onClick={() => setSealedRevisionOpen(true)}
+                    className="min-h-[38px] rounded-[var(--radius-control)] border px-3 py-1.5 text-xs font-medium"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-strong)',
+                      color: 'var(--text-secondary)',
+                    }}
+                  >
+                    Lower rating / trim time
+                  </button>
+                )}
               {selectedDate !== today && !todayCareerDay && (
                 <button
                   type="button"
@@ -393,6 +448,8 @@ export function CareerPage({
             day={selectedDay}
             animate={shouldAnimateReveal}
             previousDayScore={previousDayScore}
+            openQuestions={goalOpenQuestions}
+            onPinFocusTopic={handlePinFocusTopic}
             xpAwarded={
               lastSavedDay && lastSavedDay.date === selectedDay.date
                 ? lastSavedDay.xpAwarded
@@ -407,7 +464,33 @@ export function CareerPage({
             <CoachNoteCard note={selectedDay.advice} label="Day coach note" />
           )}
 
-          {selectedDay.result !== 'rest' && (
+          {selectedDay.result !== 'rest' && (selectedDay.scoringVersion ?? 1) === 2 && (
+            (selectedDay.tomorrowTask || (selectedDay.focusTopics?.length ?? 0) > 0 || selectedDay.lateEntry) && (
+              <Card className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">Next day focus</h3>
+                  {selectedDay.lateEntry && <StatusChip variant="amber">Late entry</StatusChip>}
+                </div>
+                {selectedDay.tomorrowTask && (
+                  <div className="text-xs">
+                    <span style={{ color: 'var(--text-muted)' }}>One big task: </span>
+                    <span className="font-medium">{selectedDay.tomorrowTask}</span>
+                  </div>
+                )}
+                {(selectedDay.focusTopics?.length ?? 0) > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {(selectedDay.focusTopics ?? []).map((ft) => (
+                      <StatusChip key={ft.id} variant="brand">
+                        {ft.topic}
+                      </StatusChip>
+                    ))}
+                  </div>
+                )}
+              </Card>
+            )
+          )}
+
+          {selectedDay.result !== 'rest' && (selectedDay.scoringVersion ?? 1) !== 2 && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               <Card className="space-y-3">
                 <div className="flex items-center justify-between">
@@ -681,6 +764,20 @@ export function CareerPage({
           setSelectedDate(today);
         }}
       />
+
+      {selectedDay && (selectedDay.scoringVersion ?? 1) === 2 && selectedDay.result !== 'rest' && (
+        <SealedRevisionModal
+          open={sealedRevisionOpen}
+          day={selectedDay}
+          goal={currentGoal}
+          onClose={() => setSealedRevisionOpen(false)}
+          onRevised={(updated) => {
+            onToast(
+              `Updated sealed day ${updated.date}: ${updated.score}/100 (${updated.result === 'green' ? 'Emerald' : 'Crimson'}).`
+            );
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, CheckCircle2, Info, Sparkles } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  BookmarkCheck,
+  CheckCircle2,
+  HelpCircle,
+  Info,
+  Pin,
+  Sparkles,
+} from 'lucide-react';
 import { Card } from '../ui/Card';
 import { StatusChip } from '../ui/StatusChip';
+import { APP_CONFIG } from '../../config/app-config';
 import {
   VERDICT_COPY,
   buildComebackPlan,
@@ -9,8 +19,10 @@ import {
   pointsToGreenThreshold,
   verdictTier,
 } from '../../domain/day-status';
+import { selectNextMove } from '../../domain/learning';
 import { SCORING_CONFIG } from '../../domain/scoring';
-import type { GoalDay } from '../../domain/types';
+import { normalizeTopicKey } from '../../domain/scoring-v2';
+import type { GoalDay, OpenQuestion } from '../../domain/types';
 import { useMotionLevel } from '../../motion/MotionProvider';
 import { useMatchedGsap } from '../../motion/gsap-setup';
 import { MOTION_DURATIONS, MOTION_EASINGS, MOTION_LIMITS } from '../../motion/tokens';
@@ -20,6 +32,8 @@ export interface ScoreRevealGsapProps {
   animate: boolean;
   previousDayScore?: number | null;
   xpAwarded?: number;
+  openQuestions?: OpenQuestion[];
+  onPinFocusTopic?: (topic: string, skillTag?: string) => void;
 }
 
 const RADIUS = 62;
@@ -86,15 +100,50 @@ export function ScoreRevealGsap({
   animate,
   previousDayScore = null,
   xpAwarded = 0,
+  openQuestions = [],
+  onPinFocusTopic,
 }: ScoreRevealGsapProps) {
   const { level } = useMotionLevel();
   const scopeRef = useRef<HTMLDivElement>(null);
   const xpChipRef = useRef<HTMLDivElement>(null);
   const timelineRef = useRef<gsap.core.Timeline | null>(null);
 
+  const isV2 = (day.scoringVersion ?? 1) === 2;
+  const gateHeld = Boolean(isV2 && day.gate?.held);
+  const v2Entries = day.entries ?? [];
+  const bankedToday = useMemo(
+    () => v2Entries.filter((e) => e.effectiveRating >= 4),
+    [v2Entries]
+  );
+  const dayOpenQuestions = useMemo(() => {
+    const active = openQuestions.filter((q) => q.status === 'open');
+    const createdToday = active.filter((q) => q.createdDate === day.date);
+    const carried = active.filter((q) => q.createdDate < day.date);
+    return { createdToday, carried, all: [...createdToday, ...carried] };
+  }, [openQuestions, day.date]);
+
+  const nextMove = useMemo(
+    () =>
+      isV2
+        ? selectNextMove({ entries: v2Entries, openQuestions: dayOpenQuestions.all })
+        : null,
+    [isV2, dayOpenQuestions.all, v2Entries]
+  );
+
+  const isNextMovePinned = useMemo(() => {
+    if (!nextMove) return false;
+    const key = normalizeTopicKey(nextMove.topic);
+    return (day.focusTopics ?? []).some((f) => f.topicKey === key);
+  }, [nextMove, day.focusTopics]);
+
   const tier = verdictTier(day.score);
   const verdictCopy = VERDICT_COPY[tier];
   const isGreen = verdictCopy.isGreen;
+  const stampLabel = gateHeld && !isGreen ? 'Held by the gate' : verdictCopy.stamp;
+  const ariaAnnouncement =
+    gateHeld && !isGreen
+      ? `Held by the gate, score ${day.score} out of 100`
+      : buildVerdictAriaAnnouncement(day.score);
   const isOutstanding = tier === 'outstanding';
   const threshold = SCORING_CONFIG.greenThreshold;
   const clampedScore = Math.min(100, Math.max(0, day.score));
@@ -508,8 +557,10 @@ export function ScoreRevealGsap({
       role="region"
       data-testid="verdict-card"
       data-verdict-tier={tier}
+      data-gate-held={gateHeld ? 'true' : 'false'}
+      data-scoring-version={isV2 ? '2' : '1'}
       data-verdict-animated={shouldPlay ? 'true' : 'false'}
-      aria-label={`Career day verdict: ${buildVerdictAriaAnnouncement(day.score)}`}
+      aria-label={`Career day verdict: ${ariaAnnouncement}`}
       className="relative rounded-[var(--radius-card)]"
       style={
         isGreen
@@ -537,7 +588,7 @@ export function ScoreRevealGsap({
 
       {/* Screen-reader announcement: announces ONLY the final verdict once ready */}
       <div aria-live="polite" className="visually-hidden" data-testid="verdict-aria-live">
-        {announced ? buildVerdictAriaAnnouncement(day.score) : ''}
+        {announced ? ariaAnnouncement : ''}
       </div>
 
       <Card className="relative overflow-hidden space-y-5">
@@ -724,7 +775,7 @@ export function ScoreRevealGsap({
                   ) : isGreen ? (
                     <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                   ) : null}
-                  {verdictCopy.stamp}
+                  {stampLabel}
                 </StatusChip>
 
                 {/* GSAP sparkle burst (24 for emerald, 36 for outstanding; never canvas-confetti) */}
@@ -796,16 +847,47 @@ export function ScoreRevealGsap({
             </div>
 
             <h2 className="verdict-stamp-el text-base font-semibold">
-              {verdictCopy.stamp}
+              {stampLabel}
             </h2>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              {verdictCopy.subtitle}
+              {gateHeld && !isGreen
+                ? `Your learning grade reached ${day.learningGrade ?? day.score}, held at ${APP_CONFIG.understandingLog.gateCapScore} until weak topics are resolved.`
+                : verdictCopy.subtitle}
             </p>
           </div>
         </div>
 
-        {/* Red Day Comeback Plan Row (always ends red verdict with a concrete next step) */}
-        {!isGreen && comebackPlan && (
+        {/* Gate-Held Banner (v2 days only) */}
+        {gateHeld && day.gate && (
+          <div
+            data-testid="gate-held-banner"
+            className="verdict-comeback-row rounded-[var(--radius-control)] border p-3.5 space-y-1.5"
+            style={{
+              backgroundColor: 'var(--amber-soft)',
+              borderColor: 'color-mix(in srgb, var(--amber-solid) 40%, var(--border-subtle))',
+            }}
+          >
+            <div className="flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--amber-text)' }}>
+              <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>
+                Learning grade {day.learningGrade ?? day.score}, held at {APP_CONFIG.understandingLog.gateCapScore} by the gate
+              </span>
+            </div>
+            <ul className="space-y-1 text-xs" style={{ color: 'var(--text-primary)' }}>
+              {day.gate.reasons.map((reason) => (
+                <li key={reason}>• {reason}</li>
+              ))}
+            </ul>
+            {day.gate.triggeringTopics.length > 0 && (
+              <p className="text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                Topics involved: {day.gate.triggeringTopics.join(', ')}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Red Day Comeback Plan Row (v1 days, or v2 non-gate red days) */}
+        {!isGreen && comebackPlan && !isV2 && (
           <div
             data-testid="comeback-plan"
             className="verdict-comeback-row rounded-[var(--radius-control)] border p-3.5 space-y-1.5"
@@ -836,65 +918,276 @@ export function ScoreRevealGsap({
           </div>
         )}
 
-        {/* Four pillars revealed in a stagger */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
-          {pillars.map((p) => {
-            const pct = Math.min(100, Math.round((p.value / p.max) * 100));
-            return (
+        {/* ==================== V2 UNDERSTANDING LOG BREAKDOWN ==================== */}
+        {isV2 ? (
+          <div className="space-y-4 pt-1">
+            {/* Per-Entry Table */}
+            <div
+              data-testid="v2-entry-table"
+              className="reveal-pillar-card rounded-[var(--radius-control)] border overflow-hidden"
+              style={{
+                backgroundColor: 'var(--bg-canvas)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
               <div
-                key={p.key}
+                className="flex flex-wrap items-center justify-between gap-2 border-b px-3.5 py-2.5 text-xs"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                <span className="font-semibold">Topics rated ({v2Entries.length})</span>
+                <span className="font-mono-num text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                  Quality minutes: {day.qualityMinutes ?? 0}m · Learning grade: {day.learningGrade ?? day.score}
+                </span>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead>
+                    <tr
+                      className="border-b text-[11px]"
+                      style={{
+                        borderColor: 'var(--border-subtle)',
+                        color: 'var(--text-muted)',
+                      }}
+                    >
+                      <th className="px-3.5 py-2 font-medium">Topic</th>
+                      <th className="px-3 py-2 font-medium">Picked</th>
+                      <th className="px-3 py-2 font-medium">Effective</th>
+                      <th className="px-3 py-2 font-medium text-right">Share</th>
+                      <th className="px-3 py-2 font-medium text-right">Time</th>
+                      <th className="px-3.5 py-2 font-medium text-right">Quality</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
+                    {v2Entries.map((entry) => {
+                      const pickedMeta = APP_CONFIG.understandingLog.ratings[entry.rating];
+                      const effMeta = APP_CONFIG.understandingLog.ratings[entry.effectiveRating];
+                      const downgraded = entry.effectiveRating !== entry.rating;
+                      return (
+                        <tr key={entry.id} style={{ borderColor: 'var(--border-subtle)' }}>
+                          <td className="px-3.5 py-2.5 align-top">
+                            <div className="font-semibold">{entry.topic}</div>
+                            <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                              {entry.skillTag}
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 align-top font-mono-num whitespace-nowrap">
+                            {entry.rating} · {pickedMeta.word}
+                          </td>
+                          <td className="px-3 py-2.5 align-top">
+                            <div
+                              className="font-mono-num font-semibold whitespace-nowrap"
+                              style={{
+                                color:
+                                  entry.effectiveRating >= 4
+                                    ? 'var(--emerald-text)'
+                                    : entry.effectiveRating <= 2
+                                      ? 'var(--crimson-text)'
+                                      : 'var(--amber-text)',
+                              }}
+                            >
+                              {entry.effectiveRating} · {effMeta.word}
+                            </div>
+                            {downgraded && entry.downgradeReason && (
+                              <div className="mt-0.5 text-[11px]" style={{ color: 'var(--amber-text)' }}>
+                                {entry.downgradeReason}
+                              </div>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5 align-top text-right font-mono-num whitespace-nowrap">
+                            {entry.countedSharePercent}%
+                          </td>
+                          <td className="px-3 py-2.5 align-top text-right font-mono-num whitespace-nowrap">
+                            {entry.minutes}m
+                          </td>
+                          <td className="px-3.5 py-2.5 align-top text-right font-mono-num font-semibold whitespace-nowrap">
+                            {entry.qualityMinutes}m
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            {/* Banked Today + Open Questions */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div
+                data-testid="v2-banked-today"
                 className="reveal-pillar-card rounded-[var(--radius-control)] border p-3.5 space-y-2"
                 style={{
                   backgroundColor: 'var(--bg-canvas)',
                   borderColor: 'var(--border-subtle)',
                 }}
               >
-                <div className="flex items-baseline justify-between gap-2">
-                  <span className="text-xs font-semibold">{p.label}</span>
-                  <span className="font-mono-num text-xs font-semibold">
-                    {p.value} / {p.max}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                    <BookmarkCheck className="h-3.5 w-3.5" style={{ color: 'var(--emerald-text)' }} aria-hidden="true" />
+                    Banked today ({bankedToday.length})
+                  </span>
+                  <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    Effective 4–5
                   </span>
                 </div>
-                <div
-                  className="h-1.5 w-full overflow-hidden rounded-full"
-                  style={{ backgroundColor: 'var(--track-inactive)' }}
-                >
-                  <div
-                    className="reveal-pillar-bar h-full rounded-full"
-                    style={{
-                      width: `${pct}%`,
-                      transformOrigin: 'left center',
-                      backgroundColor: accentColor,
-                    }}
-                  />
-                </div>
-                <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-                  {p.reason}
-                </p>
+                {bankedToday.length > 0 ? (
+                  <ul className="space-y-1.5 text-xs">
+                    {bankedToday.map((entry) => (
+                      <li key={entry.id} className="flex items-center justify-between gap-2">
+                        <span className="font-medium truncate">{entry.topic}</span>
+                        <span className="font-mono-num shrink-0 text-[11px]" style={{ color: 'var(--emerald-text)' }}>
+                          {entry.effectiveRating}/5 · re-check in 3d
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    No topics reached effective rating 4 or 5 today.
+                  </p>
+                )}
               </div>
-            );
-          })}
-        </div>
 
-        {/* What would have added points */}
-        {day.breakdown.missedPoints.length > 0 && (
-          <div
-            className="reveal-missed-points rounded-lg border p-3.5 space-y-2"
-            style={{
-              backgroundColor: 'var(--bg-canvas)',
-              borderColor: 'var(--border-subtle)',
-            }}
-          >
-            <div className="flex items-center gap-1.5 text-xs font-semibold">
-              <Info className="h-3.5 w-3.5" style={{ color: 'var(--accent-text)' }} aria-hidden="true" />
-              <span>What would have added points</span>
+              <div
+                data-testid="v2-open-questions"
+                className="reveal-pillar-card rounded-[var(--radius-control)] border p-3.5 space-y-2"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                    <HelpCircle className="h-3.5 w-3.5" style={{ color: 'var(--amber-text)' }} aria-hidden="true" />
+                    Open questions ({dayOpenQuestions.all.length})
+                  </span>
+                  {dayOpenQuestions.createdToday.length > 0 && (
+                    <span className="font-mono-num text-[11px]" style={{ color: 'var(--amber-text)' }}>
+                      +{dayOpenQuestions.createdToday.length} today
+                    </span>
+                  )}
+                </div>
+                {dayOpenQuestions.all.length > 0 ? (
+                  <ul className="space-y-1.5 text-xs">
+                    {dayOpenQuestions.all.slice(0, 4).map((q) => (
+                      <li key={q.id} className="space-y-0.5">
+                        <div className="font-medium truncate">{q.topic}</div>
+                        <div className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
+                          {q.text}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                    No open questions carried right now.
+                  </p>
+                )}
+              </div>
             </div>
-            <ul className="space-y-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
-              {day.breakdown.missedPoints.slice(0, 4).map((tip) => (
-                <li key={tip}>• {tip}</li>
-              ))}
-            </ul>
+
+            {/* Next Move Row */}
+            {nextMove && (
+              <div
+                data-testid="v2-next-move"
+                className="reveal-missed-points rounded-[var(--radius-control)] border p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--accent-text)' }}>
+                    <ArrowRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>Next move · {nextMove.topic}</span>
+                  </div>
+                  <p className="text-xs font-medium" style={{ color: 'var(--text-primary)' }}>
+                    {nextMove.action}
+                  </p>
+                </div>
+                {onPinFocusTopic && (
+                  <button
+                    type="button"
+                    disabled={isNextMovePinned}
+                    onClick={() => onPinFocusTopic(nextMove.topic, nextMove.skillTag)}
+                    data-testid="pin-next-move-focus"
+                    className="inline-flex shrink-0 min-h-[40px] items-center gap-1.5 rounded-[var(--radius-control)] border px-3 py-1.5 text-xs font-semibold disabled:opacity-60"
+                    style={{
+                      backgroundColor: isNextMovePinned ? 'var(--emerald-soft)' : 'var(--bg-surface)',
+                      borderColor: isNextMovePinned ? 'var(--emerald-solid)' : 'var(--border-strong)',
+                      color: isNextMovePinned ? 'var(--emerald-text)' : 'var(--text-primary)',
+                    }}
+                  >
+                    <Pin className="h-3.5 w-3.5" aria-hidden="true" />
+                    {isNextMovePinned ? 'Pinned for tomorrow' : 'Set as tomorrow’s focus'}
+                  </button>
+                )}
+              </div>
+            )}
           </div>
+        ) : (
+          <>
+            {/* Legacy v1 Four pillars revealed in a stagger */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 pt-1">
+              {pillars.map((p) => {
+                const pct = Math.min(100, Math.round((p.value / p.max) * 100));
+                return (
+                  <div
+                    key={p.key}
+                    className="reveal-pillar-card rounded-[var(--radius-control)] border p-3.5 space-y-2"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-xs font-semibold">{p.label}</span>
+                      <span className="font-mono-num text-xs font-semibold">
+                        {p.value} / {p.max}
+                      </span>
+                    </div>
+                    <div
+                      className="h-1.5 w-full overflow-hidden rounded-full"
+                      style={{ backgroundColor: 'var(--track-inactive)' }}
+                    >
+                      <div
+                        className="reveal-pillar-bar h-full rounded-full"
+                        style={{
+                          width: `${pct}%`,
+                          transformOrigin: 'left center',
+                          backgroundColor: accentColor,
+                        }}
+                      />
+                    </div>
+                    <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+                      {p.reason}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Legacy v1 What would have added points */}
+            {day.breakdown.missedPoints.length > 0 && (
+              <div
+                className="reveal-missed-points rounded-lg border p-3.5 space-y-2"
+                style={{
+                  backgroundColor: 'var(--bg-canvas)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                <div className="flex items-center gap-1.5 text-xs font-semibold">
+                  <Info className="h-3.5 w-3.5" style={{ color: 'var(--accent-text)' }} aria-hidden="true" />
+                  <span>What would have added points</span>
+                </div>
+                <ul className="space-y-1 text-xs" style={{ color: 'var(--text-secondary)' }}>
+                  {day.breakdown.missedPoints.slice(0, 4).map((tip) => (
+                    <li key={tip}>• {tip}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </>
         )}
       </Card>
     </div>

@@ -396,6 +396,16 @@ dialog::backdrop {
   100% { transform: scale(0.98, 1.03) rotate(-0.6deg); opacity: 0.96; }
 }
 
+/* ==================== BLIND-GRADE PADLOCK FLOAT (FULL MOTION ONLY) ==================== */
+:root[data-motion="full"]:not([data-tab-hidden="true"]) .blind-lock-float {
+  animation: nimbus-blind-lock-float 3.2s ease-in-out infinite;
+}
+
+@keyframes nimbus-blind-lock-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -2.5px, 0); }
+}
+
 /* ==================== JOURNEY & XP SHIMMER SWEEP ==================== */
 :root[data-motion="full"]:not([data-tab-hidden="true"]) .bar-sheen-sweep {
   position: relative;

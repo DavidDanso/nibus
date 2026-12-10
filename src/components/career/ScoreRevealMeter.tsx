@@ -3,7 +3,7 @@ import { CheckCircle2 } from 'lucide-react';
 import { Card } from '../ui/Card';
 import { Skeleton } from '../ui/Skeleton';
 import { StatusChip } from '../ui/StatusChip';
-import type { GoalDay } from '../../domain/types';
+import type { GoalDay, OpenQuestion } from '../../domain/types';
 
 const ScoreRevealGsap = lazy(() => import('./ScoreRevealGsap'));
 
@@ -12,6 +12,8 @@ interface ScoreRevealMeterProps {
   animate?: boolean;
   previousDayScore?: number | null;
   xpAwarded?: number;
+  openQuestions?: OpenQuestion[];
+  onPinFocusTopic?: (topic: string, skillTag?: string) => void;
 }
 
 export function ScoreRevealMeter({
@@ -19,6 +21,8 @@ export function ScoreRevealMeter({
   animate = false,
   previousDayScore = null,
   xpAwarded = 0,
+  openQuestions = [],
+  onPinFocusTopic,
 }: ScoreRevealMeterProps) {
   if (day.result === 'rest') {
     return (
@@ -61,6 +65,8 @@ export function ScoreRevealMeter({
         animate={animate}
         previousDayScore={previousDayScore}
         xpAwarded={xpAwarded}
+        openQuestions={openQuestions}
+        onPinFocusTopic={onPinFocusTopic}
       />
     </Suspense>
   );

@@ -43,7 +43,6 @@ import { AppShell, type StatusBannerConfig } from './components/layout/AppShell'
 import { ShortcutsModal } from './components/layout/ShortcutsModal';
 import { QuickAddModal, type QuickAddMode } from './components/money/QuickAddModal';
 import { CloseDayModal } from './components/money/CloseDayModal';
-import { CareerLogModal } from './components/career/CareerLogModal';
 import { ErrorBoundary, StorageUnavailableScreen } from './components/ui/ErrorBoundary';
 import { PageSkeleton } from './components/ui/Skeleton';
 
@@ -54,6 +53,7 @@ const CareerPage = lazy(() => import('./pages/CareerPage'));
 const HistoryPage = lazy(() => import('./pages/HistoryPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
 const CommandPalette = lazy(() => import('./components/layout/CommandPalette'));
+const CareerLogModal = lazy(() => import('./components/career/CareerLogModal'));
 
 const ROUTE_TITLES: Record<string, string> = {
   '/': 'Dashboard | Nimbus',
@@ -102,6 +102,7 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
     open: boolean;
     date: string;
   }>({ open: false, date: today });
+  const [careerLogMounted, setCareerLogMounted] = useState(false);
 
   const [lastSavedCareerDay, setLastSavedCareerDay] = useState<{
     date: string;
@@ -355,6 +356,7 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
           );
           return;
         }
+        setCareerLogMounted(true);
         setCareerLogState({ open: true, date: target });
       });
     },
@@ -544,61 +546,63 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
         }}
       />
 
-      {activeGoal && (
-        <CareerLogModal
-          open={careerLogState.open}
-          date={careerLogState.date}
-          goal={activeGoal}
-          onClose={() => setCareerLogState((s) => ({ ...s, open: false }))}
-          onSaved={({ goalDay, justCompletedGoal, progression }) => {
-            const xpAwarded =
-              goalDay.result === 'rest'
-                ? 0
-                : goalDay.result === 'green'
-                  ? APP_CONFIG.progression.xpAwards.careerDayLogged +
-                    APP_CONFIG.progression.xpAwards.careerGreenBonus
-                  : APP_CONFIG.progression.xpAwards.careerDayLogged;
-            setLastSavedCareerDay({
-              date: goalDay.date,
-              timestamp: Date.now(),
-              isGreen: goalDay.result === 'green',
-              previousResult: null,
-              xpAwarded,
-            });
-            if (location.pathname !== '/history') {
-              goToRoute('/career');
-            }
-
-            const celebrated = progression
-              ? celebrateProgression(progression, '[data-confetti-origin="journey"]', {
-                  deferGoalConfettiToModal: justCompletedGoal,
-                })
-              : false;
-            if (!celebrated) {
-              if (goalDay.result === 'green') {
-                playSubtleSound(soundEnabled, 'verdict-green');
-              } else if (goalDay.result === 'red') {
-                playSubtleSound(soundEnabled, 'verdict-red');
-              } else {
-                playSubtleSound(soundEnabled, 'save');
+      {activeGoal && careerLogMounted && (
+        <Suspense fallback={null}>
+          <CareerLogModal
+            open={careerLogState.open}
+            date={careerLogState.date}
+            goal={activeGoal}
+            onClose={() => setCareerLogState((s) => ({ ...s, open: false }))}
+            onSaved={({ goalDay, justCompletedGoal, progression }) => {
+              const xpAwarded =
+                goalDay.result === 'rest'
+                  ? 0
+                  : goalDay.result === 'green'
+                    ? APP_CONFIG.progression.xpAwards.careerDayLogged +
+                      APP_CONFIG.progression.xpAwards.careerGreenBonus
+                    : APP_CONFIG.progression.xpAwards.careerDayLogged;
+              setLastSavedCareerDay({
+                date: goalDay.date,
+                timestamp: Date.now(),
+                isGreen: goalDay.result === 'green',
+                previousResult: null,
+                xpAwarded,
+              });
+              if (location.pathname !== '/history') {
+                goToRoute('/career');
               }
-            }
 
-            if (justCompletedGoal) {
-              setCompletionConfettiEligible(
-                Boolean(progression?.newMilestones.includes('goal_completion'))
-              );
-              setCompletionModalOpen(true);
-              showToast(`Goal complete! You reached ${activeGoal.greensNeeded} emerald days.`);
-            } else if (goalDay.result === 'rest') {
-              showToast(`Logged rest day for ${goalDay.date}. Your career streak remains intact.`);
-            } else {
-              showToast(
-                `Saved ${goalDay.date}: ${goalDay.score}/100 (${goalDay.result === 'green' ? 'Emerald day' : 'Crimson day'}).`
-              );
-            }
-          }}
-        />
+              const celebrated = progression
+                ? celebrateProgression(progression, '[data-confetti-origin="journey"]', {
+                    deferGoalConfettiToModal: justCompletedGoal,
+                  })
+                : false;
+              if (!celebrated) {
+                if (goalDay.result === 'green') {
+                  playSubtleSound(soundEnabled, 'verdict-green');
+                } else if (goalDay.result === 'red') {
+                  playSubtleSound(soundEnabled, 'verdict-red');
+                } else {
+                  playSubtleSound(soundEnabled, 'save');
+                }
+              }
+
+              if (justCompletedGoal) {
+                setCompletionConfettiEligible(
+                  Boolean(progression?.newMilestones.includes('goal_completion'))
+                );
+                setCompletionModalOpen(true);
+                showToast(`Goal complete! You reached ${activeGoal.greensNeeded} emerald days.`);
+              } else if (goalDay.result === 'rest') {
+                showToast(`Logged rest day for ${goalDay.date}. Your career streak remains intact.`);
+              } else {
+                showToast(
+                  `Saved ${goalDay.date}: ${goalDay.score}/100 (${goalDay.result === 'green' ? 'Emerald day' : goalDay.gate?.held ? 'Held by the gate' : 'Crimson day'}).`
+                );
+              }
+            }}
+          />
+        </Suspense>
       )}
 
       <ShortcutsModal
