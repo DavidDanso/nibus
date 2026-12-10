@@ -9,7 +9,10 @@ import type {
   Goal,
   GoalDay,
   MoneyDay,
+  OpenQuestion,
   PeriodAdvice,
+  PipelineLog,
+  ReRateRecord,
   Settings,
 } from './types';
 
@@ -26,6 +29,9 @@ export interface NimbusBackupPayload {
     periodAdvice: PeriodAdvice[];
     badges: Badge[];
     budgets?: BudgetRecord[];
+    openQuestions?: OpenQuestion[];
+    reRates?: ReRateRecord[];
+    pipelineLogs?: PipelineLog[];
   };
 }
 
@@ -40,6 +46,9 @@ export interface BackupPreview {
   badgesCount: number;
   periodAdviceCount: number;
   budgetsCount: number;
+  openQuestionsCount: number;
+  reRatesCount: number;
+  pipelineLogsCount: number;
 }
 
 export type BackupValidationResult =
@@ -48,6 +57,15 @@ export type BackupValidationResult =
 
 const VALID_CURRENCIES = new Set<string>(SUPPORTED_CURRENCIES.map((c) => c.code));
 const VALID_MOTION_LEVELS = new Set<string>(['full', 'subtle', 'off']);
+const VALID_GUARD_MODES = new Set<string>(['standard', 'strict']);
+const VALID_PIPELINE_TYPES = new Set<string>([
+  'applications',
+  'outreach',
+  'githubPublish',
+  'cvUpdate',
+  'interviewPrep',
+  'contentPost',
+]);
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -66,6 +84,9 @@ export function buildBackupPayload(params: {
   periodAdvice: PeriodAdvice[];
   badges: Badge[];
   budgets?: BudgetRecord[];
+  openQuestions?: OpenQuestion[];
+  reRates?: ReRateRecord[];
+  pipelineLogs?: PipelineLog[];
   exportedAt?: string;
 }): NimbusBackupPayload {
   return {
@@ -81,6 +102,9 @@ export function buildBackupPayload(params: {
       periodAdvice: params.periodAdvice.filter((p) => p.demo !== true),
       badges: params.badges,
       budgets: (params.budgets ?? []).filter((b) => b.demo !== true),
+      openQuestions: (params.openQuestions ?? []).filter((q) => q.demo !== true),
+      reRates: (params.reRates ?? []).filter((r) => r.demo !== true),
+      pipelineLogs: (params.pipelineLogs ?? []).filter((p) => p.demo !== true),
     },
   };
 }
@@ -183,6 +207,27 @@ export function validateBackupJson(rawText: string): BackupValidationResult {
       error: 'Backup settings record has an invalid careerCutoffTime value.',
     };
   }
+  if (
+    firstSettings.guardMode !== undefined &&
+    firstSettings.guardMode !== null &&
+    (typeof firstSettings.guardMode !== 'string' ||
+      !VALID_GUARD_MODES.has(firstSettings.guardMode))
+  ) {
+    return {
+      ok: false,
+      error: 'Backup settings record has an invalid guardMode value.',
+    };
+  }
+  if (
+    firstSettings.weeklyTargets !== undefined &&
+    firstSettings.weeklyTargets !== null &&
+    !isRecord(firstSettings.weeklyTargets)
+  ) {
+    return {
+      ok: false,
+      error: 'Backup settings record has an invalid weeklyTargets value.',
+    };
+  }
 
   // Validate categories
   for (const cat of tables.categories as unknown[]) {
@@ -283,6 +328,74 @@ export function validateBackupJson(rawText: string): BackupValidationResult {
     validatedBudgets = tables.budgets as BudgetRecord[];
   }
 
+  // Optional v2 Understanding Log tables (backward-compatible with v1/v2 backups)
+  let validatedOpenQuestions: OpenQuestion[] = [];
+  if (tables.openQuestions !== undefined) {
+    if (!Array.isArray(tables.openQuestions)) {
+      return { ok: false, error: 'Backup contains an invalid "openQuestions" table.' };
+    }
+    for (const q of tables.openQuestions as unknown[]) {
+      if (
+        !isRecord(q) ||
+        typeof q.id !== 'string' ||
+        typeof q.goalId !== 'string' ||
+        typeof q.topic !== 'string' ||
+        typeof q.topicKey !== 'string' ||
+        typeof q.text !== 'string' ||
+        typeof q.createdDate !== 'string' ||
+        !DATE_PATTERN.test(q.createdDate) ||
+        (q.status !== 'open' && q.status !== 'resolved')
+      ) {
+        return { ok: false, error: 'Backup contains a corrupted OpenQuestion record.' };
+      }
+    }
+    validatedOpenQuestions = tables.openQuestions as OpenQuestion[];
+  }
+
+  let validatedReRates: ReRateRecord[] = [];
+  if (tables.reRates !== undefined) {
+    if (!Array.isArray(tables.reRates)) {
+      return { ok: false, error: 'Backup contains an invalid "reRates" table.' };
+    }
+    for (const r of tables.reRates as unknown[]) {
+      if (
+        !isRecord(r) ||
+        typeof r.id !== 'string' ||
+        typeof r.topicKey !== 'string' ||
+        typeof r.entryId !== 'string' ||
+        typeof r.dueDate !== 'string' ||
+        !DATE_PATTERN.test(r.dueDate) ||
+        (r.status !== 'due' && r.status !== 'done' && r.status !== 'skipped')
+      ) {
+        return { ok: false, error: 'Backup contains a corrupted ReRate record.' };
+      }
+    }
+    validatedReRates = tables.reRates as ReRateRecord[];
+  }
+
+  let validatedPipelineLogs: PipelineLog[] = [];
+  if (tables.pipelineLogs !== undefined) {
+    if (!Array.isArray(tables.pipelineLogs)) {
+      return { ok: false, error: 'Backup contains an invalid "pipelineLogs" table.' };
+    }
+    for (const p of tables.pipelineLogs as unknown[]) {
+      if (
+        !isRecord(p) ||
+        typeof p.id !== 'string' ||
+        typeof p.date !== 'string' ||
+        !DATE_PATTERN.test(p.date) ||
+        typeof p.type !== 'string' ||
+        !VALID_PIPELINE_TYPES.has(p.type) ||
+        typeof p.count !== 'number' ||
+        !Number.isFinite(p.count) ||
+        p.count < 0
+      ) {
+        return { ok: false, error: 'Backup contains a corrupted PipelineLog record.' };
+      }
+    }
+    validatedPipelineLogs = tables.pipelineLogs as PipelineLog[];
+  }
+
   const payload: NimbusBackupPayload = {
     schemaVersion,
     appVersion:
@@ -297,6 +410,9 @@ export function validateBackupJson(rawText: string): BackupValidationResult {
       periodAdvice: tables.periodAdvice as PeriodAdvice[],
       badges: tables.badges as Badge[],
       budgets: validatedBudgets,
+      openQuestions: validatedOpenQuestions,
+      reRates: validatedReRates,
+      pipelineLogs: validatedPipelineLogs,
     },
   };
 
@@ -314,6 +430,9 @@ export function validateBackupJson(rawText: string): BackupValidationResult {
       badgesCount: payload.tables.badges.length,
       periodAdviceCount: payload.tables.periodAdvice.length,
       budgetsCount: validatedBudgets.length,
+      openQuestionsCount: validatedOpenQuestions.length,
+      reRatesCount: validatedReRates.length,
+      pipelineLogsCount: validatedPipelineLogs.length,
     },
   };
 }

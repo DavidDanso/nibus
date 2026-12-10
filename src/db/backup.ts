@@ -17,6 +17,9 @@ export async function exportBackupPayload(
     periodAdvice,
     badges,
     budgets,
+    openQuestions,
+    reRates,
+    pipelineLogs,
   ] = await Promise.all([
     database.settings.toArray(),
     database.categories.toArray(),
@@ -26,6 +29,9 @@ export async function exportBackupPayload(
     database.periodAdvice.toArray(),
     database.badges.toArray(),
     database.budgets.toArray(),
+    database.openQuestions.toArray(),
+    database.reRates.toArray(),
+    database.pipelineLogs.toArray(),
   ]);
 
   return buildBackupPayload({
@@ -37,6 +43,9 @@ export async function exportBackupPayload(
     periodAdvice,
     badges,
     budgets,
+    openQuestions,
+    reRates,
+    pipelineLogs,
   });
 }
 
@@ -98,6 +107,9 @@ export async function importBackupPayload(
       database.badges,
       database.careerDrafts,
       database.budgets,
+      database.openQuestions,
+      database.reRates,
+      database.pipelineLogs,
     ],
     async () => {
       await Promise.all([
@@ -110,6 +122,9 @@ export async function importBackupPayload(
         database.badges.clear(),
         database.careerDrafts.clear(),
         database.budgets.clear(),
+        database.openQuestions.clear(),
+        database.reRates.clear(),
+        database.pipelineLogs.clear(),
       ]);
 
       hooks?.beforePut?.();
@@ -137,6 +152,15 @@ export async function importBackupPayload(
       }
       if (payload.tables.budgets && payload.tables.budgets.length > 0) {
         await database.budgets.bulkPut(payload.tables.budgets);
+      }
+      if (payload.tables.openQuestions && payload.tables.openQuestions.length > 0) {
+        await database.openQuestions.bulkPut(payload.tables.openQuestions);
+      }
+      if (payload.tables.reRates && payload.tables.reRates.length > 0) {
+        await database.reRates.bulkPut(payload.tables.reRates);
+      }
+      if (payload.tables.pipelineLogs && payload.tables.pipelineLogs.length > 0) {
+        await database.pipelineLogs.bulkPut(payload.tables.pipelineLogs);
       }
     }
   );

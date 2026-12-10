@@ -239,4 +239,33 @@ describe('domain/contrast — Harbor & Sky WCAG 2.2 AA, CSS parity, and CVD audi
     expect(darkDeut, `Dark deuteranopia ΔE = ${darkDeut}`).toBeGreaterThanOrEqual(20);
     expect(darkProt, `Dark protanopia ΔE = ${darkProt}`).toBeGreaterThanOrEqual(20);
   });
+
+  it('Understanding Log dial segments, rating labels, and skill attention chips meet WCAG 2.2 AA in both themes', () => {
+    for (const themeName of ['light', 'dark'] as const) {
+      const t = THEME_COLOR_TOKENS[themeName];
+      // Dial segments (1-2 rose, 3 amber, 4 brand, 5 emerald) against surface >= 3:1 (non-text UI)
+      const dialSegments: Array<[string, string]> = [
+        ['rating 1-2 (rose)', t.crimsonSolid],
+        ['rating 3 (amber)', t.amberSolid],
+        ['rating 4 (brand)', t.accentSolid],
+        ['rating 5 (emerald)', t.emeraldSolid],
+      ];
+      for (const [label, hex] of dialSegments) {
+        expect(
+          contrastRatio(hex, t.bgSurface),
+          `${themeName} dial ${label} (${hex}) on surface (${t.bgSurface})`
+        ).toBeGreaterThanOrEqual(3);
+      }
+
+      // Rating word labels on surface & soft chip backgrounds >= 4.5:1 (normal text)
+      expect(contrastRatio(t.crimsonText, t.bgSurface)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(t.amberText, t.bgSurface)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(t.accentText, t.bgSurface)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(t.emeraldText, t.bgSurface)).toBeGreaterThanOrEqual(4.5);
+
+      // Skill tile attention chip (amber chip) & gate banner chip (rose chip) >= 4.5:1
+      expect(contrastRatio(t.chips.amber.text, t.chips.amber.bg)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(t.chips.rose.text, t.chips.rose.bg)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
 });

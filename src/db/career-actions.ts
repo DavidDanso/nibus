@@ -1,17 +1,35 @@
+import { APP_CONFIG } from '../config/app-config';
 import { db } from './database';
 import { generateCareerDayAdvice } from './advice-actions';
 import { syncProgression, type ProgressionSyncResult } from './progression-actions';
 import { getLocalToday } from '../domain/dates';
 import { isCareerLateEntry } from '../domain/day-status';
+import {
+  applyReRateAnswer,
+  reconcileOpenQuestionsForDay,
+  scheduleReRatesForDay,
+} from '../domain/learning';
 import { evaluateCareerDay } from '../domain/scoring';
+import {
+  evaluateUnderstandingDay,
+  normalizeTopicKey,
+  validateSealedRevision,
+} from '../domain/scoring-v2';
 import type {
   ActivityMode,
   ArtifactType,
   CareerActivity,
   CareerDraft,
+  FocusTopic,
   Goal,
   GoalDay,
+  LearningEntry,
+  OpenQuestion,
+  PipelineActionType,
   PipelineActions,
+  PipelineLog,
+  ReRateAnswer,
+  ReRateRecord,
 } from '../domain/types';
 
 export const CAREER_DAY_LOCKED_ERROR =
@@ -294,4 +312,425 @@ export async function rememberCareerDefaults(
     lastCareerSkillTag: skillTag,
     lastCareerMode: mode,
   });
+}
+
+const EMPTY_V1_PIPELINE: PipelineActions = {
+  applications: 0,
+  cvUpdate: false,
+  githubPublish: false,
+  outreach: 0,
+  interviewPrep: false,
+  contentPost: false,
+};
+
+const EMPTY_V2_BREAKDOWN = {
+  execution: 0,
+  skillDepth: 0,
+  pipeline: 0,
+  specificity: 0,
+  reasons: {
+    execution: 'Understanding Log (v2)',
+    skillDepth: 'Understanding Log (v2)',
+    pipeline: 'Tracked via Weekly Job-Hunt Target',
+    specificity: 'Understanding Log (v2)',
+  },
+  missedPoints: [] as string[],
+};
+
+/**
+ * First save of an Understanding Log (v2) Career day.
+ * - Evaluates grade & gate purely via evaluateUnderstandingDay.
+ * - Reconciles Open Questions and schedules 3-day / 10-day Re-rates atomically.
+ * - Writes optional Job-Hunt counters to `pipelineLogs` (independent of daily grade).
+ * - Seals the day after save (subsequent edits may only lower ratings/minutes or delete entries).
+ */
+export async function saveCareerDayV2(params: {
+  date: string;
+  goal: Goal;
+  entries: LearningEntry[];
+  tomorrowTask: string;
+  focusTopics?: FocusTopic[];
+  jobHuntCounts?: Partial<Record<PipelineActionType, number>>;
+  now?: Date;
+}): Promise<{
+  goalDay: GoalDay;
+  justCompletedGoal: boolean;
+  progression: ProgressionSyncResult;
+  createdOpenQuestions: OpenQuestion[];
+  resolvedOpenQuestions: OpenQuestion[];
+}> {
+  const now = params.now ?? new Date();
+  const today = getLocalToday(now);
+
+  const cleanedEntries: LearningEntry[] = params.entries
+    .filter((e) => e.minutes > 0 && e.topic.trim().length > 0)
+    .slice(0, APP_CONFIG.understandingLog.maxEntriesPerDay)
+    .map((e) => ({
+      ...e,
+      topic: e.topic.trim(),
+      topicKey: normalizeTopicKey(e.topic),
+      minutes: Math.min(
+        APP_CONFIG.understandingLog.maxEntryMinutes,
+        Math.max(APP_CONFIG.understandingLog.minEntryMinutes, Math.round(e.minutes))
+      ),
+      explanation: e.explanation?.trim() || undefined,
+      proofLink: e.proofLink?.trim() || undefined,
+      proofNote: e.proofNote?.trim() || undefined,
+      unclearText: e.unclearText?.trim() || undefined,
+    }));
+
+  if (cleanedEntries.length === 0) {
+    throw new Error('Add at least one learning topic before saving the day.');
+  }
+
+  let savedDay!: GoalDay;
+  let justCompletedGoal = false;
+  let createdOpenQuestions: OpenQuestion[] = [];
+  let resolvedOpenQuestions: OpenQuestion[] = [];
+
+  await db.transaction(
+    'rw',
+    [
+      db.goalDays,
+      db.careerDrafts,
+      db.settings,
+      db.goals,
+      db.openQuestions,
+      db.reRates,
+      db.pipelineLogs,
+    ],
+    async () => {
+      const existing = await db.goalDays.get(params.date);
+      if (existing) {
+        throw new Error(CAREER_DAY_LOCKED_ERROR);
+      }
+
+      const settings = await db.settings.get('default');
+      const guardMode = settings?.guardMode ?? APP_CONFIG.understandingLog.defaultGuardMode;
+      const evaluation = evaluateUnderstandingDay({
+        entries: cleanedEntries,
+        dailyTargetHours: params.goal.dailyTargetHours,
+        guardMode,
+      });
+
+      const cleanedFocusTopics: FocusTopic[] = (params.focusTopics ?? [])
+        .filter((f) => f.topic.trim().length > 0)
+        .slice(0, APP_CONFIG.understandingLog.maxFocusTopicsPerDay)
+        .map((f) => ({
+          ...f,
+          topic: f.topic.trim(),
+          topicKey: normalizeTopicKey(f.topic),
+        }));
+
+      savedDay = {
+        date: params.date,
+        goalId: params.goal.id,
+        activities: [],
+        pipelineActions: { ...EMPTY_V1_PIPELINE },
+        committedTaskText: null,
+        committedTaskDone: null,
+        proofLinks: [],
+        proofNote: '',
+        artifactTypes: [],
+        tomorrowTask: params.tomorrowTask.trim(),
+        score: evaluation.finalScore,
+        breakdown: { ...EMPTY_V2_BREAKDOWN, missedPoints: [] },
+        result: evaluation.result,
+        lateEntry: isCareerLateEntry(params.date, now, settings?.careerCutoffTime),
+        advice: null,
+        scoringVersion: 2,
+        entries: evaluation.entries,
+        learningGrade: evaluation.learningGrade,
+        finalScore: evaluation.finalScore,
+        qualityMinutes: evaluation.qualityMinutes,
+        gate: evaluation.gate,
+        focusTopics: cleanedFocusTopics,
+        sealed: APP_CONFIG.understandingLog.sealAfterSave,
+      };
+
+      await db.goalDays.put(savedDay);
+      await db.careerDrafts.delete(params.date);
+
+      // Reconcile Open Questions
+      const existingQuestions = await db.openQuestions
+        .where('goalId')
+        .equals(params.goal.id)
+        .toArray();
+      const qRes = reconcileOpenQuestionsForDay({
+        goalId: params.goal.id,
+        date: params.date,
+        entries: evaluation.entries,
+        existingQuestions,
+      });
+      if (qRes.toUpsert.length > 0) {
+        await db.openQuestions.bulkPut(qRes.toUpsert);
+      }
+      createdOpenQuestions = qRes.createdOrUpdated;
+      resolvedOpenQuestions = qRes.resolved;
+
+      // Schedule 3-day & 10-day Re-rates for effective rating 4 or 5
+      const existingReRates = await db.reRates
+        .where('goalId')
+        .equals(params.goal.id)
+        .toArray();
+      const rrRes = scheduleReRatesForDay({
+        goalId: params.goal.id,
+        date: params.date,
+        entries: evaluation.entries,
+        existingReRates,
+      });
+      if (rrRes.toUpsert.length > 0) {
+        await db.reRates.bulkPut(rrRes.toUpsert);
+      }
+
+      // Log optional Job-Hunt counters to pipelineLogs
+      if (params.jobHuntCounts) {
+        const logsToAdd: PipelineLog[] = [];
+        for (const [type, count] of Object.entries(params.jobHuntCounts)) {
+          if (typeof count === 'number' && count > 0) {
+            logsToAdd.push({
+              id: crypto.randomUUID(),
+              date: params.date,
+              type: type as PipelineActionType,
+              count: Math.floor(count),
+            });
+          }
+        }
+        if (logsToAdd.length > 0) {
+          await db.pipelineLogs.bulkPut(logsToAdd);
+        }
+      }
+
+      // Update remembered skill tag and starter checklist
+      const lastEntry = cleanedEntries[cleanedEntries.length - 1];
+      if (settings) {
+        await db.settings.update('default', {
+          lastCareerSkillTag: lastEntry?.skillTag ?? settings.lastCareerSkillTag,
+          starterChecklist: {
+            ...settings.starterChecklist,
+            firstCareerDay: true,
+            usedTomorrowTask:
+              settings.starterChecklist.usedTomorrowTask ||
+              params.tomorrowTask.trim().length > 0,
+          },
+        });
+      }
+
+      // Check goal completion
+      if (params.goal.status === 'active') {
+        const allGoalDays = await db.goalDays
+          .where('goalId')
+          .equals(params.goal.id)
+          .toArray();
+        const greens = allGoalDays.filter((d) => d.result === 'green').length;
+        if (greens >= params.goal.greensNeeded) {
+          justCompletedGoal = true;
+          await db.goals.update(params.goal.id, {
+            status: 'completed',
+            completedAt: today,
+          });
+        }
+      }
+    }
+  );
+
+  const advice = await generateCareerDayAdvice(savedDay, params.goal);
+  savedDay = { ...savedDay, advice };
+  const progression = await syncProgression({ today, justCompletedGoal });
+
+  return {
+    goalDay: savedDay,
+    justCompletedGoal,
+    progression,
+    createdOpenQuestions,
+    resolvedOpenQuestions,
+  };
+}
+
+/**
+ * Post-save sealed revision for a v2 Understanding Log day.
+ * Strictly enforces downgrade-only rules via validateSealedRevision:
+ * - Ratings can only be lowered (never raised).
+ * - Minutes can only be lowered or entries deleted (no additions).
+ */
+export async function reviseSealedCareerDayV2(params: {
+  date: string;
+  goal: Goal;
+  nextEntries: LearningEntry[];
+  now?: Date;
+}): Promise<{
+  goalDay: GoalDay;
+  previousResult: 'green' | 'red' | 'rest';
+  progression: ProgressionSyncResult;
+}> {
+  const now = params.now ?? new Date();
+  const today = getLocalToday(now);
+
+  let updatedDay!: GoalDay;
+  let previousResult: 'green' | 'red' | 'rest' = 'red';
+
+  await db.transaction(
+    'rw',
+    [db.goalDays, db.settings, db.openQuestions, db.reRates],
+    async () => {
+      const existing = await db.goalDays.get(params.date);
+      if (!existing || (existing.scoringVersion ?? 1) !== 2 || existing.result === 'rest') {
+        throw new Error(CAREER_DAY_LOCKED_ERROR);
+      }
+      previousResult = existing.result;
+
+      const check = validateSealedRevision(existing.entries ?? [], params.nextEntries);
+      if (!check.ok) {
+        throw new Error(check.error);
+      }
+
+      const settings = await db.settings.get('default');
+      const guardMode = settings?.guardMode ?? APP_CONFIG.understandingLog.defaultGuardMode;
+      const evaluation = evaluateUnderstandingDay({
+        entries: params.nextEntries,
+        dailyTargetHours: params.goal.dailyTargetHours,
+        guardMode,
+      });
+
+      updatedDay = {
+        ...existing,
+        score: evaluation.finalScore,
+        result: evaluation.result,
+        entries: evaluation.entries,
+        learningGrade: evaluation.learningGrade,
+        finalScore: evaluation.finalScore,
+        qualityMinutes: evaluation.qualityMinutes,
+        gate: evaluation.gate,
+        sealed: true,
+      };
+      await db.goalDays.put(updatedDay);
+
+      // Reconcile any newly weak entries into Open Questions
+      const existingQuestions = await db.openQuestions
+        .where('goalId')
+        .equals(params.goal.id)
+        .toArray();
+      const qRes = reconcileOpenQuestionsForDay({
+        goalId: params.goal.id,
+        date: params.date,
+        entries: evaluation.entries,
+        existingQuestions,
+      });
+      if (qRes.toUpsert.length > 0) {
+        await db.openQuestions.bulkPut(qRes.toUpsert);
+      }
+
+      // Skip pending re-rates tied to removed or downgraded entries (< 4)
+      const activeBankedIds = new Set(
+        evaluation.entries.filter((e) => e.effectiveRating >= 4).map((e) => e.id)
+      );
+      const dayReRates = await db.reRates
+        .where('goalId')
+        .equals(params.goal.id)
+        .filter((r) => r.createdDate === params.date && r.status === 'due')
+        .toArray();
+      const toSkip = dayReRates
+        .filter((r) => !activeBankedIds.has(r.entryId))
+        .map((r) => ({ ...r, status: 'skipped' as const, doneDate: today }));
+      if (toSkip.length > 0) {
+        await db.reRates.bulkPut(toSkip);
+      }
+    }
+  );
+
+  const advice = await generateCareerDayAdvice(updatedDay, params.goal);
+  updatedDay = { ...updatedDay, advice };
+  const progression = await syncProgression({ today });
+
+  return { goalDay: updatedDay, previousResult, progression };
+}
+
+/**
+ * Records a user's answer to a due Re-rate check without modifying any past GoalDay or XP.
+ */
+export async function answerReRateCheck(params: {
+  reRateId: string;
+  answer: ReRateAnswer;
+  today?: string;
+}): Promise<{ updated: ReRateRecord; openedQuestion: OpenQuestion | null }> {
+  const today = params.today ?? getLocalToday();
+  let updated!: ReRateRecord;
+  let openedQuestion: OpenQuestion | null = null;
+
+  await db.transaction('rw', [db.reRates, db.openQuestions], async () => {
+    const record = await db.reRates.get(params.reRateId);
+    if (!record) {
+      throw new Error('Re-rate check not found.');
+    }
+    const existingQuestions = await db.openQuestions
+      .where('goalId')
+      .equals(record.goalId)
+      .toArray();
+
+    const res = applyReRateAnswer({
+      record,
+      answer: params.answer,
+      today,
+      existingQuestions,
+    });
+    updated = res.updatedReRate;
+    openedQuestion = res.openQuestionToUpsert;
+
+    await db.reRates.put(updated);
+    if (openedQuestion) {
+      await db.openQuestions.put(openedQuestion);
+    }
+  });
+
+  return { updated, openedQuestion };
+}
+
+/**
+ * Logs a standalone Job-Hunt action to `pipelineLogs` (works without logging a study day).
+ */
+export async function logPipelineAction(params: {
+  date?: string;
+  type: PipelineActionType;
+  count?: number;
+}): Promise<PipelineLog> {
+  const date = params.date ?? getLocalToday();
+  const count = Math.max(1, Math.floor(params.count ?? 1));
+  const record: PipelineLog = {
+    id: crypto.randomUUID(),
+    date,
+    type: params.type,
+    count,
+  };
+  await db.pipelineLogs.put(record);
+  return record;
+}
+
+/**
+ * Adds a new unique skill tag (case-insensitive) to a goal up to APP_CONFIG.defaults.maxSkillTags (12).
+ */
+export async function addGoalSkillTag(
+  goalId: string,
+  rawSkillTag: string
+): Promise<{ added: boolean; skillTags: string[]; error?: string }> {
+  const trimmed = rawSkillTag.trim();
+  if (!trimmed) {
+    return { added: false, skillTags: [], error: 'Enter a skill name.' };
+  }
+  const goal = await db.goals.get(goalId);
+  if (!goal) {
+    return { added: false, skillTags: [], error: 'Goal not found.' };
+  }
+  if (goal.skillTags.some((s) => s.toLowerCase() === trimmed.toLowerCase())) {
+    return { added: false, skillTags: goal.skillTags, error: 'That skill already exists.' };
+  }
+  if (goal.skillTags.length >= APP_CONFIG.defaults.maxSkillTags) {
+    return {
+      added: false,
+      skillTags: goal.skillTags,
+      error: `You can have at most ${APP_CONFIG.defaults.maxSkillTags} skills.`,
+    };
+  }
+  const next = [...goal.skillTags, trimmed];
+  await db.goals.update(goalId, { skillTags: next });
+  return { added: true, skillTags: next };
 }

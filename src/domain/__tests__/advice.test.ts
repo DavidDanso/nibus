@@ -127,9 +127,9 @@ function makeGoalDay(
   };
 }
 
-describe('domain/advice — exhaustive content quality across all 24 rules & variants', () => {
+describe('domain/advice — exhaustive content quality across all 30 rules & variants', () => {
   it('has >= 4 genuinely distinct variants per rule with real numbers, concrete nextAction, no emoji, no exclamation marks, and zero banned shaming words', () => {
-    expect(ALL_ADVICE_RULE_IDS).toHaveLength(24);
+    expect(ALL_ADVICE_RULE_IDS).toHaveLength(30);
 
     for (const ruleId of ALL_ADVICE_RULE_IDS) {
       const variants = getAllVariantsForRuleSample(ruleId);
@@ -681,5 +681,164 @@ describe('domain/advice — variant rotation, priority selection, idempotency & 
       restTokensPerWeek: 1,
     });
     expect(greenAfterGap.ruleId).not.toBe('career_green_streak_milestone');
+  });
+
+  it('triggers all 6 Understanding Log (v2) advice rules in priority order and builds v2 period summaries', () => {
+    const v2Base = (overrides: Partial<GoalDay> = {}): GoalDay => ({
+      ...makeGoalDay('2026-12-05', 'red'),
+      scoringVersion: 2,
+      learningGrade: 88,
+      finalScore: 74,
+      score: 74,
+      qualityMinutes: 160,
+      gate: { held: false, reasons: [], triggeringTopics: [] },
+      entries: [
+        {
+          id: 'e1',
+          skillTag: 'AWS',
+          topic: 'VPC Peering',
+          topicKey: 'vpc peering',
+          rating: 4,
+          effectiveRating: 4,
+          downgradeReason: null,
+          countedSharePercent: 90,
+          minutes: 150,
+          qualityMinutes: 135,
+        },
+      ],
+      ...overrides,
+    });
+
+    // 1. career_gate_held beats career_two_reds & hours_without_understanding
+    const gateNote = adviceForDay({
+      feature: 'career',
+      day: v2Base({
+        gate: { held: true, reasons: ['Weak focus topic'], triggeringTopics: ['IAM Policies'] },
+      }),
+      goal: SAMPLE_GOAL,
+      allGoalDays: [makeGoalDay('2026-12-04', 'red')],
+      restTokensPerWeek: 1,
+    });
+    expect(gateNote.ruleId).toBe('career_gate_held');
+    expect(gateNote.message).toContain('IAM Policies');
+
+    // 2. career_hours_without_understanding (>= 75% target mins, avg rating < 3)
+    const hoursNoUnder = adviceForDay({
+      feature: 'career',
+      day: v2Base({
+        score: 42,
+        learningGrade: 42,
+        finalScore: 42,
+        entries: [
+          {
+            id: 'e-low',
+            skillTag: 'AWS',
+            topic: 'Transit Gateway',
+            topicKey: 'transit gateway',
+            rating: 2,
+            effectiveRating: 2,
+            downgradeReason: null,
+            countedSharePercent: 25,
+            minutes: 200,
+            qualityMinutes: 50,
+          },
+        ],
+      }),
+      goal: SAMPLE_GOAL,
+      allGoalDays: [],
+      restTokensPerWeek: 1,
+    });
+    expect(hoursNoUnder.ruleId).toBe('career_hours_without_understanding');
+
+    // 3. career_open_question_stuck (open >= 3 days)
+    const stuckNote = adviceForDay({
+      feature: 'career',
+      day: v2Base({ result: 'green', score: 85, finalScore: 85, learningGrade: 85 }),
+      goal: SAMPLE_GOAL,
+      allGoalDays: [],
+      restTokensPerWeek: 1,
+      openQuestions: [
+        {
+          id: 'oq-stuck',
+          goalId: SAMPLE_GOAL.id,
+          skillTag: 'AWS',
+          topic: 'IAM Role Trust',
+          topicKey: 'iam role trust',
+          text: 'Policy evaluation order is unclear',
+          createdDate: '2026-12-01',
+          status: 'open',
+          resolvedDate: null,
+          sourceEntryId: 'e0',
+        },
+      ],
+    });
+    expect(stuckNote.ruleId).toBe('career_open_question_stuck');
+    expect(stuckNote.message).toContain('IAM Role Trust');
+
+    // 4. career_overconfident_calibration (avg gap >= 0.5)
+    const calNote = adviceForDay({
+      feature: 'career',
+      day: v2Base({ result: 'green', score: 85, finalScore: 85, learningGrade: 85 }),
+      goal: SAMPLE_GOAL,
+      allGoalDays: [],
+      restTokensPerWeek: 1,
+      reRates: [
+        {
+          id: 'rr1',
+          goalId: SAMPLE_GOAL.id,
+          skillTag: 'AWS',
+          topic: 'ECS',
+          topicKey: 'ecs',
+          entryId: 'e1',
+          originalRating: 5,
+          intervalDays: 3,
+          createdDate: '2026-12-01',
+          dueDate: '2026-12-04',
+          status: 'done',
+          answer: 'no',
+          doneDate: '2026-12-04',
+        },
+      ],
+    });
+    expect(calNote.ruleId).toBe('career_overconfident_calibration');
+
+    // 5. career_pipeline_behind_week (Saturday Dec 5, <50% of 14 target)
+    const pipeBehindNote = adviceForDay({
+      feature: 'career',
+      day: v2Base({ result: 'green', score: 85, finalScore: 85, learningGrade: 85 }),
+      goal: SAMPLE_GOAL,
+      allGoalDays: [],
+      restTokensPerWeek: 1,
+      pipelineLogs: [{ id: 'p1', date: '2026-12-02', type: 'applications', count: 2 }],
+    });
+    expect(pipeBehindNote.ruleId).toBe('career_pipeline_behind_week');
+
+    // 6. career_pipeline_week_done (>= 100% of weekly target)
+    const pipeDoneNote = adviceForDay({
+      feature: 'career',
+      day: v2Base({ result: 'green', score: 85, finalScore: 85, learningGrade: 85 }),
+      goal: SAMPLE_GOAL,
+      allGoalDays: [],
+      restTokensPerWeek: 1,
+      pipelineLogs: [{ id: 'p2', date: '2026-12-05', type: 'applications', count: 14 }],
+    });
+    expect(pipeDoneNote.ruleId).toBe('career_pipeline_week_done');
+
+    // 7. Mixed v1 + v2 week summary reports v2 gate holds & average rating
+    const mixedWeek = adviceForWeek({
+      feature: 'career',
+      periodKey: '2026-W49',
+      goal: SAMPLE_GOAL,
+      days: [
+        makeGoalDay('2026-12-01', 'green'),
+        v2Base({
+          date: '2026-12-02',
+          gate: { held: true, reasons: ['Weak focus topic'], triggeringTopics: ['IAM'] },
+        }),
+      ],
+    });
+    expect(mixedWeek.ruleId).toBe('career_week_summary');
+    expect(mixedWeek.message).toContain('/5');
+    expect(mixedWeek.message).toContain('AWS');
   });
 });

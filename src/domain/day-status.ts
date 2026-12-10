@@ -409,6 +409,25 @@ function normalizeMissedPointToAction(rawTip: string, fallback: string): string 
  * and existing advice / missed-points guidance.
  */
 export function buildComebackPlan(day: GoalDay): ComebackPlan {
+  // V2 Understanding Log days derive the comeback plan from the weakest topic / open question (never 4 pillars)
+  if ((day.scoringVersion ?? 1) === 2 && day.entries && day.entries.length > 0) {
+    const lowest = [...day.entries].sort(
+      (a, b) => a.effectiveRating - b.effectiveRating
+    )[0];
+    const nextAction =
+      day.advice?.nextAction?.trim() ||
+      (lowest.effectiveRating <= 2
+        ? `Revisit "${lowest.topic}" (${lowest.skillTag}) tomorrow until you can explain it using your notes.`
+        : `Spend a focused block on "${lowest.topic}" (${lowest.skillTag}) tomorrow and test your recall without notes.`);
+    return {
+      pillarName: lowest.skillTag,
+      pillarScore: lowest.effectiveRating,
+      pillarMax: 5,
+      headline: `Next focus: ${lowest.topic} (${lowest.effectiveRating}/5)`,
+      nextAction,
+    };
+  }
+
   const pillars = [
     {
       name: 'Execution & Output',

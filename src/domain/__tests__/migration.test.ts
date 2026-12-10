@@ -7,11 +7,11 @@ import {
   createDefaultSettings,
 } from '../../db/database';
 
-describe('db/database — Dexie schema v1 -> v3 upgrade without data loss', () => {
-  it('opens a database created at schema version 1 and upgrades cleanly to version 3 preserving all records', async () => {
+describe('db/database — Dexie schema v1 -> v4 upgrade without data loss', () => {
+  it('opens a database created at schema version 1 and upgrades cleanly to version 4 preserving legacy v1 days and adding v2 tables', async () => {
     const dbName = `nimbus_migration_${Date.now()}`;
 
-    // 1. Create and populate a v1 database (before careerDrafts existed)
+    // 1. Create and populate a v1 database (before careerDrafts, budgets, and Understanding Log tables existed)
     const v1Db = new Dexie(dbName);
     v1Db.version(1).stores({
       settings: '&id',
@@ -54,22 +54,58 @@ describe('db/database — Dexie schema v1 -> v3 upgrade without data loss', () =
       completedAt: null,
       extensions: [],
     });
+    await v1Db.table('goalDays').put({
+      date: '2026-11-15',
+      goalId: 'legacy-goal',
+      activities: [
+        { id: 'a1', skillTag: 'AWS', mode: 'build', minutes: 180, description: 'Built VPC' },
+      ],
+      pipelineActions: {
+        applications: 1,
+        cvUpdate: false,
+        githubPublish: true,
+        outreach: 0,
+        interviewPrep: false,
+        contentPost: false,
+      },
+      committedTaskText: null,
+      committedTaskDone: 'yes',
+      proofLinks: ['https://github.com/example/vpc'],
+      proofNote: '',
+      artifactTypes: ['repo_commit'],
+      tomorrowTask: 'Deploy ECS',
+      score: 84,
+      breakdown: {
+        execution: 36,
+        skillDepth: 25,
+        pipeline: 13,
+        specificity: 10,
+        reasons: { execution: 'ok', skillDepth: 'ok', pipeline: 'ok', specificity: 'ok' },
+        missedPoints: [],
+      },
+      result: 'green',
+      lateEntry: false,
+      advice: null,
+    });
     v1Db.close();
 
-    // 2. Re-open the same IndexedDB with the current v3 NimbusDatabase class
-    const v3Db = new NimbusDatabase(dbName);
+    // 2. Re-open the same IndexedDB with the current v4 NimbusDatabase class
+    const v4Db = new NimbusDatabase(dbName);
     try {
-      await v3Db.open();
-      expect(v3Db.verno).toBe(3);
+      await v4Db.open();
+      expect(v4Db.verno).toBe(4);
 
-      // All v1 records must survive intact
-      expect((await v3Db.settings.get('default'))?.currency).toBe('GHS');
-      expect(await v3Db.categories.count()).toBe(DEFAULT_CATEGORIES.length);
-      expect((await v3Db.moneyDays.get('2026-11-15'))?.closingBalance).toBe(300);
-      expect((await v3Db.goals.get('legacy-goal'))?.jobTitle).toBe('Cloud Engineer');
+      // All v1 records must survive intact, and legacy goalDay keeps scoringVersion 1 + original score
+      expect((await v4Db.settings.get('default'))?.currency).toBe('GHS');
+      expect(await v4Db.categories.count()).toBe(DEFAULT_CATEGORIES.length);
+      expect((await v4Db.moneyDays.get('2026-11-15'))?.closingBalance).toBe(300);
+      expect((await v4Db.goals.get('legacy-goal'))?.jobTitle).toBe('Cloud Engineer');
+      const legacyDay = await v4Db.goalDays.get('2026-11-15');
+      expect(legacyDay?.score).toBe(84);
+      expect(legacyDay?.scoringVersion).toBe(1);
 
-      // New v2 careerDrafts table must be operational
-      await v3Db.careerDrafts.put({
+      // v2 careerDrafts & v3 budgets tables remain operational
+      await v4Db.careerDrafts.put({
         date: '2026-12-05',
         goalId: 'legacy-goal',
         activities: [],
@@ -88,12 +124,11 @@ describe('db/database — Dexie schema v1 -> v3 upgrade without data loss', () =
         tomorrowTask: '',
         updatedAt: '2026-12-05T18:00:00Z',
       });
-      expect((await v3Db.careerDrafts.get('2026-12-05'))?.proofNote).toBe(
+      expect((await v4Db.careerDrafts.get('2026-12-05'))?.proofNote).toBe(
         'Draft survives upgrade'
       );
 
-      // New v3 budgets table must be operational
-      await v3Db.budgets.put({
+      await v4Db.budgets.put({
         id: 'day:2026-12-06',
         period: 'day',
         periodKey: '2026-12-06',
@@ -102,9 +137,49 @@ describe('db/database — Dexie schema v1 -> v3 upgrade without data loss', () =
         setOnDate: '2026-12-06',
         setAt: '2026-12-06T08:00:00Z',
       });
-      expect((await v3Db.budgets.get('day:2026-12-06'))?.amount).toBe(65);
+      expect((await v4Db.budgets.get('day:2026-12-06'))?.amount).toBe(65);
+
+      // New v4 tables (openQuestions, reRates, pipelineLogs) must be operational
+      await v4Db.openQuestions.put({
+        id: 'oq-1',
+        goalId: 'legacy-goal',
+        skillTag: 'AWS',
+        topic: 'VPC Peering',
+        topicKey: 'vpc peering',
+        text: 'Route table priority is unclear',
+        createdDate: '2026-12-06',
+        status: 'open',
+        resolvedDate: null,
+        sourceEntryId: 'ent-1',
+      });
+      expect((await v4Db.openQuestions.get('oq-1'))?.topic).toBe('VPC Peering');
+
+      await v4Db.reRates.put({
+        id: 'rr-1',
+        goalId: 'legacy-goal',
+        skillTag: 'AWS',
+        topic: 'IAM Roles',
+        topicKey: 'iam roles',
+        entryId: 'ent-2',
+        originalRating: 4,
+        intervalDays: 3,
+        createdDate: '2026-12-03',
+        dueDate: '2026-12-06',
+        status: 'due',
+        answer: null,
+        doneDate: null,
+      });
+      expect((await v4Db.reRates.get('rr-1'))?.dueDate).toBe('2026-12-06');
+
+      await v4Db.pipelineLogs.put({
+        id: 'pl-1',
+        date: '2026-12-06',
+        type: 'applications',
+        count: 2,
+      });
+      expect((await v4Db.pipelineLogs.get('pl-1'))?.count).toBe(2);
     } finally {
-      await v3Db.delete();
+      await v4Db.delete();
     }
   });
 });

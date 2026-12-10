@@ -1,4 +1,4 @@
-import type { CurrencyCode } from '../domain/types';
+import type { CurrencyCode, UnderstandingRating, WeeklyTargets } from '../domain/types';
 import { SCORING_CONFIG } from '../domain/scoring';
 
 /**
@@ -7,8 +7,8 @@ import { SCORING_CONFIG } from '../domain/scoring';
  */
 export const APP_CONFIG = {
   /** App & backup metadata. */
-  appVersion: '1.0.0',
-  backupSchemaVersion: 2,
+  appVersion: '1.5.0',
+  backupSchemaVersion: 3,
 
   /** Scale factor for integer minor-unit money arithmetic (cents / pesewas / kobo). */
   moneyMinorUnitFactor: 100,
@@ -43,8 +43,98 @@ export const APP_CONFIG = {
     onboardingDeadlineOffsetDays: 90,
     minDeadlineOffsetDays: 7,
     minSkillTags: 4,
-    maxSkillTags: 8,
+    maxSkillTags: 12,
   },
+
+  /** Understanding Log (scoring v2) constants — zero magic numbers in domain or UI. */
+  understandingLog: {
+    greenThreshold: 75,
+    gateCapScore: 74,
+    sealAfterSave: true,
+    defaultGuardMode: 'standard' as const,
+    /** Standard gate holds if weak entries (effective <= 2) are >= 25% of total minutes. */
+    standardGateWeakSharePercent: 25,
+    /** Strict gate holds if any single entry with effective <= 2 took >= 30 minutes. */
+    strictGateWeakEntryMinMinutes: 30,
+    /** Minimum words required for explanation on rating 4 or 5. */
+    explanationMinWords: 8,
+    /** Minimum words required for "What is unclear?" on rating 1 or 2. */
+    unclearMinWords: 4,
+    defaultUnclearChipText: 'I cannot tell yet which part is unclear',
+    topicMinChars: 3,
+    topicMaxChars: 60,
+    minEntryMinutes: 1,
+    maxEntryMinutes: 600,
+    maxEntriesPerDay: 12,
+    maxFocusTopicsPerDay: 3,
+    /** Gentle non-blocking sanity warning threshold for total daily minutes (10 hours). */
+    dailyMinutesSanityWarning: 600,
+    timeQuickChips: [15, 30, 45, 60, 90, 120] as readonly number[],
+    /** Skill mastery recency window and untouched attention threshold. */
+    masteryRecentRatingsCount: 10,
+    skillUntouchedAttentionDays: 5,
+    /** Open question stuck threshold in local calendar days. */
+    openQuestionStuckDays: 3,
+    /** Re-rate intervals in days for entries with effective rating 4 or 5. */
+    reRateIntervalsDays: [3, 10] as readonly number[],
+    /** Calibration window and overconfidence advice threshold. */
+    calibrationWindowSize: 10,
+    calibrationOverconfidentThreshold: 0.5,
+    /** Rating scale definitions and counted minute shares (integer percent 0..100). */
+    ratings: {
+      1: {
+        rating: 1 as UnderstandingRating,
+        word: 'Lost',
+        meaning: 'I could not follow it.',
+        sharePercent: 0,
+      },
+      2: {
+        rating: 2 as UnderstandingRating,
+        word: 'Foggy',
+        meaning: 'I recognise it but cannot explain it.',
+        sharePercent: 25,
+      },
+      3: {
+        rating: 3 as UnderstandingRating,
+        word: 'With notes',
+        meaning: 'I can explain it using my notes.',
+        sharePercent: 60,
+      },
+      4: {
+        rating: 4 as UnderstandingRating,
+        word: 'No notes',
+        meaning: 'I can explain it from memory.',
+        sharePercent: 90,
+      },
+      5: {
+        rating: 5 as UnderstandingRating,
+        word: 'Hands-on',
+        meaning: 'I did it without a guide and can show proof.',
+        sharePercent: 100,
+      },
+    } as Record<
+      UnderstandingRating,
+      {
+        rating: UnderstandingRating;
+        word: string;
+        meaning: string;
+        sharePercent: number;
+      }
+    >,
+    /** Clipboard prompt template for stuck Open Questions (3+ days open). Zero API calls. */
+    unstuckPromptTemplate:
+      'I am studying "{{topic}}" and I am stuck on this part: "{{unclear}}". Please explain it simply, give me one clear everyday analogy, and then ask me 5 short questions one at a time without revealing the answers until I respond.',
+  },
+
+  /** Weekly Job-Hunt Target defaults (tracked independently from daily understanding grade). */
+  weeklyTargets: {
+    applications: 5,
+    outreach: 3,
+    githubPublish: 2,
+    cvUpdate: 1,
+    interviewPrep: 2,
+    contentPost: 1,
+  } as WeeklyTargets,
 
   /** Number of days between gentle local JSON backup reminders. */
   backupReminderDays: 30,
@@ -105,11 +195,17 @@ export const APP_CONFIG = {
     moneyYear: ['money_year_summary'] as const,
     careerDay: [
       'career_at_risk',
+      'career_gate_held',
       'career_two_reds',
       'career_first_red_after_streak',
+      'career_hours_without_understanding',
       'career_high_hours_low_output',
+      'career_open_question_stuck',
+      'career_overconfident_calibration',
       'career_no_pipeline_3_days',
+      'career_pipeline_behind_week',
       'career_green_streak_milestone',
+      'career_pipeline_week_done',
       'career_pace_behind',
       'career_weakest_pillar',
       'career_pace_on_track',

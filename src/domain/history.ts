@@ -537,6 +537,17 @@ export function computeCareerPeriodSummary(params: {
   let totalMinutes = 0;
 
   for (const d of periodDays) {
+    if ((d.scoringVersion ?? 1) === 2 && d.entries && d.entries.length > 0) {
+      for (const entry of d.entries) {
+        if (entry.minutes <= 0) continue;
+        totalMinutes += entry.minutes;
+        skillMinutes.set(
+          entry.skillTag,
+          (skillMinutes.get(entry.skillTag) ?? 0) + entry.minutes
+        );
+      }
+      continue;
+    }
     for (const act of d.activities) {
       if (act.minutes <= 0) continue;
       totalMinutes += act.minutes;

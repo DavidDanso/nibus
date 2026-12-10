@@ -59,6 +59,109 @@ export interface StarterChecklist {
   exportedBackup: boolean;
 }
 
+export type GuardMode = 'standard' | 'strict';
+
+export type UnderstandingRating = 1 | 2 | 3 | 4 | 5;
+
+export type PipelineActionType =
+  | 'applications'
+  | 'outreach'
+  | 'githubPublish'
+  | 'cvUpdate'
+  | 'interviewPrep'
+  | 'contentPost';
+
+export interface WeeklyTargets {
+  applications: number;
+  outreach: number;
+  githubPublish: number;
+  cvUpdate: number;
+  interviewPrep: number;
+  contentPost: number;
+}
+
+export interface LearningEntry {
+  id: string;
+  skillTag: string;
+  topic: string;
+  topicKey: string;
+  rating: UnderstandingRating;
+  minutes: number;
+  /** Required (8+ words) for rating 4 or 5 to keep full rating; otherwise counts as 3. */
+  explanation?: string;
+  /** Required (URL or non-empty note) for rating 5 to keep 5; otherwise counts as 4. */
+  proofLink?: string;
+  proofNote?: string;
+  /** Required (4+ words) for rating 1 or 2; creates/updates an Open question. */
+  unclearText?: string;
+  /** Optional link to yesterday's FocusTopic id (triggers gate rule b if effectiveRating <= 2). */
+  focusTopicId?: string;
+  /** Optional link to an existing OpenQuestion id (resolves it if effectiveRating >= 3). */
+  openQuestionId?: string;
+}
+
+export interface EvaluatedLearningEntry extends LearningEntry {
+  effectiveRating: UnderstandingRating;
+  downgradeReason: string | null;
+  countedSharePercent: number;
+  qualityMinutes: number;
+}
+
+export interface UnderstandingGateResult {
+  held: boolean;
+  reasons: string[];
+  triggeringTopics: string[];
+}
+
+export interface FocusTopic {
+  id: string;
+  skillTag: string;
+  topic: string;
+  topicKey: string;
+  sourceOpenQuestionId?: string;
+}
+
+export interface OpenQuestion {
+  id: string;
+  goalId: string;
+  skillTag: string;
+  topic: string;
+  topicKey: string;
+  text: string;
+  createdDate: string; // YYYY-MM-DD
+  status: 'open' | 'resolved';
+  resolvedDate: string | null;
+  sourceEntryId: string;
+  demo?: boolean;
+}
+
+export type ReRateAnswer = 'yes' | 'mostly' | 'no';
+
+export interface ReRateRecord {
+  id: string;
+  goalId: string;
+  skillTag: string;
+  topic: string;
+  topicKey: string;
+  entryId: string;
+  originalRating: 4 | 5;
+  intervalDays: number; // e.g. 3 or 10
+  createdDate: string; // YYYY-MM-DD
+  dueDate: string; // YYYY-MM-DD
+  status: 'due' | 'done' | 'skipped';
+  answer: ReRateAnswer | null;
+  doneDate: string | null;
+  demo?: boolean;
+}
+
+export interface PipelineLog {
+  id: string;
+  date: string; // YYYY-MM-DD
+  type: PipelineActionType;
+  count: number;
+  demo?: boolean;
+}
+
 export interface Settings {
   id: 'default';
   onboardingCompleted: boolean;
@@ -69,6 +172,8 @@ export interface Settings {
   dailyCap: number | null;
   restTokensPerWeek: number; // default 1, 0 = strict mode
   careerCutoffTime?: string; // optional "HH:mm" local cutoff time (default "21:00")
+  guardMode?: GuardMode; // optional "standard" | "strict" (default "standard")
+  weeklyTargets?: WeeklyTargets; // optional weekly job-hunt targets
   theme: ThemePreference;
   motionLevel?: MotionLevel;
   sound: boolean; // off by default
@@ -197,6 +302,22 @@ export interface GoalDay {
   lateEntry: boolean;
   advice: AdviceNote | null;
   demo?: boolean;
+  /** 1 (or omitted) = legacy 4-pillar scoring; 2 = Understanding Log scoring. */
+  scoringVersion?: 1 | 2;
+  /** Understanding Log (v2) evaluated entries. */
+  entries?: EvaluatedLearningEntry[];
+  /** Understanding Log (v2) uncapped floor learning grade (0-100). */
+  learningGrade?: number;
+  /** Understanding Log (v2) final score after understanding gate (0-100). */
+  finalScore?: number;
+  /** Understanding Log (v2) total quality-weighted minutes. */
+  qualityMinutes?: number;
+  /** Understanding Log (v2) gate status & reasons. */
+  gate?: UnderstandingGateResult;
+  /** Optional 1-3 focus topics carried forward to tomorrow's Step 2 suggestions. */
+  focusTopics?: FocusTopic[];
+  /** Whether the day has been sealed after first save (downgrade-only revisions). */
+  sealed?: boolean;
 }
 
 export interface PeriodAdvice {
@@ -242,4 +363,12 @@ export interface CareerDraft {
   artifactTypes: ArtifactType[];
   tomorrowTask: string;
   updatedAt: string;
+  /** Understanding Log (v2) draft state */
+  draftVersion?: 2;
+  entries?: LearningEntry[];
+  currentStep?: 'skill' | 'topic' | 'rating' | 'time' | 'wrapup';
+  activeEntryIndex?: number | null;
+  activeEntryDraft?: Partial<LearningEntry>;
+  focusTopics?: FocusTopic[];
+  jobHuntCounts?: Partial<Record<PipelineActionType, number>>;
 }

@@ -15,6 +15,12 @@ import {
 } from './money';
 import { fromMinorUnits, roundMoney, subMoney, toMinorUnits } from './money-math';
 import { computeJourneyProgress } from './career';
+import {
+  computeCalibrationStats,
+  computeWeeklyPipelineProgress,
+  getOpenQuestionAgeDays,
+  isOpenQuestionStuck,
+} from './learning';
 import { SCORING_CONFIG } from './scoring';
 import type {
   AdviceNote,
@@ -24,6 +30,10 @@ import type {
   Goal,
   GoalDay,
   MoneyDay,
+  OpenQuestion,
+  PipelineLog,
+  ReRateRecord,
+  WeeklyTargets,
 } from './types';
 
 export type MoneyRuleId =
@@ -42,11 +52,17 @@ export type MoneyRuleId =
 
 export type CareerRuleId =
   | 'career_at_risk'
+  | 'career_gate_held'
   | 'career_two_reds'
   | 'career_first_red_after_streak'
+  | 'career_hours_without_understanding'
   | 'career_high_hours_low_output'
+  | 'career_open_question_stuck'
+  | 'career_overconfident_calibration'
   | 'career_no_pipeline_3_days'
+  | 'career_pipeline_behind_week'
   | 'career_green_streak_milestone'
+  | 'career_pipeline_week_done'
   | 'career_weakest_pillar'
   | 'career_pace_behind'
   | 'career_pace_on_track'
@@ -652,6 +668,10 @@ export interface CareerDayAdviceInput {
   goal: Goal;
   allGoalDays: readonly GoalDay[];
   restTokensPerWeek: number;
+  openQuestions?: readonly OpenQuestion[];
+  reRates?: readonly ReRateRecord[];
+  pipelineLogs?: readonly PipelineLog[];
+  weeklyTargets?: WeeklyTargets;
 }
 
 export interface CareerPeriodAdviceInput {
@@ -1283,6 +1303,240 @@ function computeMoneyDayAdvice(
   return pickByPriority(candidates, APP_CONFIG.advicePriority.moneyDay, options);
 }
 
+function careerGateHeldVariants(
+  learningGrade: number,
+  topicName: string,
+  weakTopicCount: number
+): RenderedVariant[] {
+  return [
+    {
+      headline: `Held at 74 by "${topicName}"`,
+      message: `Your learning grade reached ${learningGrade}, and the understanding gate held today at 74 because "${topicName}" (${weakTopicCount} weak ${weakTopicCount === 1 ? 'topic' : 'topics'}) stayed at rating 2 or lower.`,
+      nextAction: `Make "${topicName}" your first focus topic tomorrow and revisit the unclear part until you can explain it with notes.`,
+      tone: 'caution',
+    },
+    {
+      headline: 'Understanding gate protected your green bar',
+      message: `Even with a ${learningGrade} learning grade, today stopped at 74 so "${topicName}" does not get buried under study hours. Clearing ${weakTopicCount} unclear ${weakTopicCount === 1 ? 'topic' : 'topics'} turns effort into durable skill.`,
+      nextAction: `Open your Learning panel tomorrow and work through "${topicName}" before starting a brand-new subject.`,
+      tone: 'caution',
+    },
+    {
+      headline: `Clear "${topicName}" to unlock green`,
+      message: `You built a ${learningGrade} learning grade today, held at 74 while "${topicName}" remains unclear. Closing that single gap moves the topic off your open questions list.`,
+      nextAction: `Start tomorrow with a 30-minute deep check on "${topicName}" and explain the core mechanism in one sentence.`,
+      tone: 'caution',
+    },
+    {
+      headline: 'Grade paused at 74 on an unclear topic',
+      message: `Your raw learning grade was ${learningGrade}, capped at 74 by the understanding gate on "${topicName}" (${weakTopicCount} weak ${weakTopicCount === 1 ? 'entry' : 'entries'}).`,
+      nextAction: `Keep "${topicName}" as tomorrow's top focus topic and work one concrete example until it clicks.`,
+      tone: 'caution',
+    },
+  ];
+}
+
+function careerHoursWithoutUnderstandingVariants(
+  totalHours: string,
+  avgRating: string,
+  score: number
+): RenderedVariant[] {
+  return [
+    {
+      headline: 'Long study block, low clarity today',
+      message: `You put in ${totalHours}h today with an average understanding rating of ${avgRating}/5 and a score of ${score}/100. Slowing down on one topic beats covering more pages while foggy.`,
+      nextAction: 'Tomorrow, cut your topic list in half and stay on one concept until you can explain it cleanly.',
+      tone: 'caution',
+    },
+    {
+      headline: 'Hours outpaced comprehension today',
+      message: `${totalHours}h logged averaged ${avgRating}/5 in effective understanding (score ${score}/100). Heavy study time at low clarity usually signals moving too fast through dense material.`,
+      nextAction: 'Pause after every 25 minutes tomorrow and summarize what you just studied without looking at the screen.',
+      tone: 'caution',
+    },
+    {
+      headline: 'Shift from volume to clarity tomorrow',
+      message: `Across ${totalHours}h of study, average effective understanding finished at ${avgRating}/5 for ${score}/100. Narrowing scope lets one idea settle firmly.`,
+      nextAction: 'Pick your lowest-rated topic from today and walk through one small hands-on example tomorrow.',
+      tone: 'caution',
+    },
+    {
+      headline: 'Time invested needs tighter recall checks',
+      message: `Today recorded ${totalHours}h at an average rating of ${avgRating}/5 (final score ${score}/100). Checking recall early prevents spending hours on material that stays foggy.`,
+      nextAction: 'Write one clear question at the start of tomorrow’s session and stop once you can answer it from memory.',
+      tone: 'caution',
+    },
+  ];
+}
+
+function careerOpenQuestionStuckVariants(
+  topicName: string,
+  daysOpen: number,
+  openCount: number
+): RenderedVariant[] {
+  return [
+    {
+      headline: `Stuck open question: "${topicName}"`,
+      message: `"${topicName}" has stayed on your open questions list for ${daysOpen} days (${openCount} open in total). Leaving a tricky concept parked makes later topics heavier to learn.`,
+      nextAction: `Use the Get unstuck prompt on "${topicName}" in the Learning panel and spend 25 minutes testing your understanding.`,
+      tone: 'caution',
+    },
+    {
+      headline: `Time to clear "${topicName}"`,
+      message: `Your open question on "${topicName}" has been open for ${daysOpen} days across ${openCount} open ${openCount === 1 ? 'question' : 'questions'}. Breaking it into a smaller example usually clears the block quickly.`,
+      nextAction: `Copy the Get unstuck prompt for "${topicName}" tomorrow and work through the 5 short recall questions.`,
+      tone: 'caution',
+    },
+    {
+      headline: `"${topicName}" has waited ${daysOpen} days`,
+      message: `${openCount} open ${openCount === 1 ? 'question remains' : 'questions remain'} unresolved, led by "${topicName}" at ${daysOpen} days old. Resolving it clears friction for the rest of the week.`,
+      nextAction: `Pin "${topicName}" as tomorrow’s first focus topic and aim to explain it cleanly using your notes.`,
+      tone: 'caution',
+    },
+    {
+      headline: 'Unblock your oldest open question',
+      message: `"${topicName}" has been open for ${daysOpen} days (${openCount} total open). A short targeted walkthrough will close it faster than rereading whole chapters.`,
+      nextAction: `Open the Learning panel, tap Get unstuck on "${topicName}", and test your answer in a short study block.`,
+      tone: 'caution',
+    },
+  ];
+}
+
+function careerOverconfidentCalibrationVariants(
+  avgGap: string,
+  checkedCount: number
+): RenderedVariant[] {
+  return [
+    {
+      headline: 'Recall checks show a rating gap',
+      message: `Across your last ${checkedCount} recall checks, initial ratings averaged ${avgGap} points higher than what held up days later. That is useful signal for calibrating your 4 and 5 ratings.`,
+      nextAction: 'Before picking 4 or 5 tomorrow, close your notes and explain the concept aloud in one complete sentence.',
+      tone: 'caution',
+    },
+    {
+      headline: 'Tighten your 4 and 5 bar slightly',
+      message: `Your last ${checkedCount} re-rate checks averaged a ${avgGap}-point gap between first rating and later recall. Waiting until an idea survives a closed-book check makes green days rock solid.`,
+      nextAction: 'Test yourself after a 10-minute break before finalizing a 4 or 5 rating tomorrow.',
+      tone: 'caution',
+    },
+    {
+      headline: 'Calibration check from recent re-rates',
+      message: `Over ${checkedCount} recall checks, self-ratings ran ${avgGap} points above delayed recall. Noticing this early keeps your banked topics genuinely reliable for interviews.`,
+      nextAction: 'Keep notes closed while writing tomorrow’s one-sentence explanation so rating 4 truly means from memory.',
+      tone: 'caution',
+    },
+    {
+      headline: 'Delayed recall trailed initial ratings',
+      message: `Recent re-rates (${checkedCount} checks) show an average calibration gap of ${avgGap} points. Adding a quick proof step or memory test closes that gap quickly.`,
+      nextAction: 'Pick one banked topic marked Shaky in your Learning panel and run a quick 15-minute recall check.',
+      tone: 'caution',
+    },
+  ];
+}
+
+function careerPipelineBehindWeekVariants(
+  doneCount: number,
+  targetTotal: number,
+  daysLeft: number
+): RenderedVariant[] {
+  return [
+    {
+      headline: 'Weekly job-hunt target is behind pace',
+      message: `You have logged ${doneCount} of ${targetTotal} weekly job-hunt actions with ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left in the week. Study builds skill while steady outreach opens doors.`,
+      nextAction: 'Use the quick + Log a job-hunt action control on Career to complete 1 application or outreach message today.',
+      tone: 'neutral',
+    },
+    {
+      headline: 'Leave room for job-hunt actions this week',
+      message: `Weekly job-hunt progress is at ${doneCount}/${targetTotal} with ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} remaining before Sunday night. Even two focused actions before the week closes keep momentum steady.`,
+      nextAction: 'Send 1 targeted application or publish 1 small lab update to GitHub before the week wraps up.',
+      tone: 'neutral',
+    },
+    {
+      headline: 'Job-hunt target needs a light push',
+      message: `At ${doneCount} out of ${targetTotal} actions and ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left this week, your weekly job-hunt bar is below halfway.`,
+      nextAction: 'Block 20 minutes tomorrow for one concrete job-hunt step without letting it interrupt deep study.',
+      tone: 'neutral',
+    },
+    {
+      headline: 'Balance study with weekly pipeline steps',
+      message: `You are at ${doneCount}/${targetTotal} weekly job-hunt actions with ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left in this ISO week. Small weekly batches keep your search moving calmly.`,
+      nextAction: 'Pick the easiest unfinished row in your Weekly job-hunt card and log 1 action tomorrow.',
+      tone: 'neutral',
+    },
+  ];
+}
+
+function careerPipelineWeekDoneVariants(
+  doneCount: number,
+  targetTotal: number,
+  weekKey: string
+): RenderedVariant[] {
+  return [
+    {
+      headline: `Weekly job-hunt target complete (${weekKey})`,
+      message: `You hit ${doneCount}/${targetTotal} job-hunt actions for ${weekKey}. With your weekly pipeline target met, the rest of the week can go straight into deep understanding.`,
+      nextAction: 'Use the freed time to clear any open questions or push a core topic to rating 5 hands-on.',
+      tone: 'positive',
+    },
+    {
+      headline: 'Job-hunt quota cleared for the week',
+      message: `${doneCount} of ${targetTotal} weekly job-hunt actions are complete in ${weekKey}. Consistent weekly shipping compounds quietly over a 90-day search.`,
+      nextAction: 'Focus your next session completely on hands-on skill depth and recall checks.',
+      tone: 'positive',
+    },
+    {
+      headline: 'Weekly pipeline goal reached',
+      message: `Your ${weekKey} job-hunt log reached ${doneCount}/${targetTotal} actions. Steady weekly execution removes the urge to rush applications later.`,
+      nextAction: 'Review your Learning panel tomorrow and bank one more high-value skill topic.',
+      tone: 'positive',
+    },
+    {
+      headline: `All ${targetTotal} weekly job-hunt actions logged`,
+      message: `You completed ${doneCount}/${targetTotal} planned job-hunt actions for ${weekKey}, keeping both learning and visibility moving together.`,
+      nextAction: 'Keep your next study block focused on one concrete build or open question.',
+      tone: 'positive',
+    },
+  ];
+}
+
+function careerPeriodSummaryV2Variants(
+  periodKey: string,
+  periodLabel: 'week' | 'month' | 'year',
+  greens: number,
+  reds: number,
+  gateHolds: number,
+  avgRating: string,
+  weakestSkill: { name: string; avgRating: string }
+): RenderedVariant[] {
+  return [
+    {
+      headline: `${periodKey} ${periodLabel} understanding summary`,
+      message: `In ${periodKey}, you logged ${greens} emerald and ${reds} crimson days (${gateHolds} held by the gate) with an average understanding rating of ${avgRating}/5. Your lowest-rated skill was ${weakestSkill.name} at ${weakestSkill.avgRating}/5.`,
+      nextAction: `Schedule your first focus topic next ${periodLabel} on ${weakestSkill.name} and clear its open questions.`,
+      tone: greens >= reds ? 'positive' : 'neutral',
+    },
+    {
+      headline: `Career ${periodLabel} review (${periodKey})`,
+      message: `${periodKey} finished with ${greens} greens, ${reds} reds, ${gateHolds} gate ${gateHolds === 1 ? 'hold' : 'holds'}, and a ${avgRating}/5 average effective rating. ${weakestSkill.name} averaged ${weakestSkill.avgRating}/5.`,
+      nextAction: `Give ${weakestSkill.name} an extra hands-on session early next ${periodLabel} to lift recall.`,
+      tone: greens >= reds ? 'positive' : 'neutral',
+    },
+    {
+      headline: `Understanding pace for ${periodKey}`,
+      message: `Across ${periodKey}, average effective understanding held at ${avgRating}/5 (${greens} green, ${reds} red, ${gateHolds} gate-held). ${weakestSkill.name} showed the most room to strengthen (${weakestSkill.avgRating}/5).`,
+      nextAction: `Pin one ${weakestSkill.name} topic as a focus topic next ${periodLabel} and verify it from memory.`,
+      tone: greens >= reds ? 'positive' : 'neutral',
+    },
+    {
+      headline: `${periodKey} learning wrap-up`,
+      message: `You closed ${periodKey} at ${greens} green and ${reds} red days with ${gateHolds} gate ${gateHolds === 1 ? 'hold' : 'holds'} and a ${avgRating}/5 average rating, with ${weakestSkill.name} trailing at ${weakestSkill.avgRating}/5.`,
+      nextAction: `Review any open questions under ${weakestSkill.name} before moving on to new topics.`,
+      tone: greens >= reds ? 'positive' : 'neutral',
+    },
+  ];
+}
+
 function computeCareerDayAdvice(
   input: CareerDayAdviceInput,
   options?: AdviceOptions
@@ -1334,49 +1588,162 @@ function computeCareerDayAdvice(
       }
     }
 
-    // 4. High hours but low output
-    const totalMinutes = day.activities.reduce((s, a) => s + a.minutes, 0);
-    const targetMinutes = goal.dailyTargetHours * SCORING_CONFIG.execution.minutesPerHour;
-    const outputPoints = Math.max(
-      day.committedTaskDone === 'yes'
-        ? SCORING_CONFIG.execution.committedTaskPoints.yes
-        : day.committedTaskDone === 'partly'
-          ? SCORING_CONFIG.execution.committedTaskPoints.partly
-          : 0,
-      day.artifactTypes.length > 0 &&
-        (day.proofLinks.length > 0 || day.proofNote.trim().length > 0)
-        ? SCORING_CONFIG.execution.artifactWithProofMinOutput
-        : 0
-    );
-    if (
-      totalMinutes >= targetMinutes * thresholds.careerHighHoursRatio &&
-      outputPoints <= thresholds.careerLowOutputMax
-    ) {
-      const totalHours = (totalMinutes / 60).toFixed(1).replace(/\.0$/, '');
-      candidates.set(
-        'career_high_hours_low_output',
-        careerHighHoursLowOutputVariants(
-          totalHours,
-          day.breakdown.execution,
-          day.score
-        )
+    const isV2 = (day.scoringVersion ?? 1) === 2;
+
+    if (isV2) {
+      // V2 rule: Understanding gate held today at 74
+      if (day.gate?.held) {
+        const triggerTopic =
+          day.gate.triggeringTopics[0] ??
+          day.entries?.find((e) => e.effectiveRating <= 2)?.topic ??
+          'an unclear topic';
+        const weakCount = Math.max(
+          1,
+          day.gate.triggeringTopics.length ||
+            (day.entries?.filter((e) => e.effectiveRating <= 2).length ?? 1)
+        );
+        candidates.set(
+          'career_gate_held',
+          careerGateHeldVariants(
+            day.learningGrade ?? day.score,
+            triggerTopic,
+            weakCount
+          )
+        );
+      }
+
+      // V2 rule: Hours without understanding (>= 75% target minutes while avg effective rating < 3)
+      const v2Entries = day.entries ?? [];
+      const v2TotalMinutes = v2Entries.reduce((s, e) => s + e.minutes, 0);
+      const v2TargetMinutes = goal.dailyTargetHours * 60;
+      const v2AvgRating =
+        v2Entries.length > 0
+          ? v2Entries.reduce((s, e) => s + e.effectiveRating, 0) / v2Entries.length
+          : 0;
+      if (
+        v2Entries.length > 0 &&
+        v2TotalMinutes >= v2TargetMinutes * thresholds.careerHighHoursRatio &&
+        v2AvgRating < 3
+      ) {
+        const totalHours = (v2TotalMinutes / 60).toFixed(1).replace(/\.0$/, '');
+        candidates.set(
+          'career_hours_without_understanding',
+          careerHoursWithoutUnderstandingVariants(
+            totalHours,
+            v2AvgRating.toFixed(1),
+            day.score
+          )
+        );
+      }
+
+      // V2 rule: Stuck open question (>= 3 days open)
+      const openQs = (input.openQuestions ?? []).filter(
+        (q) => q.goalId === goal.id && q.status === 'open'
       );
+      const stuckQs = openQs
+        .filter((q) => isOpenQuestionStuck(q, day.date))
+        .sort((a, b) => (a.createdDate < b.createdDate ? -1 : 1));
+      if (stuckQs.length > 0) {
+        const oldest = stuckQs[0];
+        candidates.set(
+          'career_open_question_stuck',
+          careerOpenQuestionStuckVariants(
+            oldest.topic,
+            getOpenQuestionAgeDays(oldest, day.date),
+            openQs.length
+          )
+        );
+      }
+
+      // V2 rule: Overconfident calibration (avg gap >= 0.5 after re-checks)
+      if (input.reRates && input.reRates.length > 0) {
+        const cal = computeCalibrationStats(
+          input.reRates.filter((r) => r.goalId === goal.id)
+        );
+        if (cal.isOverconfident && cal.averageGap !== null) {
+          candidates.set(
+            'career_overconfident_calibration',
+            careerOverconfidentCalibrationVariants(
+              cal.averageGap.toFixed(1),
+              cal.checkedCount
+            )
+          );
+        }
+      }
+
+      // V2 rules: Weekly job-hunt progress (Thursday+ behind <50%, or week done >=100%)
+      if (input.pipelineLogs !== undefined || input.weeklyTargets !== undefined) {
+        const weeklyPipe = computeWeeklyPipelineProgress({
+          anchorDate: day.date,
+          pipelineLogs: input.pipelineLogs ?? [],
+          goalDays: mergedDays,
+          weeklyTargets: input.weeklyTargets,
+        });
+        if (weeklyPipe.isWeekDone) {
+          candidates.set(
+            'career_pipeline_week_done',
+            careerPipelineWeekDoneVariants(
+              weeklyPipe.totalCount,
+              weeklyPipe.totalTarget,
+              weeklyPipe.weekKey
+            )
+          );
+        } else if (weeklyPipe.isBehindFromThursday) {
+          candidates.set(
+            'career_pipeline_behind_week',
+            careerPipelineBehindWeekVariants(
+              weeklyPipe.totalCount,
+              weeklyPipe.totalTarget,
+              weeklyPipe.daysLeftInWeek
+            )
+          );
+        }
+      }
+    } else {
+      // Legacy V1 rule 4: High hours but low output
+      const totalMinutes = day.activities.reduce((s, a) => s + a.minutes, 0);
+      const targetMinutes = goal.dailyTargetHours * SCORING_CONFIG.execution.minutesPerHour;
+      const outputPoints = Math.max(
+        day.committedTaskDone === 'yes'
+          ? SCORING_CONFIG.execution.committedTaskPoints.yes
+          : day.committedTaskDone === 'partly'
+            ? SCORING_CONFIG.execution.committedTaskPoints.partly
+            : 0,
+        day.artifactTypes.length > 0 &&
+          (day.proofLinks.length > 0 || day.proofNote.trim().length > 0)
+          ? SCORING_CONFIG.execution.artifactWithProofMinOutput
+          : 0
+      );
+      if (
+        totalMinutes >= targetMinutes * thresholds.careerHighHoursRatio &&
+        outputPoints <= thresholds.careerLowOutputMax
+      ) {
+        const totalHours = (totalMinutes / 60).toFixed(1).replace(/\.0$/, '');
+        candidates.set(
+          'career_high_hours_low_output',
+          careerHighHoursLowOutputVariants(
+            totalHours,
+            day.breakdown.execution,
+            day.score
+          )
+        );
+      }
+
+      // Legacy V1 rule 5: No pipeline action for 3+ consecutive work days
+      const noPipeCount = countConsecutiveDaysWithoutPipeline(
+        allGoalDays,
+        day,
+        goal.id
+      );
+      if (noPipeCount >= thresholds.noPipelineActionDays) {
+        candidates.set(
+          'career_no_pipeline_3_days',
+          careerNoPipeline3DaysVariants(noPipeCount, day.score)
+        );
+      }
     }
 
-    // 5. No pipeline action for 3+ consecutive work days
-    const noPipeCount = countConsecutiveDaysWithoutPipeline(
-      allGoalDays,
-      day,
-      goal.id
-    );
-    if (noPipeCount >= thresholds.noPipelineActionDays) {
-      candidates.set(
-        'career_no_pipeline_3_days',
-        careerNoPipeline3DaysVariants(noPipeCount, day.score)
-      );
-    }
-
-    // 6. Green streak milestone (3, 7, 14)
+    // 6. Green streak milestone (3, 7, 14) — applies to both v1 & v2
     if (day.result === 'green') {
       const greenStreak = getConsecutiveGreenStreakEndingAt(
         mergedDays,
@@ -1391,8 +1758,8 @@ function computeCareerDayAdvice(
       }
     }
 
-    // 7. Weakest pillar with specific fix from missedPoints
-    if (day.breakdown.missedPoints.length > 0) {
+    // Legacy V1 rule 7: Weakest pillar with specific fix from missedPoints (v1 days only)
+    if (!isV2 && day.breakdown.missedPoints.length > 0) {
       const weakest = findWeakestPillarForDay(day);
       const fixTip = day.breakdown.missedPoints[0];
       candidates.set(
@@ -1600,7 +1967,6 @@ function computeCareerPeriodAdvice(
     scored.length > 0
       ? Math.round(scored.reduce((sum, d) => sum + d.score, 0) / scored.length)
       : 0;
-  const weakest = findWeakestPillarForPeriod(goalDays);
 
   const ruleId: CareerRuleId =
     kind === 'week'
@@ -1609,6 +1975,41 @@ function computeCareerPeriodAdvice(
         ? 'career_month_summary'
         : 'career_year_summary';
 
+  const v2Days = scored.filter((d) => (d.scoringVersion ?? 1) === 2 && d.entries && d.entries.length > 0);
+  if (v2Days.length > 0) {
+    const gateHolds = v2Days.filter((d) => d.gate?.held).length;
+    const allV2Entries = v2Days.flatMap((d) => d.entries ?? []);
+    const avgRatingNum =
+      allV2Entries.length > 0
+        ? allV2Entries.reduce((s, e) => s + e.effectiveRating, 0) / allV2Entries.length
+        : 0;
+    const skillBuckets = new Map<string, { sum: number; count: number }>();
+    for (const e of allV2Entries) {
+      const curr = skillBuckets.get(e.skillTag) ?? { sum: 0, count: 0 };
+      curr.sum += e.effectiveRating;
+      curr.count += 1;
+      skillBuckets.set(e.skillTag, curr);
+    }
+    const weakestSkillEntry = Array.from(skillBuckets.entries())
+      .map(([name, b]) => ({ name, avg: b.sum / b.count }))
+      .sort((a, b) => a.avg - b.avg)[0] ?? { name: input.goal.skillTags[0] ?? 'Core Skills', avg: avgRatingNum };
+
+    return selectVariant(
+      ruleId,
+      careerPeriodSummaryV2Variants(
+        input.periodKey,
+        kind,
+        greens,
+        reds,
+        gateHolds,
+        avgRatingNum.toFixed(1),
+        { name: weakestSkillEntry.name, avgRating: weakestSkillEntry.avg.toFixed(1) }
+      ),
+      options
+    );
+  }
+
+  const weakest = findWeakestPillarForPeriod(goalDays);
   return selectVariant(
     ruleId,
     careerPeriodSummaryVariants(
@@ -1739,11 +2140,17 @@ export const ALL_ADVICE_RULE_IDS: readonly AdviceRuleId[] = [
   'money_month_biggest_category',
   'money_year_summary',
   'career_at_risk',
+  'career_gate_held',
   'career_two_reds',
   'career_first_red_after_streak',
+  'career_hours_without_understanding',
   'career_high_hours_low_output',
+  'career_open_question_stuck',
+  'career_overconfident_calibration',
   'career_no_pipeline_3_days',
+  'career_pipeline_behind_week',
   'career_green_streak_milestone',
+  'career_pipeline_week_done',
   'career_weakest_pillar',
   'career_pace_behind',
   'career_pace_on_track',
@@ -1780,16 +2187,28 @@ export function getAllVariantsForRuleSample(ruleId: AdviceRuleId): readonly Rend
       return moneyYearSummaryVariants('2026', '+GH₵2,450.00', 'GH₵11,200.00', '2026-10', '+GH₵780.00', 'Food', 'GH₵4,200.00', 180);
     case 'career_at_risk':
       return careerAtRiskVariants(12, 8, 'Dec 20, 2026');
+    case 'career_gate_held':
+      return careerGateHeldVariants(90, 'VPC Peering', 2);
     case 'career_two_reds':
       return careerTwoRedsVariants(54, 48);
     case 'career_first_red_after_streak':
       return careerFirstRedAfterStreakVariants(62, 5);
+    case 'career_hours_without_understanding':
+      return careerHoursWithoutUnderstandingVariants('3.5', '2.1', 48);
     case 'career_high_hours_low_output':
       return careerHighHoursLowOutputVariants('3.5', 22, 68);
+    case 'career_open_question_stuck':
+      return careerOpenQuestionStuckVariants('IAM Role Trust Policies', 4, 2);
+    case 'career_overconfident_calibration':
+      return careerOverconfidentCalibrationVariants('0.8', 6);
     case 'career_no_pipeline_3_days':
       return careerNoPipeline3DaysVariants(3, 71);
+    case 'career_pipeline_behind_week':
+      return careerPipelineBehindWeekVariants(4, 14, 3);
     case 'career_green_streak_milestone':
       return careerGreenStreakMilestoneVariants(7, 86);
+    case 'career_pipeline_week_done':
+      return careerPipelineWeekDoneVariants(14, 14, '2026-W50');
     case 'career_weakest_pillar':
       return careerWeakestPillarVariants(
         78,

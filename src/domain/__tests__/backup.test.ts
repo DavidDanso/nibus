@@ -194,4 +194,127 @@ describe('db/backup & domain/backup-schema — round-trip, validation & transact
       await dstDb.delete();
     }
   });
+
+  it('imports a legacy v1-era backup fixture cleanly and round-trips v2 Understanding Log tables', async () => {
+    const legacyDb = new NimbusDatabase(`nimbus_test_v1_fixture_${Date.now()}`);
+    const v2SrcDb = new NimbusDatabase(`nimbus_test_v2_src_${Date.now()}`);
+    const v2DstDb = new NimbusDatabase(`nimbus_test_v2_dst_${Date.now()}`);
+
+    try {
+      // 1. Legacy v1-era backup fixture (schemaVersion 1, missing budgets/openQuestions/reRates/pipelineLogs/guardMode/weeklyTargets)
+      const legacyFixture = JSON.stringify({
+        schemaVersion: 1,
+        appVersion: '1.0.0',
+        exportedAt: '2026-11-20T18:00:00Z',
+        tables: {
+          settings: [{ ...createDefaultSettings('2026-11-01'), onboardingCompleted: true }],
+          categories: DEFAULT_CATEGORIES,
+          moneyDays: [],
+          goals: [
+            {
+              id: 'legacy-g1',
+              jobTitle: 'Cloud Engineer',
+              startDate: '2026-11-01',
+              deadline: '2027-02-01',
+              dailyTargetHours: 4,
+              greensNeeded: 60,
+              skillTags: ['AWS', 'Linux', 'Terraform/IaC', 'Docker/Containers'],
+              status: 'active',
+              completedAt: null,
+              extensions: [],
+            },
+          ],
+          goalDays: [
+            {
+              date: '2026-11-19',
+              goalId: 'legacy-g1',
+              activities: [{ id: 'a1', skillTag: 'AWS', mode: 'build', minutes: 180, description: 'Built VPC' }],
+              pipelineActions: { applications: 1, cvUpdate: false, githubPublish: true, outreach: 0, interviewPrep: false, contentPost: false },
+              committedTaskText: null,
+              committedTaskDone: 'yes',
+              proofLinks: ['https://github.com/example/vpc'],
+              proofNote: '',
+              artifactTypes: ['repo_commit'],
+              tomorrowTask: 'Ship ECS',
+              score: 83,
+              breakdown: { execution: 35, skillDepth: 25, pipeline: 13, specificity: 10, reasons: { execution: 'ok', skillDepth: 'ok', pipeline: 'ok', specificity: 'ok' }, missedPoints: [] },
+              result: 'green',
+              lateEntry: false,
+              advice: null,
+            },
+          ],
+          periodAdvice: [],
+          badges: [],
+        },
+      });
+
+      const v1Validated = validateBackupJson(legacyFixture);
+      expect(v1Validated.ok).toBe(true);
+      if (!v1Validated.ok) return;
+      await importBackupPayload(v1Validated.payload, legacyDb);
+      expect((await legacyDb.goalDays.get('2026-11-19'))?.score).toBe(83);
+      expect(await legacyDb.openQuestions.count()).toBe(0);
+
+      // 2. Full v2 Understanding Log round-trip (guardMode, weeklyTargets, openQuestions, reRates, pipelineLogs)
+      await v2SrcDb.settings.put({
+        ...createDefaultSettings('2026-12-01'),
+        onboardingCompleted: true,
+        guardMode: 'strict',
+        weeklyTargets: { applications: 6, outreach: 4, githubPublish: 2, cvUpdate: 1, interviewPrep: 2, contentPost: 1 },
+      });
+      await v2SrcDb.categories.bulkPut(DEFAULT_CATEGORIES);
+      await v2SrcDb.openQuestions.put({
+        id: 'oq-1',
+        goalId: 'g-v2',
+        skillTag: 'AWS',
+        topic: 'IAM Trust Policy',
+        topicKey: 'iam trust policy',
+        text: 'Principal vs Condition distinction is unclear',
+        createdDate: '2026-12-05',
+        status: 'open',
+        resolvedDate: null,
+        sourceEntryId: 'e-1',
+      });
+      await v2SrcDb.reRates.put({
+        id: 'rr-1',
+        goalId: 'g-v2',
+        skillTag: 'AWS',
+        topic: 'VPC Subnets',
+        topicKey: 'vpc subnets',
+        entryId: 'e-2',
+        originalRating: 4,
+        intervalDays: 3,
+        createdDate: '2026-12-02',
+        dueDate: '2026-12-05',
+        status: 'due',
+        answer: null,
+        doneDate: null,
+      });
+      await v2SrcDb.pipelineLogs.put({
+        id: 'pl-1',
+        date: '2026-12-05',
+        type: 'outreach',
+        count: 2,
+      });
+
+      const exported = await exportBackupPayload(v2SrcDb);
+      const validated = validateBackupJson(JSON.stringify(exported));
+      expect(validated.ok).toBe(true);
+      if (!validated.ok) return;
+      expect(validated.preview.openQuestionsCount).toBe(1);
+      expect(validated.preview.reRatesCount).toBe(1);
+      expect(validated.preview.pipelineLogsCount).toBe(1);
+
+      await importBackupPayload(validated.payload, v2DstDb);
+      expect((await v2DstDb.settings.get('default'))?.guardMode).toBe('strict');
+      expect((await v2DstDb.settings.get('default'))?.weeklyTargets?.applications).toBe(6);
+      expect((await v2DstDb.openQuestions.get('oq-1'))?.topic).toBe('IAM Trust Policy');
+      expect((await v2DstDb.reRates.get('rr-1'))?.dueDate).toBe('2026-12-05');
+      expect((await v2DstDb.pipelineLogs.get('pl-1'))?.count).toBe(2);
+    } finally {
+      await legacyDb.delete();
+      await v2SrcDb.delete();
+      await v2DstDb.delete();
+    }
+  });
 });

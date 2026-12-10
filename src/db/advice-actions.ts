@@ -213,10 +213,14 @@ export async function generateCareerDayAdvice(
   day: GoalDay,
   goal: Goal
 ): Promise<AdviceNote> {
-  const [settings, allGoalDays] = await Promise.all([
-    db.settings.get('default'),
-    db.goalDays.toArray(),
-  ]);
+  const [settings, allGoalDays, openQuestions, reRates, pipelineLogs] =
+    await Promise.all([
+      db.settings.get('default'),
+      db.goalDays.toArray(),
+      db.openQuestions.toArray(),
+      db.reRates.toArray(),
+      db.pipelineLogs.toArray(),
+    ]);
 
   const note = adviceForDay(
     {
@@ -226,6 +230,10 @@ export async function generateCareerDayAdvice(
       allGoalDays,
       restTokensPerWeek:
         settings?.restTokensPerWeek ?? APP_CONFIG.defaults.restTokensPerWeek,
+      openQuestions,
+      reRates,
+      pipelineLogs,
+      weeklyTargets: settings?.weeklyTargets,
     },
     { lastVariantByRule: settings?.lastAdviceVariantByRule }
   );

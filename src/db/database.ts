@@ -10,7 +10,10 @@ import type {
   Goal,
   GoalDay,
   MoneyDay,
+  OpenQuestion,
   PeriodAdvice,
+  PipelineLog,
+  ReRateRecord,
   Settings,
 } from '../domain/types';
 
@@ -83,6 +86,9 @@ export class NimbusDatabase extends Dexie {
   badges!: EntityTable<Badge, 'id'>;
   careerDrafts!: EntityTable<CareerDraft, 'date'>;
   budgets!: EntityTable<BudgetRecord, 'id'>;
+  openQuestions!: EntityTable<OpenQuestion, 'id'>;
+  reRates!: EntityTable<ReRateRecord, 'id'>;
+  pipelineLogs!: EntityTable<PipelineLog, 'id'>;
 
   constructor(name: string = 'nimbus_db') {
     super(name);
@@ -116,6 +122,31 @@ export class NimbusDatabase extends Dexie {
       careerDrafts: '&date',
       budgets: '&id, period, periodKey',
     });
+    this.version(4)
+      .stores({
+        settings: '&id',
+        categories: '&id, isCustom',
+        moneyDays: '&date, closed',
+        goals: '&id, status',
+        goalDays: '&date, goalId, result',
+        periodAdvice: '&id, feature, type, periodKey',
+        badges: '&id',
+        careerDrafts: '&date',
+        budgets: '&id, period, periodKey',
+        openQuestions: '&id, goalId, skillTag, topicKey, status, createdDate',
+        reRates: '&id, goalId, topicKey, entryId, status, dueDate',
+        pipelineLogs: '&id, date, type',
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table('goalDays')
+          .toCollection()
+          .modify((day: GoalDay) => {
+            if (day.scoringVersion === undefined) {
+              day.scoringVersion = 1;
+            }
+          });
+      });
   }
 }
 
