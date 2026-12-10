@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { motion } from 'framer-motion';
 import {
   CalendarClock,
   ChevronLeft,
@@ -10,6 +11,8 @@ import {
   Target,
   Wallet,
 } from 'lucide-react';
+import { useMotionLevel } from '../motion/MotionProvider';
+import { MOTION_SPRINGS } from '../motion/tokens';
 import { Card } from '../components/ui/Card';
 import { CoachNoteCard } from '../components/advice/CoachNoteCard';
 import {
@@ -82,6 +85,8 @@ export function HistoryPage({
   onLogCareer,
 }: HistoryPageProps) {
   const { today, now, cutoffTime } = useClock();
+  const { level } = useMotionLevel();
+  const animateTabs = level !== 'off';
   const [searchParams, setSearchParams] = useSearchParams();
   const [feature, setFeature] = useState<HistoryFeature>(sessionFeature);
   const [period, setPeriod] = useState<HistoryPeriod>(sessionPeriod);
@@ -311,15 +316,37 @@ export function HistoryPage({
                   setFeature(tab.id);
                   setDrawerDate(null);
                 }}
-                className="inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors"
+                className="relative inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-xs font-semibold transition-colors"
                 style={{
-                  backgroundColor: active ? 'var(--bg-surface)' : 'transparent',
                   color: active ? 'var(--text-primary)' : 'var(--text-muted)',
-                  boxShadow: active ? 'var(--shadow-card)' : 'none',
                 }}
               >
-                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                {tab.label}
+                {active &&
+                  (animateTabs ? (
+                    <motion.span
+                      layoutId="history-feature-pill"
+                      transition={MOTION_SPRINGS.indicator}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-md"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        boxShadow: 'var(--shadow-card)',
+                      }}
+                    />
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-md"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        boxShadow: 'var(--shadow-card)',
+                      }}
+                    />
+                  ))}
+                <span className="relative z-10 inline-flex items-center gap-1.5">
+                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                  {tab.label}
+                </span>
               </button>
             );
           })}
@@ -349,14 +376,34 @@ export function HistoryPage({
                   setPeriod(p);
                   setDrawerDate(null);
                 }}
-                className="rounded-md px-3 py-1.5 text-xs font-medium capitalize transition-colors"
+                className="relative rounded-md px-3 py-1.5 text-xs font-medium capitalize transition-colors"
                 style={{
-                  backgroundColor: active ? 'var(--bg-surface)' : 'transparent',
                   color: active ? 'var(--text-primary)' : 'var(--text-muted)',
-                  boxShadow: active ? 'var(--shadow-card)' : 'none',
                 }}
               >
-                {p}
+                {active &&
+                  (animateTabs ? (
+                    <motion.span
+                      layoutId="history-period-pill"
+                      transition={MOTION_SPRINGS.indicator}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-md"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        boxShadow: 'var(--shadow-card)',
+                      }}
+                    />
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 rounded-md"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        boxShadow: 'var(--shadow-card)',
+                      }}
+                    />
+                  ))}
+                <span className="relative z-10">{p}</span>
               </button>
             );
           })}
@@ -419,11 +466,19 @@ export function HistoryPage({
       {/* ==================== DAY VIEW (Month Jump Heatmap + Inline Detail + Day Chart) ==================== */}
       {period === 'day' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <Card className="lg:col-span-5 space-y-3">
-            <div className="flex items-center justify-between">
+          <Card
+            className="lg:col-span-5 space-y-3 border-t-2"
+            style={{
+              borderTopColor: feature === 'money' ? 'var(--accent-solid)' : 'var(--emerald-solid)',
+            }}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold">{monthGrid.label}</h2>
-              <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                Arrows to move · Enter to inspect
+              <span className="hidden sm:inline text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                Hover to preview · Click to inspect
+              </span>
+              <span className="sm:hidden text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                Tap to inspect · Hold to peek
               </span>
             </div>
             <MonthCalendarHeatmap
@@ -498,7 +553,12 @@ export function HistoryPage({
       {period !== 'day' && (
         <div className="space-y-5">
           {/* Calendar / Strip Heatmap */}
-          <Card className="space-y-3">
+          <Card
+            className="space-y-3 border-t-2"
+            style={{
+              borderTopColor: feature === 'money' ? 'var(--accent-solid)' : 'var(--emerald-solid)',
+            }}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold">
                 {period === 'week'
@@ -507,8 +567,11 @@ export function HistoryPage({
                     ? `${monthGrid.label} calendar`
                     : `${yearGrid.yearKey} overview`}
               </h2>
-              <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                Click any day or use arrow keys + Enter to inspect
+              <span className="hidden sm:inline text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                Hover any day to preview · Click or arrow keys + Enter to inspect
+              </span>
+              <span className="sm:hidden text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                Tap any day · Hold &amp; drag to peek
               </span>
             </div>
 

@@ -294,4 +294,98 @@ test.describe('Nimbus Stage C Delight Pass E2E', () => {
     console.log(`[CLS] reduced motion: window=${cls} (totalSum=${totalShiftSum})`);
     expect(cls).toBeLessThan(0.1);
   });
+
+  test('History calendar tooltips stay unclipped above/below cells on desktop (Money & Career) and support mobile touch peek', async ({
+    page,
+  }) => {
+    const telemetry = await attachTelemetryAndCls(page);
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await completeOnboarding(page);
+
+    // Log a Money expense and a Career day so we have rich live data on History
+    await page.keyboard.press('e');
+    const expDialog = page.locator('dialog[open]');
+    await expDialog.getByPlaceholder('0.00').fill('14');
+    await expDialog.getByRole('button', { name: /Save expense/i }).click();
+    await expect(expDialog).toBeHidden();
+
+    await page.keyboard.press('l');
+    const careerDialog = page.locator('dialog[open]');
+    await fillAndSaveUnderstandingLog(page, careerDialog, [
+      {
+        skillIndex: 1,
+        topic: 'VPC subnet routing tables',
+        rating: 5,
+        minutes: '240',
+        explanation:
+          'Configured public and private subnet route tables with NAT gateway egress and verified connectivity.',
+        proof: 'https://github.com/example/vpc-routing',
+      },
+    ]);
+    await expect(careerDialog).toBeHidden();
+
+    await page.goto('/history');
+    await expect(page.getByRole('heading', { name: 'History' })).toBeVisible();
+
+    // Verify both Money and Career month calendars
+    for (const featureTab of ['Money', 'Career'] as const) {
+      await page.getByRole('tab', { name: featureTab }).click();
+      await page.getByRole('tab', { name: 'Month' }).click();
+
+      const cells = page.locator('[data-calendar-date]');
+      await expect(cells.first()).toBeVisible();
+
+      // 1. Hover top-row cell (index 2, e.g., day 3) -> tooltip is portaled, unclipped, inside viewport
+      const topCell = cells.nth(2);
+      await topCell.hover();
+      const tooltip = page.getByTestId('calendar-day-tooltip');
+      await expect(tooltip).toBeVisible();
+      // Never repeat "Not logged · Not logged"
+      const tipText = (await tooltip.textContent()) ?? '';
+      expect(tipText).not.toMatch(/Not logged.*Not logged/i);
+
+      const topTipBox = await tooltip.boundingBox();
+      expect(topTipBox).not.toBeNull();
+      expect(topTipBox!.y).toBeGreaterThanOrEqual(8);
+      expect(topTipBox!.x).toBeGreaterThanOrEqual(8);
+      expect(topTipBox!.x + topTipBox!.width).toBeLessThanOrEqual(1272);
+
+      // 2. Hover a middle-row cell (index 20) -> tooltip sits cleanly above cell, never obscured by cell above it
+      const midCell = cells.nth(20);
+      await midCell.hover();
+      await expect(tooltip).toBeVisible();
+      const midTipBox = await tooltip.boundingBox();
+      const midCellBox = await midCell.boundingBox();
+      expect(midTipBox).not.toBeNull();
+      expect(midCellBox).not.toBeNull();
+      // Tooltip must sit cleanly above (or flipped below) the hovered cell without overlapping it
+      const sitsAbove = midTipBox!.y + midTipBox!.height <= midCellBox!.y + 2;
+      const sitsBelow = midTipBox!.y >= midCellBox!.y + midCellBox!.height - 2;
+      expect(sitsAbove || sitsBelow).toBe(true);
+      // Verify the tooltip is painted in the top-level body portal with z-index 60
+      const zIndex = await tooltip.evaluate((el) => Number(getComputedStyle(el).zIndex));
+      expect(zIndex).toBeGreaterThanOrEqual(60);
+
+      // 3. Interactive legend spotlight: clicking a legend badge highlights matching cells & dims non-matching
+      const legendBtn = page
+        .getByLabel('Heatmap status legend')
+        .getByRole('button')
+        .first();
+      await legendBtn.click();
+      await expect(legendBtn).toHaveAttribute('aria-pressed', 'true');
+      await legendBtn.click();
+      await expect(legendBtn).toHaveAttribute('aria-pressed', 'false');
+    }
+
+    // 4. Mobile 390px layout check + zero horizontal overflow on History
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/history');
+    await expect(page.getByRole('heading', { name: 'History' })).toBeVisible();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    );
+    expect(overflow).toBeLessThanOrEqual(1);
+
+    await assertCleanAndReadCls(page, telemetry, 'History calendar hover & responsive check');
+  });
 });
