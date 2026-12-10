@@ -431,9 +431,11 @@ export function getEditEligibility(
       canEdit: false,
       isLateEntry: true,
       reason:
-        feature === 'money'
-          ? `Read-only: Money entries can only be edited within ${maxDays} days (${daysBack} days ago).`
-          : `Read-only: Career logs can only be edited within ${maxDays} days (${daysBack} days ago).`,
+        maxDays === 0
+          ? 'Locked: Past days are sealed and can no longer be logged or edited.'
+          : feature === 'money'
+            ? `Read-only: Money entries can only be edited within ${maxDays} days (${daysBack} days ago).`
+            : `Read-only: Career logs can only be edited within ${maxDays} days (${daysBack} days ago).`,
     };
   }
 

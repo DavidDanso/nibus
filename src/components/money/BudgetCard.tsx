@@ -234,8 +234,13 @@ export function BudgetCard({
           </form>
         ) : (
           <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-            No {meta.noun} budget was set for {periodKey === today ? 'today' : formatDateWithYear(periodKey.length === 10 ? periodKey : today)}.
-            {lockStatus.reason ? ` ${lockStatus.reason}` : ''}
+            No {meta.noun} budget was set for{' '}
+            {periodKey === today
+              ? 'today'
+              : period === 'day'
+                ? formatDateWithYear(periodKey)
+                : periodKey}
+            .{lockStatus.reason ? ` ${lockStatus.reason}` : ''}
           </p>
         )
       ) : (

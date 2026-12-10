@@ -19,10 +19,10 @@ export const APP_CONFIG = {
     subsequent: 30,
   },
 
-  /** Allowed late-entry lookback windows in local calendar days. */
+  /** Allowed late-entry lookback windows in local calendar days (0 = strictly today only; past days are locked). */
   lateEntryWindows: {
-    moneyDays: 14,
-    careerDays: 7,
+    moneyDays: 0,
+    careerDays: 0,
   },
 
   /** Daily Career cutoff time (device local time, HH:mm) and allowed Settings range. */

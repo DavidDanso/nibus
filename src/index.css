@@ -780,6 +780,25 @@ dialog.nimbus-palette[open] {
   50% { transform: translate3d(0, -2.5px, 0); }
 }
 
+/* ==================== JOURNEY BAR BEACON (FULL MOTION ONLY) ==================== */
+:root[data-motion="full"]:not([data-tab-hidden="true"]) .journey-beacon-float {
+  animation: nimbus-journey-float 2.8s ease-in-out infinite;
+}
+
+@keyframes nimbus-journey-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -3px, 0); }
+}
+
+:root[data-motion="full"]:not([data-tab-hidden="true"]) .journey-beacon-ping {
+  animation: nimbus-journey-ping 2.4s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+@keyframes nimbus-journey-ping {
+  0% { transform: scale(1); opacity: 0.7; }
+  70%, 100% { transform: scale(2.6); opacity: 0; }
+}
+
 /* ==================== JOURNEY & XP SHIMMER SWEEP ==================== */
 :root[data-motion="full"]:not([data-tab-hidden="true"]) .bar-sheen-sweep {
   position: relative;
@@ -875,6 +894,76 @@ dialog.nimbus-palette[open] {
   to {
     clip-path: circle(var(--vt-r, 140vmax) at var(--vt-x, 50%) var(--vt-y, 50%));
   }
+}
+
+/* ==================== LIVE DAY & SEALED VAULT PERSONALITY ==================== */
+.nimbus-live-dot {
+  position: relative;
+  display: inline-flex;
+  height: 7px;
+  width: 7px;
+  border-radius: 9999px;
+  background-color: var(--emerald-solid);
+  flex-shrink: 0;
+}
+
+.nimbus-live-dot--brand {
+  background-color: var(--accent-solid);
+}
+
+.nimbus-live-dot--amber {
+  background-color: var(--amber-solid);
+}
+
+:root[data-motion="full"] .nimbus-live-dot::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 9999px;
+  border: 1.5px solid currentColor;
+  opacity: 0;
+  animation: nimbus-live-ring 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+@keyframes nimbus-live-ring {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.7;
+  }
+  75%,
+  100% {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+
+.nimbus-vault-surface {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 10px,
+    color-mix(in srgb, var(--border-subtle) 38%, transparent) 10px,
+    color-mix(in srgb, var(--border-subtle) 38%, transparent) 11px
+  );
+  background-color: color-mix(in srgb, var(--bg-canvas) 65%, var(--bg-surface));
+  border-color: var(--border-subtle);
+}
+
+.nimbus-open-halo {
+  background: radial-gradient(
+    circle at 50% 50%,
+    color-mix(in srgb, var(--emerald-solid) 16%, transparent) 0%,
+    color-mix(in srgb, var(--accent-solid) 8%, transparent) 48%,
+    transparent 74%
+  );
+}
+
+.nimbus-open-halo--amber {
+  background: radial-gradient(
+    circle at 50% 50%,
+    color-mix(in srgb, var(--amber-solid) 20%, transparent) 0%,
+    transparent 72%
+  );
 }
 
 /* ==================== MOTION OFF & REDUCED MOTION SAFETY ==================== */

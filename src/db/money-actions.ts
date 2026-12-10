@@ -13,6 +13,15 @@ import type { CurrencyCode, ExpenseEntry, ExpenseType, IncomeEntry, MoneyDay } f
 export const MONEY_DAY_LOCKED_ERROR =
   'This money day is closed and locked. Closed days cannot be modified.';
 
+export const MONEY_PAST_DAY_LOCKED_ERROR =
+  'Past days are locked. You can only log or edit money entries for today.';
+
+function assertTodayEditable(date: string, today: string): void {
+  if (date !== today) {
+    throw new Error(MONEY_PAST_DAY_LOCKED_ERROR);
+  }
+}
+
 function emptyMoneyDay(date: string, currency: CurrencyCode, today: string): MoneyDay {
   return {
     date,
@@ -35,8 +44,10 @@ export async function addExpenseToDay(params: {
   type: ExpenseType;
   note?: string;
   currency: CurrencyCode;
+  today?: string;
 }): Promise<ExpenseEntry> {
-  const today = getLocalToday();
+  const today = params.today ?? getLocalToday();
+  assertTodayEditable(params.date, today);
   const rounded = roundMoney(params.amount);
   const entry: ExpenseEntry = {
     id: crypto.randomUUID(),
@@ -81,8 +92,10 @@ export async function addIncomeToDay(params: {
   amount: number;
   source?: string;
   currency: CurrencyCode;
+  today?: string;
 }): Promise<IncomeEntry> {
-  const today = getLocalToday();
+  const today = params.today ?? getLocalToday();
+  assertTodayEditable(params.date, today);
   const rounded = roundMoney(params.amount);
   const entry: IncomeEntry = {
     id: crypto.randomUUID(),
@@ -112,7 +125,12 @@ export async function addIncomeToDay(params: {
   return entry;
 }
 
-export async function deleteExpenseFromDay(date: string, expenseId: string): Promise<void> {
+export async function deleteExpenseFromDay(
+  date: string,
+  expenseId: string,
+  today: string = getLocalToday()
+): Promise<void> {
+  assertTodayEditable(date, today);
   const existing = await db.moneyDays.get(date);
   if (!existing) return;
   if (existing.closed) {
@@ -124,7 +142,12 @@ export async function deleteExpenseFromDay(date: string, expenseId: string): Pro
   });
 }
 
-export async function deleteIncomeFromDay(date: string, incomeId: string): Promise<void> {
+export async function deleteIncomeFromDay(
+  date: string,
+  incomeId: string,
+  today: string = getLocalToday()
+): Promise<void> {
+  assertTodayEditable(date, today);
   const existing = await db.moneyDays.get(date);
   if (!existing) return;
   if (existing.closed) {
@@ -143,12 +166,14 @@ export async function closeMoneyDay(params: {
   actualBalance: number | null;
   previousClosingBalance: number | null;
   surplusMode: 'log_income' | 'accept_only';
+  today?: string;
 }): Promise<{
   day: MoneyDay;
   walletCheck: WalletCheckResult | null;
   progression: ProgressionSyncResult;
 }> {
-  const today = getLocalToday();
+  const today = params.today ?? getLocalToday();
+  assertTodayEditable(params.date, today);
   let savedDay!: MoneyDay;
   let walletCheckResult: WalletCheckResult | null = null;
 

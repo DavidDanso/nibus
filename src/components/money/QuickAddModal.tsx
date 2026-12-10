@@ -106,10 +106,13 @@ export function QuickAddModal({
       return;
     }
 
+    if (date !== today) {
+      setError('Past days are locked. You can only log entries for today.');
+      return;
+    }
+
     if (!isWithinEditWindow(date, today, APP_CONFIG.lateEntryWindows.moneyDays)) {
-      setError(
-        `Entries can only be logged for today or the past ${APP_CONFIG.lateEntryWindows.moneyDays} days.`
-      );
+      setError('Past days are locked. You can only log entries for today.');
       return;
     }
 
@@ -198,7 +201,7 @@ export function QuickAddModal({
           <button
             type="submit"
             form="quick-add-money-form"
-            disabled={saving || isSelectedDateClosed}
+            disabled={saving || isSelectedDateClosed || date !== today}
             className="btn-ink btn-primary-sheen btn-tactile min-h-[44px] px-4 py-2 text-sm font-semibold disabled:opacity-60 disabled:cursor-not-allowed"
           >
             {saving ? 'Saving…' : mode === 'expense' ? 'Save expense' : 'Save income'}
@@ -402,10 +405,10 @@ export function QuickAddModal({
           </div>
         )}
 
-        {/* Entry date (defaults to today; allows up to 14 days back) */}
+        {/* Entry date (strictly today only — past days are locked) */}
         <div className="flex items-center justify-between gap-3 pt-1">
           <label htmlFor="quick-date" className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-            Entry date {isLate && <span style={{ color: 'var(--amber-text)' }}>(late entry)</span>}
+            Entry date {date !== today && <span style={{ color: 'var(--crimson-text)' }}>(locked past day)</span>}
           </label>
           <input
             id="quick-date"
@@ -413,8 +416,11 @@ export function QuickAddModal({
             min={minDate}
             max={today}
             value={date}
-            onChange={(e) => setDate(e.target.value)}
-            className="font-mono-num rounded-lg border px-2.5 py-1.5 text-xs"
+            readOnly
+            onChange={(e) => {
+              if (e.target.value === today) setDate(e.target.value);
+            }}
+            className="font-mono-num rounded-lg border px-2.5 py-1.5 text-xs opacity-80"
             style={{
               backgroundColor: 'var(--bg-canvas)',
               borderColor: 'var(--border-strong)',
@@ -422,6 +428,23 @@ export function QuickAddModal({
             }}
           />
         </div>
+
+        {date !== today && (
+          <div
+            role="status"
+            className="flex items-center gap-2 rounded-lg border px-3 py-2 text-xs font-medium"
+            style={{
+              backgroundColor: 'var(--bg-subtle)',
+              borderColor: 'var(--border-strong)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>
+              {formatDateWithYear(date)} is a past day and is permanently locked. Only today can be logged.
+            </span>
+          </div>
+        )}
 
         {isSelectedDateClosed && (
           <div

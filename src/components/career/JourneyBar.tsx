@@ -35,16 +35,24 @@ export function JourneyBar({
 }: JourneyBarProps) {
   const { level } = useMotionLevel();
   const trackRef = useRef<HTMLDivElement>(null);
+  const pillRef = useRef<HTMLDivElement>(null);
   const [trackWidth, setTrackWidth] = useState<number>(0);
+  const [pillWidth, setPillWidth] = useState<number>(56);
 
   useEffect(() => {
     const el = trackRef.current;
     if (!el) return;
-    const update = () => setTrackWidth(el.clientWidth);
+    const update = () => {
+      setTrackWidth(el.clientWidth);
+      if (pillRef.current) {
+        setPillWidth(pillRef.current.offsetWidth || 56);
+      }
+    };
     update();
     if (typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(update);
     ro.observe(el);
+    if (pillRef.current) ro.observe(pillRef.current);
     return () => ro.disconnect();
   }, []);
 
@@ -58,6 +66,37 @@ export function JourneyBar({
 
   const pct = Math.min(100, Math.max(0, progress.completionPercent));
   const animateMotion = level !== 'off';
+  const activeBarIndex =
+    progress.greensCount > 0
+      ? Math.min(progress.greensNeeded - 1, progress.greensCount - 1)
+      : 0;
+
+  // Exact horizontal center of the active bar (or leading edge on continuous fallback)
+  const anchorPx =
+    trackWidth > 0
+      ? useContinuousFallback
+        ? Math.max(4, Math.min(trackWidth - 4, (pct / 100) * trackWidth))
+        : activeBarIndex * (computedSegmentWidth + gapPx) + computedSegmentWidth / 2
+      : null;
+
+  const fallbackAnchorPct = useContinuousFallback
+    ? pct
+    : progress.greensNeeded > 0
+      ? ((activeBarIndex + 0.5) / progress.greensNeeded) * 100
+      : 0;
+
+  // Clamp only the pill body inside [pillWidth/2, trackWidth - pillWidth/2] so edges never clip,
+  // while the pointer caret + beacon dot stay locked dead-center on the active filled bar.
+  const clampedPillCenterPx =
+    anchorPx !== null
+      ? Math.max(
+          pillWidth / 2,
+          Math.min(Math.max(pillWidth / 2, trackWidth - pillWidth / 2), anchorPx)
+        )
+      : null;
+
+  const hasProgress = progress.greensCount > 0;
+  const isComplete = progress.greensNeeded > 0 && progress.greensCount >= progress.greensNeeded;
 
   const weekGroups = useMemo(() => {
     const groups: Array<{ weekKey: string; markers: JourneyDayMarker[] }> = [];
@@ -193,37 +232,127 @@ export function JourneyBar({
         </div>
       </div>
 
-      {/* Segmented horizontal liquid-gradient emerald progress bar + "You are here" marker */}
-      <div className="relative pt-5 pb-5" data-confetti-origin="journey">
-        {/* Gliding "You are here" marker with faint emerald trail */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-5">
+      {/* Segmented horizontal liquid-gradient emerald progress bar + aligned "You are here" beacon */}
+      <div className="relative pt-11 pb-5" data-confetti-origin="journey">
+        {/* Gliding "You are here" beacon pill + pointer locked dead-center over the active filled bar */}
+        <div
+          className="pointer-events-none absolute inset-x-0 top-0 z-20 h-11"
+          data-testid="journey-progress-marker"
+        >
+          {/* Floating Pill (clamped safely within card edges so it never clips) */}
           <motion.div
-            animate={{ left: `${pct}%` }}
+            ref={pillRef}
+            animate={
+              clampedPillCenterPx !== null
+                ? { left: clampedPillCenterPx }
+                : { left: `${fallbackAnchorPct}%` }
+            }
             transition={animateMotion ? MOTION_SPRINGS.gentle : { duration: 0 }}
-            className="absolute top-0 -translate-x-1/2 flex flex-col items-center"
-            style={{ left: `${pct}%` }}
+            className="absolute top-0 -translate-x-1/2"
+            style={{
+              left:
+                clampedPillCenterPx !== null
+                  ? `${clampedPillCenterPx}px`
+                  : `${fallbackAnchorPct}%`,
+            }}
           >
+            <div className={hasProgress && level === 'full' ? 'journey-beacon-float' : ''}>
+              <span
+                data-testid="journey-percent-badge"
+                className="font-mono-num inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-bold leading-none tracking-tight"
+                style={{
+                  backgroundColor: hasProgress
+                    ? 'color-mix(in srgb, var(--emerald-soft) 78%, var(--bg-elevated))'
+                    : 'var(--bg-elevated)',
+                  borderColor: hasProgress ? 'var(--emerald-solid)' : 'var(--border-strong)',
+                  color: hasProgress ? 'var(--emerald-text)' : 'var(--text-muted)',
+                  boxShadow: hasProgress
+                    ? '0 4px 14px color-mix(in srgb, var(--emerald-solid) 26%, transparent), 0 1px 2px rgba(0,0,0,0.08)'
+                    : 'var(--shadow-xs)',
+                }}
+              >
+                {hasProgress ? (
+                  <svg
+                    width="11"
+                    height="11"
+                    viewBox="0 0 12 12"
+                    fill="none"
+                    aria-hidden="true"
+                    className="shrink-0"
+                  >
+                    <path
+                      d="M6 0.75L7.35 4.65L11.25 6L7.35 7.35L6 11.25L4.65 7.35L0.75 6L4.65 4.65L6 0.75Z"
+                      fill={isComplete ? 'var(--amber-solid)' : 'var(--emerald-solid)'}
+                    />
+                  </svg>
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-1.5 rounded-full shrink-0"
+                    style={{ backgroundColor: 'var(--border-strong)' }}
+                  />
+                )}
+                <span>{pct}%</span>
+              </span>
+            </div>
+          </motion.div>
+
+          {/* Exact-Center Stem + Glowing Beacon Dot aligned directly over the active bar */}
+          <motion.div
+            animate={
+              anchorPx !== null
+                ? { left: anchorPx }
+                : { left: `${fallbackAnchorPct}%` }
+            }
+            transition={animateMotion ? MOTION_SPRINGS.gentle : { duration: 0 }}
+            className="absolute bottom-0.5 -translate-x-1/2 flex flex-col items-center"
+            style={{
+              left: anchorPx !== null ? `${anchorPx}px` : `${fallbackAnchorPct}%`,
+            }}
+          >
+            {/* Vertical connector stem */}
             <span
-              className="font-mono-num whitespace-nowrap rounded-full border px-1.5 py-0.5 text-[10px] font-semibold"
+              aria-hidden="true"
+              className="block w-[1.5px] h-2.5 rounded-full"
               style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: pct > 0 ? 'var(--emerald-solid)' : 'var(--border-strong)',
-                color: pct > 0 ? 'var(--emerald-text)' : 'var(--text-muted)',
-                boxShadow: 'var(--shadow-xs)',
+                backgroundColor: hasProgress
+                  ? 'var(--emerald-solid)'
+                  : 'var(--border-strong)',
+                opacity: hasProgress ? 0.85 : 0.65,
               }}
-            >
-              {pct}%
+            />
+            {/* Glowing beacon anchor dot right above the active filled bar */}
+            <span className="relative flex h-2 w-2 items-center justify-center">
+              {hasProgress && level === 'full' && (
+                <span
+                  aria-hidden="true"
+                  className="journey-beacon-ping absolute inset-0 rounded-full"
+                  style={{ backgroundColor: 'var(--emerald-solid)' }}
+                />
+              )}
+              <span
+                aria-hidden="true"
+                className="relative h-2 w-2 rounded-full border"
+                style={{
+                  backgroundColor: hasProgress
+                    ? 'var(--emerald-solid)'
+                    : 'var(--bg-elevated)',
+                  borderColor: hasProgress
+                    ? 'var(--bg-elevated)'
+                    : 'var(--border-strong)',
+                }}
+              />
             </span>
           </motion.div>
         </div>
 
         {/* Faint emerald trail behind marker */}
-        {pct > 0 && level === 'full' && (
+        {hasProgress && level === 'full' && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute top-[21px] left-0 h-5 rounded-md opacity-20 blur-[6px]"
+            className="pointer-events-none absolute top-[45px] left-0 h-5 rounded-md opacity-25 blur-[6px]"
             style={{
-              width: `${pct}%`,
+              width: anchorPx !== null ? `${Math.max(12, anchorPx + 6)}px` : `${pct}%`,
               background: 'linear-gradient(90deg, transparent, var(--emerald-solid))',
             }}
           />
@@ -236,7 +365,7 @@ export function JourneyBar({
           aria-valuenow={progress.greensCount}
           aria-valuemin={0}
           aria-valuemax={progress.greensNeeded}
-          className="relative w-full"
+          className="relative z-10 w-full"
         >
           {useContinuousFallback ? (
             <div
@@ -264,12 +393,18 @@ export function JourneyBar({
             >
               {segments.map((idx) => {
                 const filled = idx < progress.greensCount;
+                const isActiveFilled = hasProgress && idx === activeBarIndex;
                 const isNewest = highlightNewestGreen && idx === progress.greensCount - 1;
                 return (
                   <div
                     key={idx}
                     className="relative h-5 flex-1 rounded-[2px]"
-                    style={{ backgroundColor: 'var(--track-inactive)' }}
+                    style={{
+                      backgroundColor: 'var(--track-inactive)',
+                      boxShadow: isActiveFilled
+                        ? '0 0 10px color-mix(in srgb, var(--emerald-solid) 50%, transparent)'
+                        : undefined,
+                    }}
                   >
                     <div className="h-full w-full overflow-hidden rounded-[2px]">
                       {filled && (

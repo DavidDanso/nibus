@@ -187,12 +187,12 @@ describe('domain/career — Journey bar, red/rest/unlogged semantics, streaks & 
     });
   });
 
-  it('enforces the 7-day late-entry window and reads yesterday committed task', () => {
+  it('locks past days (strictly today only) and reads yesterday committed task', () => {
     const today = '2026-12-10';
     expect(canEditCareerDate('2026-12-10', today)).toBe(true);
-    expect(canEditCareerDate('2026-12-03', today)).toBe(true); // exactly 7 days back
-    expect(canEditCareerDate('2026-12-02', today)).toBe(false); // 8 days back
-    expect(canEditCareerDate('2026-12-11', today)).toBe(false); // future
+    expect(canEditCareerDate('2026-12-09', today)).toBe(false); // yesterday locked
+    expect(canEditCareerDate('2026-12-03', today)).toBe(false); // 7 days back locked
+    expect(canEditCareerDate('2026-12-11', today)).toBe(false); // future locked
 
     const days = [
       makeGoalDay('2026-12-09', 'green', {

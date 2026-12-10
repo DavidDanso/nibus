@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { db, ensureDatabaseSeeded } from '../../db/database';
 import {
   MONEY_DAY_LOCKED_ERROR,
+  MONEY_PAST_DAY_LOCKED_ERROR,
   addExpenseToDay,
   addIncomeToDay,
   closeMoneyDay,
@@ -11,14 +12,19 @@ import {
 } from '../../db/money-actions';
 import {
   CAREER_DAY_LOCKED_ERROR,
+  CAREER_PAST_DAY_LOCKED_ERROR,
   logRestDay,
+  reviseSealedCareerDayV2,
   saveCareerDay,
+  saveCareerDayV2,
   saveCareerDraft,
 } from '../../db/career-actions';
 import { getEditEligibility } from '../history';
 import type { Goal } from '../types';
 
 const TEST_TODAY = '2026-12-05';
+const TEST_YESTERDAY = '2026-12-04';
+const TEST_NOW = new Date(2026, 11, 5, 14, 0, 0);
 
 const SAMPLE_GOAL: Goal = {
   id: 'goal-lock-test',
@@ -62,12 +68,14 @@ describe('closed-day edit lock (Money & Career)', () => {
       categoryId: 'food',
       type: 'need',
       currency: 'GHS',
+      today: TEST_TODAY,
     });
     const inc1 = await addIncomeToDay({
       date: TEST_TODAY,
       amount: 100,
       source: 'Freelance',
       currency: 'GHS',
+      today: TEST_TODAY,
     });
 
     // While open, editing/deleting is allowed
@@ -77,8 +85,9 @@ describe('closed-day edit lock (Money & Career)', () => {
       categoryId: 'transport',
       type: 'need',
       currency: 'GHS',
+      today: TEST_TODAY,
     });
-    await deleteExpenseFromDay(TEST_TODAY, exp2.id);
+    await deleteExpenseFromDay(TEST_TODAY, exp2.id, TEST_TODAY);
 
     const openDay = await db.moneyDays.get(TEST_TODAY);
     expect(openDay?.closed).toBe(false);
@@ -93,6 +102,7 @@ describe('closed-day edit lock (Money & Career)', () => {
       actualBalance: 500,
       previousClosingBalance: null,
       surplusMode: 'log_income',
+      today: TEST_TODAY,
     });
 
     // Once closed, every mutation must reject and leave the closed record intact
@@ -103,6 +113,7 @@ describe('closed-day edit lock (Money & Career)', () => {
         categoryId: 'food',
         type: 'need',
         currency: 'GHS',
+        today: TEST_TODAY,
       })
     ).rejects.toThrow(MONEY_DAY_LOCKED_ERROR);
 
@@ -112,14 +123,15 @@ describe('closed-day edit lock (Money & Career)', () => {
         amount: 50,
         source: 'Bonus',
         currency: 'GHS',
+        today: TEST_TODAY,
       })
     ).rejects.toThrow(MONEY_DAY_LOCKED_ERROR);
 
-    await expect(deleteExpenseFromDay(TEST_TODAY, exp1.id)).rejects.toThrow(
+    await expect(deleteExpenseFromDay(TEST_TODAY, exp1.id, TEST_TODAY)).rejects.toThrow(
       MONEY_DAY_LOCKED_ERROR
     );
 
-    await expect(deleteIncomeFromDay(TEST_TODAY, inc1.id)).rejects.toThrow(
+    await expect(deleteIncomeFromDay(TEST_TODAY, inc1.id, TEST_TODAY)).rejects.toThrow(
       MONEY_DAY_LOCKED_ERROR
     );
 
@@ -131,6 +143,7 @@ describe('closed-day edit lock (Money & Career)', () => {
         actualBalance: 450,
         previousClosingBalance: null,
         surplusMode: 'log_income',
+        today: TEST_TODAY,
       })
     ).rejects.toThrow(MONEY_DAY_LOCKED_ERROR);
 
@@ -169,7 +182,7 @@ describe('closed-day edit lock (Money & Career)', () => {
       artifactTypes: [],
       tomorrowTask: '',
       updatedAt: new Date().toISOString(),
-    });
+    }, TEST_TODAY);
     expect(await db.careerDrafts.get(TEST_TODAY)).toBeDefined();
 
     // Closing the career day saves the scored GoalDay and clears the draft
@@ -199,6 +212,7 @@ describe('closed-day edit lock (Money & Career)', () => {
       proofNote: '',
       artifactTypes: ['repo_commit'],
       tomorrowTask: 'Add RDS module',
+      now: TEST_NOW,
     });
     expect(saved.goalDay.date).toBe(TEST_TODAY);
     expect(await db.careerDrafts.get(TEST_TODAY)).toBeUndefined();
@@ -231,6 +245,7 @@ describe('closed-day edit lock (Money & Career)', () => {
         proofNote: '',
         artifactTypes: [],
         tomorrowTask: '',
+        now: TEST_NOW,
       })
     ).rejects.toThrow(CAREER_DAY_LOCKED_ERROR);
 
@@ -239,6 +254,7 @@ describe('closed-day edit lock (Money & Career)', () => {
         date: TEST_TODAY,
         goal: SAMPLE_GOAL,
         committedTaskText: null,
+        now: TEST_NOW,
       })
     ).rejects.toThrow(CAREER_DAY_LOCKED_ERROR);
 
@@ -261,7 +277,110 @@ describe('closed-day edit lock (Money & Career)', () => {
       artifactTypes: [],
       tomorrowTask: '',
       updatedAt: new Date().toISOString(),
-    });
+    }, TEST_TODAY);
     expect(await db.careerDrafts.get(TEST_TODAY)).toBeUndefined();
+  });
+
+  it('blocks logging or editing any unlogged past day for both Money and Career', async () => {
+    // Money past day rejects all writes
+    await expect(
+      addExpenseToDay({
+        date: TEST_YESTERDAY,
+        amount: 25,
+        categoryId: 'food',
+        type: 'need',
+        currency: 'GHS',
+        today: TEST_TODAY,
+      })
+    ).rejects.toThrow(MONEY_PAST_DAY_LOCKED_ERROR);
+
+    await expect(
+      addIncomeToDay({
+        date: TEST_YESTERDAY,
+        amount: 100,
+        source: 'Late pay',
+        currency: 'GHS',
+        today: TEST_TODAY,
+      })
+    ).rejects.toThrow(MONEY_PAST_DAY_LOCKED_ERROR);
+
+    await expect(
+      closeMoneyDay({
+        date: TEST_YESTERDAY,
+        currency: 'GHS',
+        isNoSpend: true,
+        actualBalance: null,
+        previousClosingBalance: null,
+        surplusMode: 'log_income',
+        today: TEST_TODAY,
+      })
+    ).rejects.toThrow(MONEY_PAST_DAY_LOCKED_ERROR);
+
+    expect(await db.moneyDays.get(TEST_YESTERDAY)).toBeUndefined();
+
+    // Career past day rejects drafts, v1/v2 saves, rest tokens, and sealed revisions
+    await saveCareerDraft(
+      {
+        date: TEST_YESTERDAY,
+        goalId: SAMPLE_GOAL.id,
+        activities: [],
+        pipelineActions: {
+          applications: 0,
+          cvUpdate: false,
+          githubPublish: false,
+          outreach: 0,
+          interviewPrep: false,
+          contentPost: false,
+        },
+        committedTaskDone: null,
+        proofLinksText: '',
+        proofNote: '',
+        artifactTypes: [],
+        tomorrowTask: '',
+        updatedAt: new Date().toISOString(),
+      },
+      TEST_TODAY
+    );
+    expect(await db.careerDrafts.get(TEST_YESTERDAY)).toBeUndefined();
+
+    await expect(
+      saveCareerDayV2({
+        date: TEST_YESTERDAY,
+        goal: SAMPLE_GOAL,
+        entries: [
+          {
+            id: 'e-past',
+            skillTag: 'AWS',
+            topic: 'VPC peering',
+            topicKey: 'vpc peering',
+            rating: 4,
+            minutes: 120,
+            explanation: 'VPC peering links two private networks directly without internet transit.',
+          },
+        ],
+        tomorrowTask: '',
+        now: TEST_NOW,
+      })
+    ).rejects.toThrow(CAREER_PAST_DAY_LOCKED_ERROR);
+
+    await expect(
+      logRestDay({
+        date: TEST_YESTERDAY,
+        goal: SAMPLE_GOAL,
+        committedTaskText: null,
+        now: TEST_NOW,
+      })
+    ).rejects.toThrow(CAREER_PAST_DAY_LOCKED_ERROR);
+
+    await expect(
+      reviseSealedCareerDayV2({
+        date: TEST_YESTERDAY,
+        goal: SAMPLE_GOAL,
+        nextEntries: [],
+        now: TEST_NOW,
+      })
+    ).rejects.toThrow(CAREER_PAST_DAY_LOCKED_ERROR);
+
+    expect(await db.goalDays.get(TEST_YESTERDAY)).toBeUndefined();
   });
 });

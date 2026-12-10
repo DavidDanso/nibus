@@ -94,10 +94,15 @@ export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalPr
   const today = useToday();
   const isEmptySpending = baseExpenses.length === 0;
   const isToday = date === today;
+  const isPastDayLocked = date < today;
   const isAlreadyClosed = Boolean(day?.closed && !closedResult);
 
   const submitClose = async (isNoSpend: boolean) => {
     setError(null);
+    if (isPastDayLocked || !isToday) {
+      setError('Past days are locked and can no longer be closed.');
+      return;
+    }
     if (isAlreadyClosed) {
       setError('This day is already closed and locked.');
       return;
@@ -155,7 +160,7 @@ export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalPr
       }
       maxWidthClass="max-w-[540px]"
       footer={
-        !closedResult && !isAlreadyClosed ? (
+        !closedResult && !isAlreadyClosed && isToday ? (
           <div className="flex flex-wrap items-center justify-end gap-2">
             <button
               type="button"
@@ -190,7 +195,7 @@ export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalPr
         >
           <CloseDayRitual day={closedResult.day} onDone={onClose} />
         </Suspense>
-      ) : isAlreadyClosed ? (
+      ) : isAlreadyClosed || !isToday ? (
         <div className="space-y-4">
           <div
             className="flex items-start gap-2.5 rounded-lg border px-4 py-3.5 text-sm"
@@ -201,9 +206,13 @@ export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalPr
           >
             <Lock className="h-4 w-4 shrink-0 mt-0.5" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
             <div className="space-y-1">
-              <div className="font-semibold">Day closed &amp; locked</div>
+              <div className="font-semibold">
+                {isAlreadyClosed ? 'Day closed & locked' : 'Past day locked'}
+              </div>
               <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-                {isToday ? 'Today' : formatDateWithYear(date)} has already been closed. Closed days cannot be edited or re-closed.
+                {isAlreadyClosed
+                  ? `${isToday ? 'Today' : formatDateWithYear(date)} has already been closed. Closed days cannot be edited or re-closed.`
+                  : `${formatDateWithYear(date)} has already ended. Only today can be logged or closed.`}
               </p>
             </div>
           </div>

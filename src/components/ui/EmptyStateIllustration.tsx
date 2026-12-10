@@ -2,7 +2,7 @@ import { motion } from 'framer-motion';
 import { useMotionLevel } from '../../motion/MotionProvider';
 import { MOTION_DURATIONS, MOTION_EASINGS } from '../../motion/tokens';
 
-export type EmptyStateKind = 'calendar' | 'target' | 'wallet';
+export type EmptyStateKind = 'calendar' | 'target' | 'wallet' | 'vault';
 
 interface EmptyStateIllustrationProps {
   kind: EmptyStateKind;
@@ -31,6 +31,63 @@ export function EmptyStateIllustration({
         }
       : { duration: 0 },
   });
+
+  if (kind === 'vault') {
+    return (
+      <svg
+        width="56"
+        height="56"
+        viewBox="0 0 56 56"
+        fill="none"
+        aria-hidden="true"
+        className={`shrink-0 ${className}`}
+      >
+        <motion.circle
+          cx="28"
+          cy="28"
+          r="23"
+          stroke="var(--border-strong)"
+          strokeWidth="1.4"
+          strokeDasharray="3.5 3.5"
+          {...strokeProps(0)}
+        />
+        <motion.path
+          d="M21 25V20.5C21 16.634 24.134 13.5 28 13.5C31.866 13.5 35 16.634 35 20.5V25"
+          stroke="var(--text-secondary)"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          {...strokeProps(0.1)}
+        />
+        <motion.rect
+          x="16.5"
+          y="24.5"
+          width="23"
+          height="17.5"
+          rx="4.5"
+          stroke="var(--accent-text)"
+          strokeWidth="1.8"
+          fill="var(--bg-surface)"
+          {...strokeProps(0.18)}
+        />
+        <motion.circle
+          cx="28"
+          cy="32"
+          r="2.2"
+          fill="var(--accent-solid)"
+          initial={draw ? { scale: 0, opacity: 0 } : false}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={draw ? { delay: 0.42, duration: 0.2 } : { duration: 0 }}
+        />
+        <motion.path
+          d="M28 34.2V37.2"
+          stroke="var(--accent-solid)"
+          strokeWidth="1.8"
+          strokeLinecap="round"
+          {...strokeProps(0.45)}
+        />
+      </svg>
+    );
+  }
 
   if (kind === 'wallet') {
     return (

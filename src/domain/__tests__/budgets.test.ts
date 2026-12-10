@@ -202,6 +202,7 @@ describe('per-period budgets (Day, Week, Month) & lock rules', () => {
       actualBalance: null,
       previousClosingBalance: null,
       surplusMode: 'log_income',
+      today: date,
     });
 
     await expect(

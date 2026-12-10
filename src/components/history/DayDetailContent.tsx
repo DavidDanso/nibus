@@ -153,7 +153,7 @@ export function DayDetailContent({
                 }}
               >
                 <Lock className="h-3 w-3" aria-hidden="true" />
-                {isClosed ? 'Closed & locked' : 'Read-only'}
+                {isClosed ? 'Closed & locked' : date < today ? 'Past day · Locked' : 'Read-only'}
               </span>
             )}
           </div>
@@ -225,12 +225,18 @@ export function DayDetailContent({
 
         {!moneyDay || !totals ? (
           <div
-            className="rounded-lg border py-8 px-4 text-center space-y-2.5"
-            style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
+            className={`rounded-lg border py-8 px-4 text-center space-y-2.5 ${!eligibility.canEdit && date < today ? 'nimbus-vault-surface' : ''}`}
+            style={{
+              backgroundColor: !eligibility.canEdit && date < today ? undefined : 'var(--bg-canvas)',
+              borderColor: 'var(--border-subtle)',
+            }}
           >
             <div className="flex justify-center">
-              <EmptyStateIllustration kind="calendar" />
+              <EmptyStateIllustration kind={!eligibility.canEdit && date < today ? 'vault' : 'calendar'} />
             </div>
+            {!eligibility.canEdit && date < today && (
+              <div className="text-sm font-semibold tracking-tight">Sealed in the vault</div>
+            )}
             <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
               No money entries were recorded on {formatDateWithYear(date)}.
             </p>
@@ -459,12 +465,25 @@ export function DayDetailContent({
 
       {!goalDay ? (
         <div
-          className="rounded-lg border py-8 px-4 text-center space-y-2.5"
-          style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
+          className={`rounded-lg border py-8 px-4 text-center space-y-2.5 ${!eligibility.canEdit && date < today ? 'nimbus-vault-surface' : ''}`}
+          style={{
+            backgroundColor: !eligibility.canEdit && date < today ? undefined : 'var(--bg-canvas)',
+            borderColor: 'var(--border-subtle)',
+          }}
         >
-          <Target className="h-6 w-6 mx-auto" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
-          <div className="text-sm font-medium">
-            {status === 'open' ? CUTOFF_COPY.openLabel : CUTOFF_COPY.notLoggedLabel}
+          <div className="flex justify-center">
+            {!eligibility.canEdit && date < today ? (
+              <EmptyStateIllustration kind="vault" />
+            ) : (
+              <Target className="h-6 w-6 mx-auto" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+            )}
+          </div>
+          <div className="text-sm font-semibold tracking-tight">
+            {!eligibility.canEdit && date < today
+              ? 'Chapter sealed'
+              : status === 'open'
+                ? CUTOFF_COPY.openLabel
+                : CUTOFF_COPY.notLoggedLabel}
           </div>
           <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
             {status === 'unlogged' && date === today && eligibility.canEdit

@@ -213,7 +213,7 @@ describe('domain/day-status — pure Career dayStatus model', () => {
     expect(progressAfter.unloggedCount).toBe(0);
   });
 
-  it('handles outside range, upcoming days, completed goals, and 7-day late-entry conversion/lock', () => {
+  it('handles outside range, upcoming days, completed goals, and strict past-day lock', () => {
     const now = localDateTime(2026, 12, 12, 14, 0, 0);
 
     // Null goal, before startDate, future upcoming
@@ -221,22 +221,35 @@ describe('domain/day-status — pure Career dayStatus model', () => {
     expect(dayStatus('2026-11-30', now, BASE_GOAL, [])).toBe('outside');
     expect(dayStatus('2026-12-13', now, BASE_GOAL, [])).toBe('upcoming');
 
-    // Inside 7-day window: Dec 5 is exactly 7 days before Dec 12 -> loggable late entry
+    // Past unlogged day (even yesterday) is locked by default (0-day window)
+    expect(canLogCareerDay('2026-12-11', now, BASE_GOAL, [])).toMatchObject({
+      canLog: false,
+      status: 'unlogged',
+      reason: CUTOFF_COPY.lockedWindowReason,
+    });
     expect(canLogCareerDay('2026-12-05', now, BASE_GOAL, [])).toMatchObject({
+      canLog: false,
+      status: 'unlogged',
+      reason: CUTOFF_COPY.lockedWindowReason,
+    });
+
+    // Already logged past day stays green/red/rest when read
+    const converted = [makeGoalDay('2026-12-05', 82, 'green', { lateEntry: true })];
+    expect(dayStatus('2026-12-05', now, BASE_GOAL, converted)).toBe('green');
+
+    // Explicit custom lateEntryWindowDays config still works when overridden in tests
+    expect(
+      canLogCareerDay('2026-12-05', now, BASE_GOAL, [], { lateEntryWindowDays: 7 })
+    ).toMatchObject({
       canLog: true,
       isLateEntry: true,
       status: 'unlogged',
     });
-
-    // Late-entry conversion: once saved, status flips from unlogged to green/red/rest
-    const converted = [makeGoalDay('2026-12-05', 82, 'green', { lateEntry: true })];
-    expect(dayStatus('2026-12-05', now, BASE_GOAL, converted)).toBe('green');
-
-    // Outside 7-day window: Dec 4 is 8 days before Dec 12 -> stays unlogged and locked
-    expect(canLogCareerDay('2026-12-04', now, BASE_GOAL, [])).toMatchObject({
+    expect(
+      canLogCareerDay('2026-12-04', now, BASE_GOAL, [], { lateEntryWindowDays: 7 })
+    ).toMatchObject({
       canLog: false,
       status: 'unlogged',
-      reason: CUTOFF_COPY.lockedWindowReason,
     });
 
     // Completed goal: days after completedAt are outside

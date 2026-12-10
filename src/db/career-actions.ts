@@ -35,7 +35,20 @@ import type {
 export const CAREER_DAY_LOCKED_ERROR =
   'This career day is closed and locked. Closed days cannot be modified.';
 
-export async function saveCareerDraft(draft: CareerDraft): Promise<void> {
+export const CAREER_PAST_DAY_LOCKED_ERROR =
+  'Past days are locked. You can only log or edit career entries for today.';
+
+function assertCareerDateToday(date: string, today: string): void {
+  if (date !== today) {
+    throw new Error(CAREER_PAST_DAY_LOCKED_ERROR);
+  }
+}
+
+export async function saveCareerDraft(
+  draft: CareerDraft,
+  today: string = getLocalToday()
+): Promise<void> {
+  if (draft.date !== today) return;
   const existing = await db.goalDays.get(draft.date);
   if (existing) return;
   await db.careerDrafts.put(draft);
@@ -56,13 +69,15 @@ export async function saveCareerDay(params: {
   proofNote: string;
   artifactTypes: ArtifactType[];
   tomorrowTask: string;
+  now?: Date;
 }): Promise<{
   goalDay: GoalDay;
   justCompletedGoal: boolean;
   progression: ProgressionSyncResult;
 }> {
-  const now = new Date();
+  const now = params.now ?? new Date();
   const today = getLocalToday(now);
+  assertCareerDateToday(params.date, today);
   const cleanedActivities = params.activities
     .filter((a) => a.minutes > 0 || a.description.trim().length > 0)
     .map((a) => ({
@@ -165,9 +180,11 @@ export async function logRestDay(params: {
   date: string;
   goal: Goal;
   committedTaskText: string | null;
+  now?: Date;
 }): Promise<GoalDay> {
-  const now = new Date();
+  const now = params.now ?? new Date();
   const today = getLocalToday(now);
+  assertCareerDateToday(params.date, today);
   const [existing, settings] = await Promise.all([
     db.goalDays.get(params.date),
     db.settings.get('default'),
@@ -361,6 +378,7 @@ export async function saveCareerDayV2(params: {
 }> {
   const now = params.now ?? new Date();
   const today = getLocalToday(now);
+  assertCareerDateToday(params.date, today);
 
   const cleanedEntries: LearningEntry[] = params.entries
     .filter((e) => e.minutes > 0 && e.topic.trim().length > 0)
@@ -565,6 +583,7 @@ export async function reviseSealedCareerDayV2(params: {
 }> {
   const now = params.now ?? new Date();
   const today = getLocalToday(now);
+  assertCareerDateToday(params.date, today);
 
   let updatedDay!: GoalDay;
   let previousResult: 'green' | 'red' | 'rest' = 'red';

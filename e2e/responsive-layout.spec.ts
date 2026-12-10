@@ -621,23 +621,36 @@ test.describe('Responsive Layout Matrix & Dialog Geometry (v1.5.1)', () => {
       await expect(sealedDialog).toBeHidden();
     }
 
-    // 6. Set greensNeeded = 2 and log yesterday as green #2 -> triggers Goal Completion modal automatically
+    // 6. Verify past days are locked, then seed yesterday as green #1 + clear today so logging TODAY triggers Goal Completion (2/2 greens)
     await page.evaluate(async () => {
       await new Promise<void>((resolve, reject) => {
         const req = indexedDB.open('nimbus_db');
         req.onerror = () => reject(req.error);
         req.onsuccess = () => {
           const idb = req.result;
-          const tx = idb.transaction(['goals'], 'readwrite');
-          const store = tx.objectStore('goals');
-          const getAll = store.getAll();
+          const tx = idb.transaction(['goals', 'goalDays'], 'readwrite');
+          const goalStore = tx.objectStore('goals');
+          const dayStore = tx.objectStore('goalDays');
+          const getAll = goalStore.getAll();
           getAll.onsuccess = () => {
             const goal = getAll.result[0];
             if (goal) {
-              const y = new Date(Date.now() - 86_400_000);
+              const now = new Date();
               const pad = (n: number) => String(n).padStart(2, '0');
+              const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+              const y = new Date(now.getTime() - 86_400_000);
               const yStr = `${y.getFullYear()}-${pad(y.getMonth() + 1)}-${pad(y.getDate())}`;
-              store.put({ ...goal, startDate: yStr, createdAt: `${yStr}T09:00:00.000Z`, greensNeeded: 2 });
+              const twoDaysAgo = new Date(now.getTime() - 2 * 86_400_000);
+              const twoDaysAgoStr = `${twoDaysAgo.getFullYear()}-${pad(twoDaysAgo.getMonth() + 1)}-${pad(twoDaysAgo.getDate())}`;
+              goalStore.put({ ...goal, startDate: twoDaysAgoStr, createdAt: `${twoDaysAgoStr}T09:00:00.000Z`, greensNeeded: 2 });
+              const getToday = dayStore.get(todayStr);
+              getToday.onsuccess = () => {
+                const existingToday = getToday.result;
+                if (existingToday) {
+                  dayStore.put({ ...existingToday, date: yStr });
+                  dayStore.delete(todayStr);
+                }
+              };
             }
           };
           tx.oncomplete = () => {
@@ -651,7 +664,13 @@ test.describe('Responsive Layout Matrix & Dialog Geometry (v1.5.1)', () => {
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/career');
+    // Stepping back 2 days (unlogged past day) must be locked with no Log button
     await page.getByRole('button', { name: 'Previous day' }).click();
+    await page.getByRole('button', { name: 'Previous day' }).click();
+    await expect(page.getByTestId('career-day-locked')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Log this day/i })).toHaveCount(0);
+    // Jump back to today and log green #2
+    await page.getByRole('button', { name: /Jump to today/i }).click();
     await page.getByRole('button', { name: /Log this day/i }).click();
     const ul2 = page.locator('dialog[open]');
     await ul2.getByTestId('skill-tile-1').click();

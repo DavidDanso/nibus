@@ -86,7 +86,8 @@ export const CUTOFF_COPY = {
   notLoggedLabel: 'Not logged',
   openLabel: 'Open',
   streakAtRiskLabel: 'Streak at risk',
-  lockedWindowReason: 'Locked — outside the 7-day late-entry window.',
+  lockedWindowReason:
+    'Locked — past days are sealed and can no longer be logged. Only today can be recorded.',
   browserLimitationNote:
     'The daily cutoff is evaluated whenever the app is open or reopened; it cannot wake a closed browser.',
 } as const;
@@ -323,7 +324,10 @@ export function canLogCareerDay(
       canLog: false,
       isLateEntry: true,
       status,
-      reason: CUTOFF_COPY.lockedWindowReason,
+      reason:
+        windowDays === 0
+          ? CUTOFF_COPY.lockedWindowReason
+          : `Locked — outside the ${windowDays}-day late-entry window.`,
     };
   }
 

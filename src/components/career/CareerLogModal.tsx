@@ -285,7 +285,8 @@ export function CareerLogModal({
     () => (allGoalDays ?? []).find((d) => d.date === selectedDate),
     [allGoalDays, selectedDate]
   );
-  const isSelectedDateLocked = Boolean(existingSelectedGoalDay);
+  const isSelectedDatePast = selectedDate < today;
+  const isSelectedDateLocked = Boolean(existingSelectedGoalDay) || isSelectedDatePast;
 
   const [hydrated, setHydrated] = useState(false);
   const [draftStatus, setDraftStatus] = useState<'none' | 'restored' | 'saved'>('none');
@@ -947,9 +948,7 @@ export function CareerLogModal({
       return;
     }
     if (!canEditCareerDate(selectedDate, today)) {
-      setStepError(
-        `Career logs can only be recorded for today or the past ${APP_CONFIG.lateEntryWindows.careerDays} days.`
-      );
+      setStepError('Past days are locked. You can only log a career day for today.');
       return;
     }
     setSaving(true);
@@ -975,9 +974,7 @@ export function CareerLogModal({
       return;
     }
     if (!canEditCareerDate(selectedDate, today)) {
-      setStepError(
-        `Career logs can only be recorded for today or the past ${APP_CONFIG.lateEntryWindows.careerDays} days.`
-      );
+      setStepError('Past days are locked. You can only log a career day for today.');
       return;
     }
     if (entries.length === 0) {
@@ -1141,10 +1138,14 @@ export function CareerLogModal({
                 aria-hidden="true"
               />
               <p className="text-sm font-semibold">
-                {formatDateWithYear(selectedDate)} is already saved and sealed
+                {isSelectedDatePast
+                  ? `${formatDateWithYear(selectedDate)} is a past day and is permanently locked`
+                  : `${formatDateWithYear(selectedDate)} is already saved and sealed`}
               </p>
               <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                Choose an open date above, or use &ldquo;Sealed · Lower rating / trim time&rdquo; on the Career page to adjust this day downward.
+                {isSelectedDatePast
+                  ? 'Past days can no longer be logged or edited. Only today can be recorded.'
+                  : 'Use "Lower rating / trim time" on the Career page to adjust today downward.'}
               </p>
             </div>
           </div>

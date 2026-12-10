@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
+  ArrowRight,
   Award,
   Calendar,
   ChevronLeft,
@@ -343,7 +344,7 @@ export function CareerPage({
                     Lower rating / trim time
                   </button>
                 )}
-              {selectedDate !== today && !todayCareerDay && (
+              {selectedDate === today && !todayCareerDay && (
                 <button
                   type="button"
                   onClick={() => onOpenLog(today)}
@@ -370,9 +371,9 @@ export function CareerPage({
               </kbd>
             </button>
           ) : (
-            <StatusChip variant="neutral" className="py-1.5 px-3">
+            <StatusChip variant="neutral" data-testid="career-day-locked" className="py-1.5 px-3">
               <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-              Outside 7-day log window
+              Past day · Locked
             </StatusChip>
           )}
         </div>
@@ -633,49 +634,106 @@ export function CareerPage({
             </div>
           )}
         </div>
-      ) : (
+      ) : selectedDate < today ? (
         <Card
           data-testid="career-unlogged-state"
           data-status={selectedStatus}
-          className="space-y-3 py-8 text-center"
+          className="nimbus-vault-surface space-y-4 py-8 text-center"
         >
           <div className="flex justify-center">
-            <EmptyStateIllustration kind="target" />
+            <div
+              className="flex h-16 w-16 items-center justify-center rounded-2xl border"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+              }}
+            >
+              <EmptyStateIllustration kind="vault" />
+            </div>
           </div>
           <div className="space-y-1.5">
             <div className="flex items-center justify-center gap-2">
               <StatusChip variant="neutral" data-testid="career-selected-status-chip">
-                {selectedStatus === 'open'
-                  ? CUTOFF_COPY.openLabel
-                  : CUTOFF_COPY.notLoggedLabel}
+                <Lock className="h-3 w-3" aria-hidden="true" />
+                {CUTOFF_COPY.notLoggedLabel} · Locked
               </StatusChip>
+            </div>
+            <div className="text-base font-semibold tracking-tight">Chapter sealed</div>
+            <p className="text-xs max-w-md mx-auto leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
+              {formatDateWithYear(selectedDate)} passed unlogged — past days stay locked so every green on your Journey Bar is earned live.
+            </p>
+          </div>
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={() => setSelectedDate(today)}
+              className="btn-tactile inline-flex items-center gap-1.5 rounded-[var(--radius-control)] border px-4 py-2 text-xs font-semibold"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-strong)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              Jump to today
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </Card>
+      ) : (
+        <Card
+          data-testid="career-unlogged-state"
+          data-status={selectedStatus}
+          className="space-y-4 py-8 text-center"
+        >
+          <div className="flex justify-center">
+            <div
+              className={`flex h-16 w-16 items-center justify-center rounded-2xl ${
+                selectedStatus === 'unlogged'
+                  ? 'nimbus-open-halo--amber'
+                  : 'nimbus-open-halo'
+              }`}
+            >
+              <EmptyStateIllustration kind="target" />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {selectedStatus === 'open' ? (
+                <StatusChip variant="emerald" data-testid="career-selected-status-chip">
+                  <span className="nimbus-live-dot" aria-hidden="true" />
+                  Live · {CUTOFF_COPY.openLabel}
+                </StatusChip>
+              ) : (
+                <StatusChip variant="amber" data-testid="career-selected-status-chip">
+                  <span className="nimbus-live-dot nimbus-live-dot--amber" aria-hidden="true" />
+                  {CUTOFF_COPY.notLoggedLabel} · Recover tonight
+                </StatusChip>
+              )}
               {selectedEligibility.canLog && selectedEligibility.isLateEntry && (
                 <StatusChip variant="amber">Late entry</StatusChip>
               )}
             </div>
-            <div className="text-sm font-medium">
+            <div className="text-base font-semibold tracking-tight">
               {selectedStatus === 'open'
-                ? `Open for ${formatDateWithYear(selectedDate)}`
-                : `${CUTOFF_COPY.notLoggedLabel} for ${formatDateWithYear(selectedDate)}`}
+                ? "Ready to earn today's green"
+                : 'Still time before midnight'}
             </div>
-            <p className="text-xs max-w-md mx-auto" style={{ color: 'var(--text-muted)' }}>
+            <p className="text-xs max-w-md mx-auto leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
               {selectedStatus === 'unlogged' && selectedDate === today && canEditSelected
                 ? CUTOFF_COPY.bannerMessage
-                : canEditSelected
-                  ? 'Unlogged days are never automatically marked red. Log your work or use a rest token below.'
-                  : selectedEligibility.reason ??
-                    `Locked — outside the ${APP_CONFIG.lateEntryWindows.careerDays}-day late-entry window.`}
+                : `Unlogged days are never marked red — log what you genuinely understood for ${formatDateWithYear(selectedDate)} or use a rest token before ${cutoffTime}.`}
             </p>
           </div>
           {yesterdayTask && (
             <div
-              className="mx-auto max-w-md rounded-lg border px-3.5 py-2.5 text-left text-xs"
+              className="mx-auto max-w-md rounded-lg border border-l-[3px] px-3.5 py-2.5 text-left text-xs"
               style={{
                 backgroundColor: 'var(--bg-canvas)',
                 borderColor: 'var(--border-subtle)',
+                borderLeftColor: 'var(--accent-solid)',
               }}
             >
-              <div style={{ color: 'var(--text-muted)' }}>Committed task for this day</div>
+              <div style={{ color: 'var(--text-muted)' }}>Committed task for today</div>
               <div className="mt-0.5 font-medium">{yesterdayTask}</div>
             </div>
           )}

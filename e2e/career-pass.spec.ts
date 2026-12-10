@@ -216,8 +216,15 @@ test.describe('Career Feature Pass — cutoff timer, unlogged UI & verdict momen
     await expect(staticGreen).toHaveAttribute('data-verdict-animated', 'false');
     await expect(page.getByTestId('skip-score-reveal')).toHaveCount(0);
 
-    // 3. Navigate to yesterday (unlogged inside 7-day window) and save a RED (<75) day
+    // 3. Stepping back to an unlogged past day (Dec 4) must be strictly locked
     await page.getByRole('button', { name: 'Previous day' }).click();
+    await expect(page.getByTestId('career-unlogged-state')).toBeVisible();
+    await expect(page.getByTestId('career-day-locked')).toBeVisible();
+    await expect(page.getByRole('button', { name: /Log this day/i })).toHaveCount(0);
+
+    // Advance to the next day (Dec 6) and save a RED (<75) day for today
+    await page.clock.setSystemTime(new Date(2026, 11, 6, 14, 0, 0));
+    await page.goto('/career');
     await expect(page.getByTestId('career-unlogged-state')).toBeVisible();
     await page.getByRole('button', { name: /Log this day/i }).click();
 
@@ -245,14 +252,13 @@ test.describe('Career Feature Pass — cutoff timer, unlogged UI & verdict momen
     await expect(page.getByTestId('points-to-go')).toContainText(/points? to go/i);
     await expect(page.getByTestId('v2-next-move')).toBeVisible();
 
-    // 4. Switch to Motion = Off, log 2 days ago -> static verdict card with zero animations
+    // 4. Switch to Motion = Off, advance to Dec 7 -> static verdict card with zero animations
     await page.goto('/settings');
     await page.getByTestId('motion-level-off').click();
     await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
 
+    await page.clock.setSystemTime(new Date(2026, 11, 7, 14, 0, 0));
     await page.goto('/career');
-    await page.getByRole('button', { name: 'Previous day' }).click();
-    await page.getByRole('button', { name: 'Previous day' }).click();
     await page.getByRole('button', { name: /Log this day/i }).click();
     const offDialog = page.locator('dialog[open]');
     await expect(offDialog).toBeVisible();

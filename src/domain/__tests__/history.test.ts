@@ -176,10 +176,10 @@ describe('domain/history — heatmap status mapping & accessible labels', () => 
 describe('domain/history — edit-window boundary eligibility', () => {
   const today = '2026-12-20';
 
-  it('enforces exact 14-day boundary for Money (day 14 editable, day 15 read-only)', () => {
+  it('locks all past and future Money days (strictly today editable)', () => {
     expect(getEditEligibility('money', '2026-12-20', today).canEdit).toBe(true);
-    expect(getEditEligibility('money', '2026-12-06', today)).toMatchObject({
-      canEdit: true,
+    expect(getEditEligibility('money', '2026-12-19', today)).toMatchObject({
+      canEdit: false,
       isLateEntry: true,
     });
     expect(getEditEligibility('money', '2026-12-05', today)).toMatchObject({
@@ -188,10 +188,10 @@ describe('domain/history — edit-window boundary eligibility', () => {
     expect(getEditEligibility('money', '2026-12-21', today).canEdit).toBe(false);
   });
 
-  it('enforces exact 7-day boundary for Career (day 7 editable, day 8 read-only)', () => {
+  it('locks all past and future Career days (strictly today editable)', () => {
     expect(getEditEligibility('career', '2026-12-20', today).canEdit).toBe(true);
-    expect(getEditEligibility('career', '2026-12-13', today)).toMatchObject({
-      canEdit: true,
+    expect(getEditEligibility('career', '2026-12-19', today)).toMatchObject({
+      canEdit: false,
       isLateEntry: true,
     });
     expect(getEditEligibility('career', '2026-12-12', today)).toMatchObject({
