@@ -16,6 +16,7 @@ import {
   Sun,
   Target,
   Wallet,
+  X,
 } from 'lucide-react';
 import type { MotionLevel, ThemePreference } from '../../domain/types';
 import { useMotionLevel } from '../../motion/MotionProvider';
@@ -71,7 +72,7 @@ function PaletteRow({
       value={value}
       keywords={keywords}
       onSelect={onSelect}
-      className="relative flex cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-control)] px-3 py-2 text-sm outline-none select-none"
+      className="relative flex min-h-[44px] cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-control)] px-3 py-2 text-sm outline-none select-none"
       style={{
         color: isActive ? 'var(--text-primary)' : 'var(--text-secondary)',
       }}
@@ -183,7 +184,8 @@ export function CommandPalette({
           animate={{ opacity: 1 }}
           exit={animateUi ? { opacity: 0 } : undefined}
           transition={{ duration: MOTION_DURATIONS.micro, ease: MOTION_EASINGS.out }}
-          className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[12vh]"
+          data-testid="command-palette-backdrop"
+          className="fixed inset-0 z-50 flex items-stretch sm:items-start justify-center p-0 sm:px-4 sm:pt-[min(12vh,96px)]"
           style={{
             backgroundColor: 'rgba(10, 18, 32, 0.56)',
             backdropFilter: 'blur(4px)',
@@ -193,25 +195,28 @@ export function CommandPalette({
           }}
         >
           <motion.div
+            data-testid="command-palette-dialog"
             initial={animateUi ? { opacity: 0, scale: 0.97, y: -6 } : false}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={animateUi ? { opacity: 0, scale: 0.98, y: -4 } : undefined}
             transition={{ duration: MOTION_DURATIONS.fast, ease: MOTION_EASINGS.out }}
-            className="w-full max-w-[560px] overflow-hidden rounded-[var(--radius-dialog)] border"
+            className="flex flex-col w-full h-dvh sm:h-auto sm:max-h-[calc(100dvh-120px)] sm:max-w-[560px] overflow-hidden rounded-none sm:rounded-[var(--radius-dialog)] border-0 sm:border"
             style={{
               backgroundColor: 'var(--bg-glass)',
               backdropFilter: 'blur(18px) saturate(150%)',
               WebkitBackdropFilter: 'blur(18px) saturate(150%)',
               borderColor: 'var(--border-strong)',
               boxShadow: 'var(--shadow-lg)',
+              paddingTop: 'env(safe-area-inset-top, 0px)',
+              paddingBottom: 'env(safe-area-inset-bottom, 0px)',
             }}
           >
             <Command
               label="Command palette"
-              className="flex flex-col"
+              className="flex flex-1 min-h-0 flex-col"
             >
               <div
-                className="flex items-center gap-2.5 border-b px-4 py-3"
+                className="flex shrink-0 items-center gap-2 border-b px-4 py-3"
                 style={{ borderColor: 'var(--border-subtle)' }}
               >
                 <Search className="h-4 w-4 shrink-0" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
@@ -231,13 +236,13 @@ export function CommandPalette({
                       }
                     }
                   }}
-                  placeholder="Jump to page, log an entry, or enter YYYY-MM-DD…"
+                  placeholder="Jump to page, log an entry, or YYYY-MM-DD…"
                   aria-label="Search commands"
-                  className="w-full bg-transparent text-sm outline-none placeholder:opacity-60"
+                  className="w-full min-w-0 bg-transparent text-sm outline-none placeholder:opacity-60"
                   style={{ color: 'var(--text-primary)' }}
                 />
                 <kbd
-                  className="font-mono-num shrink-0 rounded border px-1.5 py-0.5 text-[11px]"
+                  className="hidden sm:inline-flex font-mono-num shrink-0 rounded border px-1.5 py-0.5 text-[11px]"
                   style={{
                     backgroundColor: 'var(--bg-subtle)',
                     borderColor: 'var(--border-subtle)',
@@ -246,9 +251,22 @@ export function CommandPalette({
                 >
                   Esc
                 </kbd>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close command palette"
+                  className="sm:hidden inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] border"
+                  style={{
+                    backgroundColor: 'var(--bg-subtle)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
               </div>
 
-              <Command.List className="max-h-[60vh] overflow-y-auto p-2 space-y-2">
+              <Command.List className="flex-1 min-h-0 sm:max-h-[60dvh] overflow-y-auto overscroll-contain p-2 space-y-2">
                 <Command.Empty className="px-4 py-6 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
                   No matching command. Type a YYYY-MM-DD date to jump in History.
                 </Command.Empty>

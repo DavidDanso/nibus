@@ -208,8 +208,8 @@ dialog::backdrop {
   }
 }
 
-/* Ensure >= 44px touch targets and >= 16px input text on narrow/coarse pointer viewports */
-@media (pointer: coarse), (max-width: 640px) {
+/* Ensure >= 44px touch targets and >= 16px input text on narrow/coarse/landscape-phone viewports */
+@media (pointer: coarse), (max-width: 640px), (max-height: 480px) {
   :where(button, a, select, input[type="date"], input[type="number"], input[type="text"], input[type="search"], textarea) {
     min-height: 44px;
   }
@@ -223,6 +223,56 @@ dialog::backdrop {
   .compact-target {
     min-height: unset;
     min-width: unset;
+  }
+}
+
+/* Container-queried responsive table: clean table >= 540px, stacked cards < 540px */
+.responsive-entry-table {
+  container: entry-table / inline-size;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+
+@container entry-table (inline-size < 540px) {
+  .responsive-entry-table table,
+  .responsive-entry-table tbody {
+    display: block;
+    width: 100%;
+  }
+  .responsive-entry-table thead {
+    display: none;
+  }
+  .responsive-entry-table tr {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 14px;
+  }
+  .responsive-entry-table td {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 0 !important;
+    text-align: right;
+    min-width: 0;
+  }
+  .responsive-entry-table td::before {
+    content: attr(data-label);
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-muted);
+    text-align: left;
+    flex-shrink: 0;
+  }
+  .responsive-entry-table td[data-primary="true"] {
+    flex-direction: column;
+    text-align: left;
+    gap: 2px;
+    padding-bottom: 4px !important;
+  }
+  .responsive-entry-table td[data-primary="true"]::before {
+    display: none;
   }
 }
 

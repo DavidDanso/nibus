@@ -154,6 +154,31 @@ export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalPr
           : 'Review your Day Result and optionally reconcile with your Wallet Check.'
       }
       maxWidthClass="max-w-[540px]"
+      footer={
+        !closedResult && !isAlreadyClosed ? (
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="btn-tactile min-h-[44px] rounded-[var(--radius-control)] border px-4 py-2 text-sm font-medium"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-strong)',
+              }}
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="close-day-money-form"
+              disabled={saving}
+              className="btn-ink btn-primary-sheen btn-tactile min-h-[44px] px-4 py-2 text-sm font-semibold disabled:opacity-60"
+            >
+              {saving ? 'Closing…' : 'Close day'}
+            </button>
+          </div>
+        ) : undefined
+      }
     >
       {open && closedResult ? (
         <Suspense
@@ -193,7 +218,7 @@ export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalPr
           </div>
         </div>
       ) : (
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form id="close-day-money-form" onSubmit={handleSubmit} className="space-y-5">
         {/* Summary Grid */}
         <div
           className="rounded-lg border p-4 space-y-3"
@@ -435,27 +460,6 @@ export function CloseDayModal({ open, date, onClose, onClosed }: CloseDayModalPr
           <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span>Closing locks this day permanently — you can only edit entries before closing.</span>
         </p>
-
-        <div className="flex items-center justify-end gap-2 pt-1">
-          <button
-            type="button"
-            onClick={onClose}
-            className="btn-tactile rounded-[var(--radius-control)] border px-3.5 py-2 text-sm font-medium"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-strong)',
-            }}
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={saving}
-            className="btn-ink btn-primary-sheen btn-tactile px-4 py-2 text-sm font-semibold disabled:opacity-60"
-          >
-            {saving ? 'Closing…' : 'Close day'}
-          </button>
-        </div>
       </form>
       )}
     </Dialog>

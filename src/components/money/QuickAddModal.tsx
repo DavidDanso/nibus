@@ -181,8 +181,32 @@ export function QuickAddModal({
           : 'Type amount, add an optional source, and press Enter.'
       }
       maxWidthClass="max-w-[500px]"
+      footer={
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="btn-tactile min-h-[44px] rounded-[var(--radius-control)] border px-4 py-2 text-sm font-medium"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-strong)',
+              color: 'var(--text-primary)',
+            }}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            form="quick-add-money-form"
+            disabled={saving || isSelectedDateClosed}
+            className="btn-ink btn-primary-sheen btn-tactile min-h-[44px] px-4 py-2 text-sm font-semibold disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            {saving ? 'Saving…' : mode === 'expense' ? 'Save expense' : 'Save income'}
+          </button>
+        </div>
+      }
     >
-      <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
+      <form id="quick-add-money-form" ref={formRef} onSubmit={handleSubmit} className="space-y-4">
         {/* Amount (immediate focus, first in tab order) */}
         <div>
           <label htmlFor="quick-amount" className="block text-xs font-medium mb-1">
@@ -427,28 +451,6 @@ export function QuickAddModal({
             {error}
           </p>
         )}
-
-        <div className="flex items-center justify-end gap-2 pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="btn-tactile rounded-[var(--radius-control)] border px-3.5 py-2 text-sm font-medium"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-strong)',
-              color: 'var(--text-primary)',
-            }}
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={saving || isSelectedDateClosed}
-            className="btn-ink btn-primary-sheen btn-tactile px-4 py-2 text-sm font-semibold disabled:opacity-60 disabled:cursor-not-allowed"
-          >
-            {saving ? 'Saving…' : mode === 'expense' ? 'Save expense' : 'Save income'}
-          </button>
-        </div>
       </form>
     </Dialog>
   );

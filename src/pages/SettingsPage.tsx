@@ -1196,6 +1196,33 @@ export function SettingsPage() {
         title="Confirm backup restore"
         subtitle={pendingImport ? `File: ${pendingImport.fileName}` : undefined}
         maxWidthClass="max-w-[480px]"
+        footer={
+          pendingImport ? (
+            <div className="flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                autoFocus
+                disabled={importing}
+                onClick={() => setPendingImport(null)}
+                className="min-h-[44px] rounded-[var(--radius-control)] border px-3.5 py-2 text-xs font-medium"
+                style={{
+                  backgroundColor: 'var(--bg-subtle)',
+                  borderColor: 'var(--border-subtle)',
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={importing}
+                onClick={() => void handleConfirmImport()}
+                className="btn-ink btn-tactile min-h-[44px] px-4 py-2 text-xs font-semibold disabled:opacity-60"
+              >
+                {importing ? 'Restoring…' : 'Download safety copy & restore'}
+              </button>
+            </div>
+          ) : undefined
+        }
       >
         {pendingImport && (
           <div className="space-y-4">
@@ -1248,30 +1275,6 @@ export function SettingsPage() {
               }}
             >
               Importing replaces all current Nimbus data in this browser. A safety backup of your current data will download automatically before anything is replaced.
-            </div>
-
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                autoFocus
-                disabled={importing}
-                onClick={() => setPendingImport(null)}
-                className="rounded-lg border px-3.5 py-2 text-xs font-medium"
-                style={{
-                  backgroundColor: 'var(--bg-subtle)',
-                  borderColor: 'var(--border-subtle)',
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={importing}
-                onClick={() => void handleConfirmImport()}
-                className="btn-ink btn-tactile px-4 py-2 text-xs font-semibold disabled:opacity-60"
-              >
-                {importing ? 'Restoring…' : 'Download safety copy & restore'}
-              </button>
             </div>
           </div>
         )}

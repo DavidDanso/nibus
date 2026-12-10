@@ -534,7 +534,12 @@ export function DayDetailContent({
                     Quality: {goalDay.qualityMinutes ?? 0}m · Grade: {goalDay.learningGrade ?? goalDay.score}
                   </span>
                 </div>
-                <div className="overflow-x-auto">
+                <div
+                  className="responsive-entry-table"
+                  tabIndex={0}
+                  role="region"
+                  aria-label="Understanding log entries"
+                >
                   <table className="w-full text-left text-xs border-collapse">
                     <thead>
                       <tr className="border-b text-[11px]" style={{ borderColor: 'var(--border-subtle)', color: 'var(--text-muted)' }}>
@@ -549,27 +554,31 @@ export function DayDetailContent({
                         const effMeta = APP_CONFIG.understandingLog.ratings[entry.effectiveRating];
                         return (
                           <tr key={entry.id} style={{ borderColor: 'var(--border-subtle)' }}>
-                            <td className="px-3 py-2 align-top">
-                              <div className="font-medium">{entry.topic}</div>
+                            <td className="px-3 py-2 align-top" data-primary="true" data-label="Topic">
+                              <div className="font-medium break-words" style={{ overflowWrap: 'anywhere' }}>
+                                {entry.topic}
+                              </div>
                               <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                                 {entry.skillTag}
                               </div>
                             </td>
-                            <td className="px-2.5 py-2 align-top">
-                              <div className="font-mono-num font-semibold">
-                                {entry.effectiveRating}/5 {effMeta.word}
-                                {entry.effectiveRating !== entry.rating ? ` (from ${entry.rating})` : ''}
-                              </div>
-                              {entry.downgradeReason && (
-                                <div className="text-[10px]" style={{ color: 'var(--amber-text)' }}>
-                                  {entry.downgradeReason}
+                            <td className="px-2.5 py-2 align-top" data-label="Rating">
+                              <div className="min-w-0">
+                                <div className="font-mono-num font-semibold">
+                                  {entry.effectiveRating}/5 {effMeta.word}
+                                  {entry.effectiveRating !== entry.rating ? ` (from ${entry.rating})` : ''}
                                 </div>
-                              )}
+                                {entry.downgradeReason && (
+                                  <div className="text-[10px] break-words" style={{ color: 'var(--amber-text)' }}>
+                                    {entry.downgradeReason}
+                                  </div>
+                                )}
+                              </div>
                             </td>
-                            <td className="px-2.5 py-2 align-top text-right font-mono-num">
+                            <td className="px-2.5 py-2 align-top text-right font-mono-num whitespace-nowrap" data-label="Time">
                               {entry.minutes}m
                             </td>
-                            <td className="px-3 py-2 align-top text-right font-mono-num font-semibold">
+                            <td className="px-3 py-2 align-top text-right font-mono-num font-semibold whitespace-nowrap" data-label="Quality">
                               {entry.qualityMinutes}m
                             </td>
                           </tr>

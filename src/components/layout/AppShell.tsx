@@ -344,12 +344,15 @@ export function AppShell({
         </div>
       </aside>
 
-      {/* Mobile / Tablet Top Header */}
+      {/* Mobile / Tablet Top Header (safe-area aware) */}
       <header
-        className="sticky top-0 z-30 flex h-14 items-center justify-between border-b px-4 lg:hidden"
+        className="sticky top-0 z-30 flex min-h-14 items-center justify-between border-b lg:hidden"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',
+          paddingTop: 'env(safe-area-inset-top, 0px)',
+          paddingLeft: 'max(1rem, env(safe-area-inset-left, 0px))',
+          paddingRight: 'max(1rem, env(safe-area-inset-right, 0px))',
         }}
       >
         <div className="flex items-center gap-2.5">
@@ -403,8 +406,13 @@ export function AppShell({
         </div>
       </header>
 
-      {/* Floating non-layout-shifting toast stack (zero CLS) */}
-      <div className="pointer-events-none fixed right-4 top-4 z-40 flex w-[min(420px,calc(100vw-2rem))] flex-col gap-2.5 lg:right-6 lg:top-6">
+      {/* Floating non-layout-shifting toast stack (zero CLS, never covers mobile header or bottom nav) */}
+      <div
+        className="pointer-events-none fixed left-4 right-4 z-40 flex flex-col gap-2.5 sm:left-auto sm:w-[min(420px,calc(100vw-2rem))] lg:right-6"
+        style={{
+          top: 'calc(4rem + env(safe-area-inset-top, 0px))',
+        }}
+      >
         <AnimatePresence initial={false}>
           {milestoneBanner && (
             <motion.div
@@ -474,7 +482,7 @@ export function AppShell({
                 boxShadow: 'var(--shadow-md)',
               }}
             >
-              <span>{bannerObj.message}</span>
+              <span className="min-w-0 flex-1 break-words">{bannerObj.message}</span>
               <div className="flex items-center gap-2.5 shrink-0">
                 {bannerObj.actionLabel && bannerObj.onAction && (
                   <button
@@ -505,7 +513,11 @@ export function AppShell({
       </div>
 
       {/* Main Content */}
-      <main id="main-content" tabIndex={-1} className="flex-1 min-w-0 pb-20 lg:pb-10 outline-none">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 min-w-0 pb-[calc(5.25rem+env(safe-area-inset-bottom,0px))] lg:pb-10 outline-none"
+      >
         <div className="mx-auto w-full max-w-[1160px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           {useFallbackRouteMotion ? (
             <AnimatePresence mode="wait" initial={false}>
@@ -525,31 +537,35 @@ export function AppShell({
         </div>
       </main>
 
-      {/* Mobile / Tablet Bottom Navigation Bar */}
+      {/* Mobile / Tablet Bottom Navigation Bar (safe-area aware, >= 44px targets) */}
       <nav
         aria-label="Mobile"
+        data-testid="mobile-bottom-nav"
         className="fixed inset-x-0 bottom-0 z-30 border-t lg:hidden"
         style={{
           backgroundColor: 'var(--bg-surface)',
           borderColor: 'var(--border-subtle)',
+          paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+          paddingLeft: 'env(safe-area-inset-left, 0px)',
+          paddingRight: 'env(safe-area-inset-right, 0px)',
         }}
       >
         <ul className="grid grid-cols-5">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             return (
-              <li key={item.to}>
+              <li key={item.to} className="min-w-0">
                 <NavLink
                   to={item.to}
                   end={item.end}
                   onClick={handleNavClick(item.to)}
-                  className="flex min-h-[52px] flex-col items-center justify-center gap-1 py-2 text-[11px] font-medium"
+                  className="flex min-h-[52px] min-w-[44px] w-full flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-medium"
                   style={({ isActive }) => ({
                     color: isActive ? 'var(--accent-text)' : 'var(--text-muted)',
                   })}
                 >
-                  <Icon className="h-4 w-4" aria-hidden="true" />
-                  <span>{item.label}</span>
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate max-w-full">{item.label}</span>
                 </NavLink>
               </li>
             );

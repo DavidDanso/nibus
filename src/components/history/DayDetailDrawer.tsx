@@ -76,26 +76,20 @@ export function DayDetailDrawer({
     <dialog
       ref={dialogRef}
       aria-labelledby={titleId}
+      data-testid="day-detail-drawer"
       {...({ closedby: 'any' } as Record<string, string>)}
-      className="m-0 mt-auto max-w-none w-full lg:mt-0 lg:ml-auto lg:h-dvh lg:max-h-dvh lg:w-[500px] p-0 bg-transparent"
+      className="nimbus-drawer"
     >
-      <div
-        className="flex flex-col max-h-[88dvh] lg:h-dvh lg:max-h-dvh rounded-t-[var(--radius-dialog)] lg:rounded-none lg:rounded-l-[var(--radius-dialog)] border-t lg:border-t-0 lg:border-l overflow-hidden"
-        style={{
-          backgroundColor: 'var(--bg-elevated)',
-          borderColor: 'var(--border-subtle)',
-          boxShadow: 'var(--shadow-modal)',
-        }}
-      >
+      <div className="nimbus-dialog-surface lg:rounded-none lg:rounded-l-[var(--radius-dialog)] lg:border-y-0 lg:border-r-0">
         <div
-          className="flex items-start justify-between gap-3 border-b px-5 py-4 shrink-0"
+          className="flex shrink-0 items-start justify-between gap-3 border-b px-4 py-3 sm:px-5 sm:py-4"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
-          <div>
-            <h1 id={titleId} className="text-base font-semibold tracking-tight">
+          <div className="min-w-0 flex-1">
+            <h1 id={titleId} className="nimbus-dialog-title font-semibold tracking-tight break-words">
               {date ? formatDisplayDate(date) : 'Day details'}
             </h1>
-            <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+            <p className="text-xs mt-0.5 break-words" style={{ color: 'var(--text-muted)' }}>
               {subtitle}
             </p>
           </div>
@@ -103,7 +97,7 @@ export function DayDetailDrawer({
             type="button"
             onClick={() => dialogRef.current?.close()}
             aria-label="Close day detail panel"
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-control)] border"
+            className="btn-tactile inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] border"
             style={{
               backgroundColor: 'var(--bg-subtle)',
               borderColor: 'var(--border-subtle)',
@@ -114,7 +108,7 @@ export function DayDetailDrawer({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
+        <div className="scroll-shadow-y flex-1 min-h-0 px-4 py-4 sm:px-5">{children}</div>
       </div>
     </dialog>
   );

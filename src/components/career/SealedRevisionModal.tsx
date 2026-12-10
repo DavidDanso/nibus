@@ -99,8 +99,33 @@ export function SealedRevisionModal({
       title="Sealed day adjustment"
       subtitle="Ratings and minutes can only be lowered, or entries removed. Raising a rating happens via a later re-rate."
       maxWidthClass="max-w-[600px]"
+      footer={
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[44px] rounded-[var(--radius-control)] border px-4 py-2 text-xs font-medium"
+            style={{
+              backgroundColor: 'var(--bg-surface)',
+              borderColor: 'var(--border-subtle)',
+              color: 'var(--text-secondary)',
+            }}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={saving || !validation.ok || draftEntries.length === 0}
+            onClick={handleSave}
+            data-testid="save-sealed-revision"
+            className="btn-ink btn-tactile min-h-[44px] px-4 py-2 text-xs font-semibold disabled:opacity-50"
+          >
+            {saving ? 'Updating…' : 'Save lower revision'}
+          </button>
+        </div>
+      }
     >
-      <div className="space-y-4 max-h-[72vh] overflow-y-auto pr-1" data-testid="sealed-revision-modal">
+      <div className="space-y-4" data-testid="sealed-revision-modal">
         <div
           className="flex items-start gap-2 rounded-[var(--radius-control)] border px-3 py-2.5 text-xs"
           style={{
@@ -131,8 +156,10 @@ export function SealedRevisionModal({
                 }}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="text-xs font-semibold">{entry.topic}</div>
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-semibold break-words" style={{ overflowWrap: 'anywhere' }}>
+                      {entry.topic}
+                    </div>
                     <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                       {entry.skillTag} · Saved at {maxRating}/5, {maxMinutes}m
                     </div>
@@ -142,14 +169,14 @@ export function SealedRevisionModal({
                     disabled={draftEntries.length <= 1}
                     onClick={() => removeEntry(entry.id)}
                     aria-label={`Remove ${entry.topic}`}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-[var(--radius-control)] border disabled:opacity-40"
+                    className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[var(--radius-control)] border disabled:opacity-40"
                     style={{
                       backgroundColor: 'var(--bg-canvas)',
                       borderColor: 'var(--border-subtle)',
                       color: 'var(--text-muted)',
                     }}
                   >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
                   </button>
                 </div>
 
@@ -180,7 +207,7 @@ export function SealedRevisionModal({
                                   : entry.unclearText,
                             });
                           }}
-                          className="min-h-[40px] rounded-[var(--radius-control)] border px-2 py-1 text-xs font-mono-num font-semibold disabled:opacity-35 disabled:cursor-not-allowed"
+                          className="min-h-[44px] rounded-[var(--radius-control)] border px-2 py-1 text-xs font-mono-num font-semibold disabled:opacity-35 disabled:cursor-not-allowed"
                           style={{
                             backgroundColor: selected ? 'var(--accent-soft)' : 'var(--bg-canvas)',
                             borderColor: selected ? 'var(--accent-solid)' : 'var(--border-subtle)',
@@ -231,30 +258,6 @@ export function SealedRevisionModal({
             {error}
           </p>
         )}
-
-        <div className="flex items-center justify-end gap-2 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-[44px] rounded-[var(--radius-control)] border px-4 py-2 text-xs font-medium"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-              color: 'var(--text-secondary)',
-            }}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            disabled={saving || !validation.ok || draftEntries.length === 0}
-            onClick={handleSave}
-            data-testid="save-sealed-revision"
-            className="btn-ink btn-tactile min-h-[44px] px-4 py-2 text-xs font-semibold disabled:opacity-50"
-          >
-            {saving ? 'Updating…' : 'Save lower revision'}
-          </button>
-        </div>
       </div>
     </Dialog>
   );

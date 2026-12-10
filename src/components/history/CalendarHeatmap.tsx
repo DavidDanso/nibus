@@ -406,38 +406,45 @@ export function WeekHeatmapStrip({
   return (
     <div className="space-y-3">
       <div
-        key={`${feature}-week-${dates[0]}`}
-        className="grid grid-cols-7 gap-1.5 sm:gap-2"
+        tabIndex={0}
+        role="region"
+        aria-label={`${feature === 'money' ? 'Money' : 'Career'} week calendar heatmap`}
+        className="overflow-x-auto overscroll-x-contain p-1 -m-1"
       >
-        {WEEKDAY_LABELS.map((wd) => (
-          <div
-            key={wd}
-            className="text-center text-[11px] font-medium"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            {wd}
-          </div>
-        ))}
-        {dates.map((d, idx) => (
-          <DayCellButton
-            key={d}
-            date={d}
-            index={idx}
-            totalCells={dates.length}
-            feature={feature}
-            moneyDay={moneyDayMap.get(d)}
-            goalDay={goalDayMap.get(d)}
-            selected={selectedDate === d}
-            isToday={d === today}
-            now={now}
-            cutoffTime={cutoffTime}
-            tabIndex={d === focusableDate ? 0 : -1}
-            ringGroupId="heatmap-selected-week"
-            registerRef={registerRef}
-            onSelect={onSelectDate}
-            onMoveFocus={focusDate}
-          />
-        ))}
+        <div
+          key={`${feature}-week-${dates[0]}`}
+          className="grid grid-cols-7 gap-1 sm:gap-2 min-w-[296px]"
+        >
+          {WEEKDAY_LABELS.map((wd) => (
+            <div
+              key={wd}
+              className="text-center text-[11px] font-medium"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              {wd}
+            </div>
+          ))}
+          {dates.map((d, idx) => (
+            <DayCellButton
+              key={d}
+              date={d}
+              index={idx}
+              totalCells={dates.length}
+              feature={feature}
+              moneyDay={moneyDayMap.get(d)}
+              goalDay={goalDayMap.get(d)}
+              selected={selectedDate === d}
+              isToday={d === today}
+              now={now}
+              cutoffTime={cutoffTime}
+              tabIndex={d === focusableDate ? 0 : -1}
+              ringGroupId="heatmap-selected-week"
+              registerRef={registerRef}
+              onSelect={onSelectDate}
+              onMoveFocus={focusDate}
+            />
+          ))}
+        </div>
       </div>
       <HeatmapLegend feature={feature} />
     </div>
@@ -475,58 +482,65 @@ export function MonthCalendarHeatmap({
 
   return (
     <div className="space-y-3">
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.div
-          key={`${feature}-${grid.monthKey}`}
-          initial={
-            animateSlide
-              ? { opacity: 0, x: slideDirection * 18 }
-              : false
-          }
-          animate={{ opacity: 1, x: 0 }}
-          exit={
-            animateSlide
-              ? { opacity: 0, x: -slideDirection * 18 }
-              : undefined
-          }
-          transition={{ duration: MOTION_DURATIONS.fast, ease: MOTION_EASINGS.out }}
-          className="grid grid-cols-7 gap-1.5 sm:gap-2"
-        >
-          {WEEKDAY_LABELS.map((wd) => (
-            <div
-              key={wd}
-              className="text-center text-[11px] font-medium pb-0.5"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              {wd}
-            </div>
-          ))}
-          {grid.cells.map((cell, idx) =>
-            cell === null ? (
-              <div key={`blank-${idx}`} aria-hidden="true" />
-            ) : (
-              <DayCellButton
-                key={cell}
-                date={cell}
-                index={idx}
-                totalCells={grid.cells.length}
-                feature={feature}
-                moneyDay={moneyDayMap.get(cell)}
-                goalDay={goalDayMap.get(cell)}
-                selected={selectedDate === cell}
-                isToday={cell === today}
-                now={now}
-                cutoffTime={cutoffTime}
-                tabIndex={cell === focusableDate ? 0 : -1}
-                ringGroupId="heatmap-selected-month"
-                registerRef={registerRef}
-                onSelect={onSelectDate}
-                onMoveFocus={focusDate}
-              />
-            )
-          )}
-        </motion.div>
-      </AnimatePresence>
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label={`${feature === 'money' ? 'Money' : 'Career'} month calendar heatmap`}
+        className="overflow-x-auto overscroll-x-contain p-1 -m-1"
+      >
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={`${feature}-${grid.monthKey}`}
+            initial={
+              animateSlide
+                ? { opacity: 0, x: slideDirection * 18 }
+                : false
+            }
+            animate={{ opacity: 1, x: 0 }}
+            exit={
+              animateSlide
+                ? { opacity: 0, x: -slideDirection * 18 }
+                : undefined
+            }
+            transition={{ duration: MOTION_DURATIONS.fast, ease: MOTION_EASINGS.out }}
+            className="grid grid-cols-7 gap-1 sm:gap-2 min-w-[296px]"
+          >
+            {WEEKDAY_LABELS.map((wd) => (
+              <div
+                key={wd}
+                className="text-center text-[11px] font-medium pb-0.5"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                {wd}
+              </div>
+            ))}
+            {grid.cells.map((cell, idx) =>
+              cell === null ? (
+                <div key={`blank-${idx}`} aria-hidden="true" />
+              ) : (
+                <DayCellButton
+                  key={cell}
+                  date={cell}
+                  index={idx}
+                  totalCells={grid.cells.length}
+                  feature={feature}
+                  moneyDay={moneyDayMap.get(cell)}
+                  goalDay={goalDayMap.get(cell)}
+                  selected={selectedDate === cell}
+                  isToday={cell === today}
+                  now={now}
+                  cutoffTime={cutoffTime}
+                  tabIndex={cell === focusableDate ? 0 : -1}
+                  ringGroupId="heatmap-selected-month"
+                  registerRef={registerRef}
+                  onSelect={onSelectDate}
+                  onMoveFocus={focusDate}
+                />
+              )
+            )}
+          </motion.div>
+        </AnimatePresence>
+      </div>
       <HeatmapLegend feature={feature} />
     </div>
   );

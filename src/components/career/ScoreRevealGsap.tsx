@@ -983,7 +983,12 @@ export function ScoreRevealGsap({
                 </span>
               </div>
 
-              <div className="overflow-x-auto">
+              <div
+                className="responsive-entry-table"
+                tabIndex={0}
+                role="region"
+                aria-label="Rated topics breakdown"
+              >
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr
@@ -1008,42 +1013,46 @@ export function ScoreRevealGsap({
                       const downgraded = entry.effectiveRating !== entry.rating;
                       return (
                         <tr key={entry.id} style={{ borderColor: 'var(--border-subtle)' }}>
-                          <td className="px-3.5 py-2.5 align-top">
-                            <div className="font-semibold">{entry.topic}</div>
+                          <td className="px-3.5 py-2.5 align-top" data-primary="true" data-label="Topic">
+                            <div className="font-semibold break-words" style={{ overflowWrap: 'anywhere' }}>
+                              {entry.topic}
+                            </div>
                             <div className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
                               {entry.skillTag}
                             </div>
                           </td>
-                          <td className="px-3 py-2.5 align-top font-mono-num whitespace-nowrap">
+                          <td className="px-3 py-2.5 align-top font-mono-num whitespace-nowrap" data-label="Picked">
                             {entry.rating} · {pickedMeta.word}
                           </td>
-                          <td className="px-3 py-2.5 align-top">
-                            <div
-                              className="font-mono-num font-semibold whitespace-nowrap"
-                              style={{
-                                color:
-                                  entry.effectiveRating >= 4
-                                    ? 'var(--emerald-text)'
-                                    : entry.effectiveRating <= 2
-                                      ? 'var(--crimson-text)'
-                                      : 'var(--amber-text)',
-                              }}
-                            >
-                              {entry.effectiveRating} · {effMeta.word}
-                            </div>
-                            {downgraded && entry.downgradeReason && (
-                              <div className="mt-0.5 text-[11px]" style={{ color: 'var(--amber-text)' }}>
-                                {entry.downgradeReason}
+                          <td className="px-3 py-2.5 align-top" data-label="Effective">
+                            <div className="min-w-0">
+                              <div
+                                className="font-mono-num font-semibold whitespace-nowrap"
+                                style={{
+                                  color:
+                                    entry.effectiveRating >= 4
+                                      ? 'var(--emerald-text)'
+                                      : entry.effectiveRating <= 2
+                                        ? 'var(--crimson-text)'
+                                        : 'var(--amber-text)',
+                                }}
+                              >
+                                {entry.effectiveRating} · {effMeta.word}
                               </div>
-                            )}
+                              {downgraded && entry.downgradeReason && (
+                                <div className="mt-0.5 text-[11px] break-words" style={{ color: 'var(--amber-text)' }}>
+                                  {entry.downgradeReason}
+                                </div>
+                              )}
+                            </div>
                           </td>
-                          <td className="px-3 py-2.5 align-top text-right font-mono-num whitespace-nowrap">
+                          <td className="px-3 py-2.5 align-top text-right font-mono-num whitespace-nowrap" data-label="Share">
                             {entry.countedSharePercent}%
                           </td>
-                          <td className="px-3 py-2.5 align-top text-right font-mono-num whitespace-nowrap">
+                          <td className="px-3 py-2.5 align-top text-right font-mono-num whitespace-nowrap" data-label="Time">
                             {entry.minutes}m
                           </td>
-                          <td className="px-3.5 py-2.5 align-top text-right font-mono-num font-semibold whitespace-nowrap">
+                          <td className="px-3.5 py-2.5 align-top text-right font-mono-num font-semibold whitespace-nowrap" data-label="Quality">
                             {entry.qualityMinutes}m
                           </td>
                         </tr>

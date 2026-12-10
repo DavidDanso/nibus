@@ -126,7 +126,7 @@ export function LearningPanel({
         </div>
 
         <div
-          className="inline-flex flex-wrap rounded-[var(--radius-control)] border p-1 self-start"
+          className="flex max-w-full overflow-x-auto overscroll-x-contain rounded-[var(--radius-control)] border p-1 self-start"
           style={{
             backgroundColor: 'var(--bg-subtle)',
             borderColor: 'var(--border-subtle)',
@@ -145,14 +145,14 @@ export function LearningPanel({
                 aria-selected={active}
                 data-testid={`learning-tab-${t.id}`}
                 onClick={() => setTab(t.id)}
-                className="compact-target inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors"
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors"
                 style={{
                   backgroundColor: active ? 'var(--bg-surface)' : 'transparent',
                   color: active ? 'var(--text-primary)' : 'var(--text-muted)',
                   boxShadow: active ? 'var(--shadow-card)' : 'none',
                 }}
               >
-                <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>{t.label}</span>
                 <span className="font-mono-num text-[11px] opacity-80">({t.count})</span>
               </button>
