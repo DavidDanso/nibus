@@ -1,6 +1,10 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
+import {
+  buildServiceWorkerSource,
+  selectPrecacheAssetUrls,
+} from './src/utils/sw-builder.ts';
 
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -11,8 +15,27 @@ const SECURITY_HEADERS = {
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
 };
 
+function nimbusOfflineServiceWorkerPlugin(): Plugin {
+  return {
+    name: 'nimbus-offline-sw',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const emittedAssetPaths = Object.keys(bundle)
+        .filter((fileName) => fileName.startsWith('assets/'))
+        .map((fileName) => `/${fileName}`);
+      const precacheUrls = selectPrecacheAssetUrls(emittedAssetPaths);
+      const { source } = buildServiceWorkerSource(precacheUrls);
+      this.emitFile({
+        type: 'asset',
+        fileName: 'sw.js',
+        source,
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), nimbusOfflineServiceWorkerPlugin()],
   server: {
     port: 5173,
     strictPort: true,

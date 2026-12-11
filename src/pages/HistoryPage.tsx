@@ -124,11 +124,6 @@ export function HistoryPage({
     });
   }, []);
 
-  const settings = useLiveQuery(() => db.settings.get('default'));
-  const categories = useLiveQuery(() => db.categories.toArray()) ?? [];
-  const goals = useLiveQuery(() => db.goals.toArray()) ?? [];
-  const openQuestions = useLiveQuery(() => db.openQuestions.toArray()) ?? [];
-
   const periodRange = useMemo(
     () => getPeriodDateRange(period, anchorDate),
     [period, anchorDate]
@@ -143,30 +138,56 @@ export function HistoryPage({
     return { start: periodRange.start, end: periodRange.end };
   }, [period, anchorDate, periodRange.start, periodRange.end]);
 
-  const moneyDays =
-    useLiveQuery(
-      () => queryMoneyDaysInRange(fetchRange.start, fetchRange.end),
-      [fetchRange.start, fetchRange.end]
-    ) ?? [];
+  // Single atomic live query prevents cascading re-renders across period/tab switches
+  const historyData = useLiveQuery(async () => {
+    const [
+      settings,
+      categories,
+      goals,
+      openQuestions,
+      moneyDays,
+      goalDays,
+      allBudgets,
+      savedPeriodAdvice,
+    ] = await Promise.all([
+      db.settings.get('default'),
+      db.categories.toArray(),
+      db.goals.toArray(),
+      db.openQuestions.toArray(),
+      queryMoneyDaysInRange(fetchRange.start, fetchRange.end),
+      queryGoalDaysInRange(fetchRange.start, fetchRange.end),
+      queryAllBudgets(),
+      period === 'day'
+        ? Promise.resolve(undefined)
+        : queryPeriodAdviceById(feature, period, periodRange.periodKey),
+    ]);
+    return {
+      settings,
+      categories,
+      goals,
+      openQuestions,
+      moneyDays,
+      goalDays,
+      allBudgets,
+      savedPeriodAdvice,
+    };
+  }, [fetchRange.start, fetchRange.end, feature, period, periodRange.periodKey]);
 
-  const goalDays =
-    useLiveQuery(
-      () => queryGoalDaysInRange(fetchRange.start, fetchRange.end),
-      [fetchRange.start, fetchRange.end]
-    ) ?? [];
+  const settings = historyData?.settings;
+  const categories = useMemo(() => historyData?.categories ?? [], [historyData?.categories]);
+  const goals = useMemo(() => historyData?.goals ?? [], [historyData?.goals]);
+  const openQuestions = useMemo(
+    () => historyData?.openQuestions ?? [],
+    [historyData?.openQuestions]
+  );
+  const moneyDays = useMemo(() => historyData?.moneyDays ?? [], [historyData?.moneyDays]);
+  const goalDays = useMemo(() => historyData?.goalDays ?? [], [historyData?.goalDays]);
+  const allBudgets = useMemo(() => historyData?.allBudgets ?? [], [historyData?.allBudgets]);
+  const savedPeriodAdvice = historyData?.savedPeriodAdvice;
 
-  const allBudgets = useLiveQuery(() => queryAllBudgets(), []) ?? [];
   const budgetMap = useMemo(
     () => new Map(allBudgets.map((b) => [b.id, b])),
     [allBudgets]
-  );
-
-  const savedPeriodAdvice = useLiveQuery(
-    () =>
-      period === 'day'
-        ? undefined
-        : queryPeriodAdviceById(feature, period, periodRange.periodKey),
-    [feature, period, periodRange.periodKey]
   );
 
   const moneyDayMap = useMemo(

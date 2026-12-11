@@ -78,16 +78,6 @@ export function MoneyPage({
   const [anchorDate, setAnchorDate] = useState(today);
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>('all');
 
-  const settings = useLiveQuery(() => db.settings.get('default'));
-  const categories = useLiveQuery(() => db.categories.toArray());
-  const allDays = useLiveQuery(() => db.moneyDays.toArray());
-  const allBudgets = useLiveQuery(() => db.budgets.toArray());
-
-  const budgetMap = useMemo(
-    () => new Map((allBudgets ?? []).map((b) => [b.id, b])),
-    [allBudgets]
-  );
-
   const activePeriodKey =
     period === 'week'
       ? getIsoWeekKey(anchorDate)
@@ -97,12 +87,30 @@ export function MoneyPage({
           ? getYearKey(anchorDate)
           : null;
 
-  const activePeriodAdvice = useLiveQuery(
-    () =>
-      activePeriodKey
-        ? db.periodAdvice.get(`money:${period}:${activePeriodKey}`)
-        : undefined,
-    [period, activePeriodKey]
+  // Single atomic live query prevents cascading re-renders on multi-table writes
+  const moneyData = useLiveQuery(async () => {
+    const [settings, categories, allDays, allBudgets, activePeriodAdvice] =
+      await Promise.all([
+        db.settings.get('default'),
+        db.categories.toArray(),
+        db.moneyDays.toArray(),
+        db.budgets.toArray(),
+        activePeriodKey
+          ? db.periodAdvice.get(`money:${period}:${activePeriodKey}`)
+          : Promise.resolve(undefined),
+      ]);
+    return { settings, categories, allDays, allBudgets, activePeriodAdvice };
+  }, [period, activePeriodKey]);
+
+  const settings = moneyData?.settings;
+  const categories = moneyData?.categories;
+  const allDays = moneyData?.allDays;
+  const allBudgets = moneyData?.allBudgets;
+  const activePeriodAdvice = moneyData?.activePeriodAdvice;
+
+  const budgetMap = useMemo(
+    () => new Map((allBudgets ?? []).map((b) => [b.id, b])),
+    [allBudgets]
   );
 
   const categoryMap = useMemo(

@@ -73,15 +73,43 @@ export function CareerPage({
   const { today, now, cutoffTime } = useClock();
   const [selectedDate, setSelectedDate] = useState(today);
 
-  const settings = useLiveQuery(() => db.settings.get('default'));
-  const goals = useLiveQuery(() => db.goals.toArray());
-  const allGoalDays = useLiveQuery(() => db.goalDays.toArray());
-  const allOpenQuestions = useLiveQuery(() => db.openQuestions.toArray());
-  const allReRates = useLiveQuery(() => db.reRates.toArray());
-  const allPipelineLogs = useLiveQuery(() => db.pipelineLogs.toArray());
-  const careerPeriodAdvices = useLiveQuery(() =>
-    db.periodAdvice.where('feature').equals('career').toArray()
-  );
+  // Single atomic live query prevents cascading re-renders on multi-table saves
+  const careerData = useLiveQuery(async () => {
+    const [
+      settings,
+      goals,
+      allGoalDays,
+      allOpenQuestions,
+      allReRates,
+      allPipelineLogs,
+      careerPeriodAdvices,
+    ] = await Promise.all([
+      db.settings.get('default'),
+      db.goals.toArray(),
+      db.goalDays.toArray(),
+      db.openQuestions.toArray(),
+      db.reRates.toArray(),
+      db.pipelineLogs.toArray(),
+      db.periodAdvice.where('feature').equals('career').toArray(),
+    ]);
+    return {
+      settings,
+      goals,
+      allGoalDays,
+      allOpenQuestions,
+      allReRates,
+      allPipelineLogs,
+      careerPeriodAdvices,
+    };
+  }, []);
+
+  const settings = careerData?.settings;
+  const goals = careerData?.goals;
+  const allGoalDays = careerData?.allGoalDays;
+  const allOpenQuestions = careerData?.allOpenQuestions;
+  const allReRates = careerData?.allReRates;
+  const allPipelineLogs = careerData?.allPipelineLogs;
+  const careerPeriodAdvices = careerData?.careerPeriodAdvices;
   const [periodTab, setPeriodTab] = useState<'week' | 'month' | 'year'>('week');
   const [sealedRevisionOpen, setSealedRevisionOpen] = useState(false);
 

@@ -595,7 +595,7 @@ dialog.nimbus-palette[open] {
 .aurora-orb {
   position: absolute;
   border-radius: 9999px;
-  filter: blur(72px);
+  filter: blur(28px);
   pointer-events: none;
   transform: translate3d(0, 0, 0);
 }

@@ -44,7 +44,6 @@ export function AmbientAurora({ tone, resolvedTheme }: AmbientAuroraProps) {
   if (level !== 'full') return null;
 
   const [d1, d2, d3] = MOTION_DURATIONS.auroraLoopSeconds;
-  const playState = isTabHidden ? 'paused' : 'running';
   const alpha = resolvedTheme === 'dark' ? 0.14 : 0.1;
   const alphaSoft = resolvedTheme === 'dark' ? 0.11 : 0.08;
 
@@ -53,9 +52,11 @@ export function AmbientAurora({ tone, resolvedTheme }: AmbientAuroraProps) {
       aria-hidden="true"
       data-aurora-tone={tone}
       className="pointer-events-none fixed inset-0 -z-10 overflow-hidden select-none"
+      style={{ contain: 'strict' }}
     >
       {TONES.map((layerTone) => {
         const active = layerTone === tone;
+        const layerPlayState = active && !isTabHidden ? 'running' : 'paused';
         const [c1, c2, c3] = TONE_RGB[resolvedTheme][layerTone];
         return (
           <div
@@ -69,25 +70,25 @@ export function AmbientAurora({ tone, resolvedTheme }: AmbientAuroraProps) {
             <div
               className="aurora-orb aurora-orb-1"
               style={{
-                background: `radial-gradient(circle, rgba(${c1}, ${alpha}) 0%, rgba(${c1}, 0) 70%)`,
+                background: `radial-gradient(circle, rgba(${c1}, ${alpha}) 0%, rgba(${c1}, ${(alpha * 0.45).toFixed(3)}) 38%, rgba(${c1}, 0) 72%)`,
                 animationDuration: `${d1}s`,
-                animationPlayState: playState,
+                animationPlayState: layerPlayState,
               }}
             />
             <div
               className="aurora-orb aurora-orb-2"
               style={{
-                background: `radial-gradient(circle, rgba(${c2}, ${alphaSoft}) 0%, rgba(${c2}, 0) 70%)`,
+                background: `radial-gradient(circle, rgba(${c2}, ${alphaSoft}) 0%, rgba(${c2}, ${(alphaSoft * 0.45).toFixed(3)}) 38%, rgba(${c2}, 0) 72%)`,
                 animationDuration: `${d2}s`,
-                animationPlayState: playState,
+                animationPlayState: layerPlayState,
               }}
             />
             <div
               className="aurora-orb aurora-orb-3"
               style={{
-                background: `radial-gradient(circle, rgba(${c3}, ${alphaSoft}) 0%, rgba(${c3}, 0) 70%)`,
+                background: `radial-gradient(circle, rgba(${c3}, ${alphaSoft}) 0%, rgba(${c3}, ${(alphaSoft * 0.45).toFixed(3)}) 38%, rgba(${c3}, 0) 72%)`,
                 animationDuration: `${d3}s`,
-                animationPlayState: playState,
+                animationPlayState: layerPlayState,
               }}
             />
           </div>

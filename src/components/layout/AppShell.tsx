@@ -14,9 +14,12 @@ import {
   Sun,
   Target,
   Wallet,
+  WifiOff,
 } from 'lucide-react';
 import { AmbientAurora } from './AmbientAurora';
 import { SidebarXpBar } from './SidebarXpBar';
+import { useOnlineStatus } from '../../utils/offline';
+import { prefetchRoute } from '../../utils/prefetch';
 import type { AmbientTone } from '../../motion/motion-logic';
 import { useMotionLevel } from '../../motion/MotionProvider';
 import { MOTION_DURATIONS, MOTION_EASINGS, MOTION_SPRINGS } from '../../motion/tokens';
@@ -85,6 +88,7 @@ export function AppShell({
   onDismissMilestone,
 }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(false);
+  const isOnline = useOnlineStatus();
   const location = useLocation();
   const navigate = useNavigate();
   const { level } = useMotionLevel();
@@ -203,6 +207,8 @@ export function AppShell({
                     to={item.to}
                     end={item.end}
                     onClick={handleNavClick(item.to)}
+                    onPointerEnter={() => prefetchRoute(item.to)}
+                    onFocus={() => prefetchRoute(item.to)}
                     title={collapsed ? item.label : undefined}
                     className={({ isActive }) =>
                       `relative flex items-center gap-2.5 rounded-[var(--radius-control)] px-2.5 py-2 text-sm font-medium transition-colors ${
@@ -282,6 +288,25 @@ export function AppShell({
           className="border-t p-2.5 space-y-1.5"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
+          {!isOnline && (
+            <div
+              role="status"
+              data-testid="offline-indicator"
+              title="Offline mode — all logs save locally on this device"
+              className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-medium ${
+                collapsed ? 'justify-center px-1.5' : ''
+              }`}
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <WifiOff className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--emerald-text)' }} aria-hidden="true" />
+              {!collapsed && <span className="truncate">Offline · Local</span>}
+            </div>
+          )}
+
           <SidebarXpBar collapsed={collapsed} />
 
           {collapsed && (
@@ -358,6 +383,21 @@ export function AppShell({
         <div className="flex items-center gap-2.5">
           <NimbusMark />
           <span className="text-sm font-semibold tracking-tight">Nimbus</span>
+          {!isOnline && (
+            <span
+              role="status"
+              data-testid="offline-indicator-mobile"
+              className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium"
+              style={{
+                backgroundColor: 'var(--bg-subtle)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <WifiOff className="h-3 w-3 shrink-0" style={{ color: 'var(--emerald-text)' }} aria-hidden="true" />
+              Offline
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-1.5">
           <button
@@ -556,6 +596,9 @@ export function AppShell({
                   to={item.to}
                   end={item.end}
                   onClick={handleNavClick(item.to)}
+                  onPointerEnter={() => prefetchRoute(item.to)}
+                  onTouchStart={() => prefetchRoute(item.to)}
+                  onFocus={() => prefetchRoute(item.to)}
                   className="flex min-h-[52px] min-w-[44px] w-full flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-medium"
                   style={({ isActive }) => ({
                     color: isActive ? 'var(--accent-text)' : 'var(--text-muted)',

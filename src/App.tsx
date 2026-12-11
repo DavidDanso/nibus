@@ -45,15 +45,26 @@ import { QuickAddModal, type QuickAddMode } from './components/money/QuickAddMod
 import { CloseDayModal } from './components/money/CloseDayModal';
 import { ErrorBoundary, StorageUnavailableScreen } from './components/ui/ErrorBoundary';
 import { PageSkeleton } from './components/ui/Skeleton';
+import {
+  loadCareerLogModal,
+  loadCareerPage,
+  loadCommandPalette,
+  loadDashboardPage,
+  loadHistoryPage,
+  loadMoneyPage,
+  loadOnboardingPage,
+  loadSettingsPage,
+  scheduleIdleAppWarmup,
+} from './utils/prefetch';
 
-const OnboardingPage = lazy(() => import('./pages/OnboardingPage'));
-const DashboardPage = lazy(() => import('./pages/DashboardPage'));
-const MoneyPage = lazy(() => import('./pages/MoneyPage'));
-const CareerPage = lazy(() => import('./pages/CareerPage'));
-const HistoryPage = lazy(() => import('./pages/HistoryPage'));
-const SettingsPage = lazy(() => import('./pages/SettingsPage'));
-const CommandPalette = lazy(() => import('./components/layout/CommandPalette'));
-const CareerLogModal = lazy(() => import('./components/career/CareerLogModal'));
+const OnboardingPage = lazy(loadOnboardingPage);
+const DashboardPage = lazy(loadDashboardPage);
+const MoneyPage = lazy(loadMoneyPage);
+const CareerPage = lazy(loadCareerPage);
+const HistoryPage = lazy(loadHistoryPage);
+const SettingsPage = lazy(loadSettingsPage);
+const CommandPalette = lazy(loadCommandPalette);
+const CareerLogModal = lazy(loadCareerLogModal);
 
 const ROUTE_TITLES: Record<string, string> = {
   '/': 'Dashboard | Nimbus',
@@ -81,6 +92,8 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
   const [statusBanner, setStatusBanner] = useState<string | StatusBannerConfig | null>(null);
   const prevTodayCareerStatusRef = useRef<{ date: string; status: CareerDayStatus } | null>(null);
   const cutoffToastShownDatesRef = useRef<Set<string>>(new Set());
+  const lastSyncedTodayRef = useRef<string | null>(null);
+  const celebrateProgressionRef = useRef<typeof celebrateProgression | null>(null);
   const [milestoneBanner, setMilestoneBanner] = useState<{
     title: string;
     subtitle: string;
@@ -233,15 +246,47 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
     [celebrateMilestones]
   );
 
-  // Sync ended-period advice and progression on app open and on midnight rollover
+  celebrateProgressionRef.current = celebrateProgression;
+
+  // Warm core route & modal chunks during browser idle time for 0ms navigation + offline readiness
   useEffect(() => {
     if (!isOnboarded) return;
-    void (async () => {
-      await syncEndedPeriodAdvice(today);
-      const prog = await syncProgression({ today });
-      celebrateProgression(prog);
-    })();
-  }, [isOnboarded, today, celebrateProgression]);
+    scheduleIdleAppWarmup();
+  }, [isOnboarded]);
+
+  // Sync ended-period advice and progression once per local calendar day during idle time
+  useEffect(() => {
+    if (!isOnboarded || lastSyncedTodayRef.current === today) return;
+    lastSyncedTodayRef.current = today;
+
+    let cancelled = false;
+    const runSync = () => {
+      void (async () => {
+        await syncEndedPeriodAdvice(today);
+        if (cancelled) return;
+        const prog = await syncProgression({ today });
+        if (cancelled) return;
+        celebrateProgressionRef.current?.(prog);
+      })();
+    };
+
+    const ric =
+      typeof window.requestIdleCallback === 'function'
+        ? window.requestIdleCallback.bind(window)
+        : null;
+    if (ric) {
+      const idleId = ric(runSync, { timeout: 1200 });
+      return () => {
+        cancelled = true;
+        window.cancelIdleCallback(idleId);
+      };
+    }
+    const timerId = globalThis.setTimeout(runSync, 250);
+    return () => {
+      cancelled = true;
+      globalThis.clearTimeout(timerId);
+    };
+  }, [isOnboarded, today]);
 
   const showToast = useCallback((msg: string | StatusBannerConfig) => {
     setStatusBanner(msg);
@@ -296,6 +341,14 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
   const openQuickExpense = useCallback(
     (date?: string) => {
       const target = date ?? today;
+      if (target === today && todaySnapshot !== undefined) {
+        if (todaySnapshot.mDay?.closed) {
+          showToast("Today's money day is closed and locked.");
+          return;
+        }
+        setQuickAddState({ open: true, mode: 'expense', date: target });
+        return;
+      }
       void db.moneyDays.get(target).then((day) => {
         if (day?.closed) {
           showToast(
@@ -306,12 +359,20 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
         setQuickAddState({ open: true, mode: 'expense', date: target });
       });
     },
-    [showToast, today]
+    [showToast, today, todaySnapshot]
   );
 
   const openQuickIncome = useCallback(
     (date?: string) => {
       const target = date ?? today;
+      if (target === today && todaySnapshot !== undefined) {
+        if (todaySnapshot.mDay?.closed) {
+          showToast("Today's money day is closed and locked.");
+          return;
+        }
+        setQuickAddState({ open: true, mode: 'income', date: target });
+        return;
+      }
       void db.moneyDays.get(target).then((day) => {
         if (day?.closed) {
           showToast(
@@ -322,12 +383,20 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
         setQuickAddState({ open: true, mode: 'income', date: target });
       });
     },
-    [showToast, today]
+    [showToast, today, todaySnapshot]
   );
 
   const openCloseDay = useCallback(
     (date?: string) => {
       const target = date ?? today;
+      if (target === today && todaySnapshot !== undefined) {
+        if (todaySnapshot.mDay?.closed) {
+          showToast("Today's money day is already closed and locked.");
+          return;
+        }
+        setCloseDayState({ open: true, date: target });
+        return;
+      }
       void db.moneyDays.get(target).then((day) => {
         if (day?.closed) {
           showToast(
@@ -338,7 +407,7 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
         setCloseDayState({ open: true, date: target });
       });
     },
-    [showToast, today]
+    [showToast, today, todaySnapshot]
   );
 
   const openCareerLog = useCallback(
@@ -349,6 +418,15 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
         return;
       }
       const target = date ?? today;
+      if (target === today && todaySnapshot !== undefined) {
+        if (todaySnapshot.gDay) {
+          showToast("Today's career day is closed and locked.");
+          return;
+        }
+        setCareerLogMounted(true);
+        setCareerLogState({ open: true, date: target });
+        return;
+      }
       void db.goalDays.get(target).then((day) => {
         if (day) {
           showToast(
@@ -360,7 +438,7 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
         setCareerLogState({ open: true, date: target });
       });
     },
-    [activeGoal, goToRoute, showToast, today]
+    [activeGoal, goToRoute, showToast, today, todaySnapshot]
   );
 
   const shortcutHandlers = useMemo(

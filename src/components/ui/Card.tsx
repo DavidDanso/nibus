@@ -22,12 +22,14 @@ export function Card({
 }: CardProps) {
   const { level, isCoarsePointer } = useMotionLevel();
   const cardRef = useRef<HTMLElement>(null);
+  const rectRef = useRef<DOMRect | null>(null);
   const rafRef = useRef<number | null>(null);
 
   const depthEnabled = interactive && level === 'full' && !isCoarsePointer;
 
   const handlePointerEnter = () => {
     if (!depthEnabled || !cardRef.current) return;
+    rectRef.current = cardRef.current.getBoundingClientRect();
     cardRef.current.style.willChange = 'transform';
   };
 
@@ -42,7 +44,8 @@ export function Card({
     }
 
     rafRef.current = requestAnimationFrame(() => {
-      const rect = el.getBoundingClientRect();
+      const rect = rectRef.current ?? el.getBoundingClientRect();
+      rectRef.current = rect;
       if (rect.width <= 0 || rect.height <= 0) return;
       const x = clientX - rect.left;
       const y = clientY - rect.top;
@@ -61,6 +64,7 @@ export function Card({
   };
 
   const handlePointerLeave = () => {
+    rectRef.current = null;
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
