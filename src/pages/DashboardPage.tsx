@@ -8,7 +8,6 @@ import {
   Flame,
   Lock,
   Minus,
-  Moon,
   PenLine,
   Plus,
   Target,
@@ -1018,16 +1017,14 @@ export function DashboardPage({
                 variant={
                   todayCareer?.result === 'green'
                     ? 'emerald'
-                    : todayCareer?.result === 'red'
+                    : todayCareer?.result === 'red' || todayCareerStatus === 'unlogged'
                       ? 'rose'
-                      : todayCareer?.result === 'rest'
-                        ? 'brand'
-                        : 'neutral'
+                      : 'neutral'
                 }
               >
                 {todayCareer
                   ? todayCareer.result === 'rest'
-                    ? 'Rest day'
+                    ? 'Red · 0'
                     : `${todayCareer.result === 'green' ? 'Emerald' : 'Crimson'} · ${todayCareer.score}`
                   : todayCareerStatus === 'open'
                     ? CUTOFF_COPY.openLabel
@@ -1138,59 +1135,56 @@ export function DashboardPage({
                   const status = dayStatus(d, now, activeGoal, allGoalDays, {
                     cutoffTime,
                   });
+                  // Match the Career page's binary pass/fail model:
+                  // green -> emerald, open (today before cutoff) -> open,
+                  // before goal start / outside -> neutral grey,
+                  // red or missed/unlogged inside goal range -> crimson red.
+                  const displayStatus =
+                    status === 'green'
+                      ? 'green'
+                      : status === 'open'
+                        ? 'open'
+                        : status === 'outside' || status === 'upcoming'
+                          ? 'outside'
+                          : 'red';
                   const shortDate = formatShortDate(d);
                   const ariaLabel =
-                    status === 'green'
-                      ? `${shortDate}, emerald day${entry ? `, score ${entry.score}` : ''}`
-                      : status === 'red'
-                        ? `${shortDate}, crimson day${entry ? `, score ${entry.score}` : ''}`
-                        : status === 'rest'
-                          ? `${shortDate}, rest day`
-                          : status === 'open'
-                            ? `${shortDate}, open`
-                            : status === 'outside'
-                              ? `${shortDate}, outside goal range`
-                              : `${shortDate}, not logged`;
+                    displayStatus === 'green'
+                      ? `${shortDate}, green day${entry ? `, score ${entry.score}` : ''}`
+                      : displayStatus === 'red'
+                        ? entry
+                          ? `${shortDate}, red day, score ${entry.score}`
+                          : `${shortDate}, missed red day`
+                        : displayStatus === 'open'
+                          ? `${shortDate}, open`
+                          : `${shortDate}, outside goal range`;
 
                   const badgeStyle =
-                    status === 'green'
+                    displayStatus === 'green'
                       ? {
                           backgroundColor: 'var(--emerald-soft)',
                           borderColor: 'var(--emerald-solid)',
                           color: 'var(--emerald-text)',
                         }
-                      : status === 'red'
+                      : displayStatus === 'red'
                         ? {
                             backgroundColor: 'var(--crimson-soft)',
                             borderColor: 'var(--crimson-solid)',
                             color: 'var(--crimson-text)',
                           }
-                        : status === 'rest'
+                        : displayStatus === 'open'
                           ? {
-                              backgroundColor:
-                                'color-mix(in srgb, var(--heatmap-periwinkle) 16%, var(--bg-surface))',
-                              borderColor: 'var(--heatmap-periwinkle)',
-                              color: 'var(--heatmap-periwinkle)',
+                              backgroundColor: 'var(--bg-surface)',
+                              borderColor: 'var(--accent-solid)',
+                              borderStyle: 'dashed' as const,
+                              color: 'var(--accent-text)',
                             }
-                          : status === 'open'
-                            ? {
-                                backgroundColor: 'var(--bg-surface)',
-                                borderColor: 'var(--accent-solid)',
-                                borderStyle: 'dashed' as const,
-                                color: 'var(--accent-text)',
-                              }
-                            : status === 'outside'
-                              ? {
-                                  backgroundColor: 'transparent',
-                                  borderColor: 'var(--border-subtle)',
-                                  color: 'var(--text-muted)',
-                                  opacity: 0.45,
-                                }
-                              : {
-                                  backgroundColor: 'var(--track-inactive)',
-                                  borderColor: 'var(--border-strong)',
-                                  color: 'var(--text-muted)',
-                                };
+                          : {
+                              backgroundColor: 'var(--track-inactive)',
+                              borderColor: 'var(--border-strong)',
+                              color: 'var(--text-muted)',
+                              opacity: 0.72,
+                            };
 
                   return (
                     <div
@@ -1199,7 +1193,7 @@ export function DashboardPage({
                       aria-label={ariaLabel}
                       title={ariaLabel}
                       data-testid={`dashboard-career-day-${d}`}
-                      data-status={status}
+                      data-status={displayStatus}
                       className="flex flex-col items-center rounded-[var(--radius-tile)] border py-1.5"
                       style={{
                         backgroundColor: 'var(--bg-canvas)',
@@ -1214,11 +1208,10 @@ export function DashboardPage({
                         style={badgeStyle}
                         aria-hidden="true"
                       >
-                        {status === 'green' && <Check className="h-2.5 w-2.5" />}
-                        {status === 'red' && <X className="h-2.5 w-2.5" />}
-                        {status === 'rest' && <Moon className="h-2.5 w-2.5" />}
-                        {status === 'unlogged' && <Minus className="h-2.5 w-2.5" />}
-                        {status === 'open' && (
+                        {displayStatus === 'green' && <Check className="h-2.5 w-2.5" />}
+                        {displayStatus === 'red' && <X className="h-2.5 w-2.5" />}
+                        {displayStatus === 'outside' && <Minus className="h-2.5 w-2.5" />}
+                        {displayStatus === 'open' && (
                           <span className="h-1.5 w-1.5 rounded-full bg-current" />
                         )}
                       </span>
