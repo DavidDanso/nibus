@@ -11,7 +11,6 @@ import {
   Lock,
   PenLine,
   Target,
-  TrendingUp,
   X,
 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
@@ -318,25 +317,6 @@ export function CareerPage({
                 {currentGoal.dailyTargetHours}h / day
               </strong>
             </span>
-            {progress.pace.passRatePercent !== null && (
-              <span className="inline-flex items-center gap-1">
-                <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
-                Pass rate:{' '}
-                <strong
-                  className="font-mono-num"
-                  style={{
-                    color:
-                      progress.pace.passRatePercent >= 75
-                        ? 'var(--emerald-text)'
-                        : progress.pace.passRatePercent >= 50
-                          ? 'var(--amber-text)'
-                          : 'var(--crimson-text)',
-                  }}
-                >
-                  {progress.pace.passRatePercent}%
-                </strong>
-              </span>
-            )}
           </div>
         </div>
 
@@ -700,7 +680,7 @@ export function CareerPage({
             </div>
             <div className="text-base font-semibold tracking-tight">Missed day — marked red</div>
             <p className="text-xs max-w-md mx-auto leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              {formatDateWithYear(selectedDate)} passed without a log, so it counts as a red on your Journey Bar. Past days stay locked — focus on earning today&apos;s green.
+              {formatDateWithYear(selectedDate)} passed without a log, so it counts as a red in your goal progress. Past days stay locked — focus on earning today&apos;s green.
             </p>
           </div>
           <div className="pt-1">

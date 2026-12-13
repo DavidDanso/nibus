@@ -4,8 +4,8 @@ import {
   AlertTriangle,
   Check,
   Flame,
+  Sparkles,
   TrendingDown,
-  TrendingUp,
   X,
 } from 'lucide-react';
 import { Card } from '../ui/Card';
@@ -150,19 +150,23 @@ export function JourneyBar({
 
   const groupByWeek = binaryTimeline.length > 14;
 
-  const paceChipVariant: 'emerald' | 'amber' | 'rose' =
+  const paceChipVariant: 'emerald' | 'amber' | 'rose' | 'brand' =
     pace.paceState === 'at_risk'
       ? 'rose'
       : pace.paceState === 'behind'
         ? 'amber'
-        : 'emerald';
+        : pace.paceState === 'on_track' && progress.greensCount === 0
+          ? 'brand'
+          : 'emerald';
 
   const paceBorderAccent =
     pace.paceState === 'at_risk'
       ? 'var(--crimson-solid)'
       : pace.paceState === 'behind'
         ? 'var(--amber-solid)'
-        : 'var(--emerald-solid)';
+        : pace.paceState === 'on_track' && progress.greensCount === 0
+          ? 'var(--accent-solid)'
+          : 'var(--emerald-solid)';
 
   const renderMarker = (marker: JourneyDayMarker) => {
     const binary = toBinaryStatus(marker);
@@ -243,15 +247,15 @@ export function JourneyBar({
 
   return (
     <Card className="space-y-4">
-      {/* Header Row: Title + Greens + Live Pace Chip + Days Left / Red Missed */}
+      {/* Header Row: Clear Goal Progress Title + Status Pill + Days Left / Missed */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h2 className="text-base font-semibold">Journey Bar</h2>
+          <h2 className="text-base font-semibold">Goal Progress</h2>
           <span
             className="font-mono-num text-sm font-semibold"
             style={{ color: 'var(--emerald-text)' }}
           >
-            <AnimatedNumber value={progress.greensCount} /> / {progress.greensNeeded} greens
+            <AnimatedNumber value={progress.greensCount} /> of {progress.greensNeeded} green days
           </span>
           <StatusChip variant={paceChipVariant} data-testid="journey-pace-chip">
             {pace.paceState === 'at_risk' ? (
@@ -261,7 +265,7 @@ export function JourneyBar({
             ) : pace.paceState === 'ahead' || pace.paceState === 'completed' ? (
               <Flame className="h-3 w-3" aria-hidden="true" />
             ) : (
-              <TrendingUp className="h-3 w-3" aria-hidden="true" />
+              <Sparkles className="h-3 w-3" aria-hidden="true" />
             )}
             {pace.badgeLabel}
           </StatusChip>
@@ -270,12 +274,16 @@ export function JourneyBar({
         <div className="flex flex-wrap items-center gap-3.5 text-xs" style={{ color: 'var(--text-muted)' }}>
           <span>
             Days left:{' '}
-            <strong className="font-mono-num" style={{ color: 'var(--text-primary)' }}>
-              <AnimatedNumber value={pace.daysLeftToDeadline} />
+            <strong
+              data-testid="journey-days-left"
+              className="font-mono-num"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              <AnimatedNumber value={pace.effectiveDaysLeft} />
             </strong>
           </span>
           <span>
-            Red / missed:{' '}
+            Missed:{' '}
             <strong
               data-testid="journey-reds-total"
               className="font-mono-num"
@@ -583,8 +591,7 @@ export function JourneyBar({
             </AnimatePresence>
           </div>
           <span className="font-mono-num">
-            Day {pace.currentDayNumber} of {pace.totalTimelineDays} ·{' '}
-            <AnimatedNumber value={progress.completionPercent} suffix="%" />
+            <AnimatedNumber value={progress.completionPercent} suffix="% complete" />
           </span>
         </div>
 
@@ -616,17 +623,17 @@ export function JourneyBar({
           )
         ) : null}
 
-        {/* Clear Pace & Deadline Standing Strip */}
+        {/* Clear Missed & Deadline Strip (clean, jargon-free) */}
         <div
           data-testid="journey-pace-summary"
-          className="rounded-[var(--radius-control)] border border-l-[3px] px-3.5 py-2.5 space-y-2"
+          className="rounded-[var(--radius-control)] border border-l-[3px] px-3.5 py-2.5"
           style={{
             backgroundColor: 'var(--bg-canvas)',
             borderColor: 'var(--border-subtle)',
             borderLeftColor: paceBorderAccent,
           }}
         >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="space-y-0.5 min-w-0">
               <p
                 data-testid="journey-pace-headline"
@@ -642,9 +649,7 @@ export function JourneyBar({
                   color:
                     pace.paceState === 'at_risk'
                       ? 'var(--crimson-text)'
-                      : pace.paceState === 'behind'
-                        ? 'var(--amber-text)'
-                        : 'var(--text-secondary)',
+                      : 'var(--text-secondary)',
                 }}
               >
                 {pace.detail}
@@ -700,71 +705,6 @@ export function JourneyBar({
               </span>
             </div>
           </div>
-
-          {/* Compact Dual-Track Clock vs. Goal Pace Bar */}
-          {pace.elapsedDays > 0 && !progress.isCompleted && (
-            <div className="space-y-1 pt-0.5">
-              <div
-                className="relative h-1.5 w-full overflow-hidden rounded-full"
-                style={{ backgroundColor: 'var(--track-inactive)' }}
-                aria-hidden="true"
-              >
-                {/* Calendar time elapsed ghost track */}
-                <motion.div
-                  initial={animateMotion ? { scaleX: 0 } : false}
-                  animate={{ scaleX: Math.max(0.015, pace.timeElapsedPercent / 100) }}
-                  transition={{ duration: MOTION_DURATIONS.medium, ease: MOTION_EASINGS.out }}
-                  className="absolute inset-y-0 left-0 w-full rounded-full"
-                  style={{
-                    transformOrigin: 'left center',
-                    backgroundColor:
-                      pace.paceState === 'at_risk'
-                        ? 'color-mix(in srgb, var(--crimson-solid) 45%, transparent)'
-                        : pace.paceState === 'behind'
-                          ? 'color-mix(in srgb, var(--amber-solid) 45%, transparent)'
-                          : 'color-mix(in srgb, var(--text-muted) 35%, transparent)',
-                  }}
-                />
-                {/* Actual green progress track */}
-                <motion.div
-                  initial={animateMotion ? { scaleX: 0 } : false}
-                  animate={{ scaleX: pct / 100 }}
-                  transition={{ duration: MOTION_DURATIONS.medium, ease: MOTION_EASINGS.out }}
-                  className="absolute inset-y-0 left-0 w-full rounded-full"
-                  style={{
-                    transformOrigin: 'left center',
-                    backgroundColor: 'var(--emerald-solid)',
-                  }}
-                />
-              </div>
-              <div
-                className="flex flex-wrap items-center justify-between gap-2 font-mono-num text-[10px]"
-                style={{ color: 'var(--text-muted)' }}
-              >
-                <span>
-                  Timeline elapsed: <strong style={{ color: 'var(--text-secondary)' }}>{pace.timeElapsedPercent}%</strong> · Goal earned:{' '}
-                  <strong style={{ color: 'var(--emerald-text)' }}>{pct}%</strong>
-                </span>
-                {pace.passRatePercent !== null && (
-                  <span>
-                    Pass rate:{' '}
-                    <strong
-                      style={{
-                        color:
-                          pace.passRatePercent >= 75
-                            ? 'var(--emerald-text)'
-                            : pace.passRatePercent >= 50
-                              ? 'var(--amber-text)'
-                              : 'var(--crimson-text)',
-                      }}
-                    >
-                      {pace.passRatePercent}%
-                    </strong>
-                  </span>
-                )}
-              </div>
-            </div>
-          )}
         </div>
       </div>
     </Card>

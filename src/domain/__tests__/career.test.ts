@@ -206,58 +206,57 @@ describe('domain/career — Journey bar, red/rest/unlogged semantics, streaks & 
     expect(getYesterdayCommittedTask(days, '2026-12-09')).toBeNull();
   });
 
-  it('computes binary Pass/Fail pace (missed days, remaining deadline days, behind-pace delta, and buffer)', () => {
-    // 20-day timeline, 5 days missed -> 5 missed, 15 days left to meet deadline
-    const twentyDayPace = computeCareerPace({
+  it('subtracts missed days from days to deadline cleanly (e.g. 65 days to deadline, 4 missed -> 61 days left)', () => {
+    // Exact user example: 65 days from today to Feb 14, 2027 with 4 days missed -> 61 days left
+    const febDeadlinePace = computeCareerPace({
+      startDate: '2026-12-09',
+      deadline: '2027-02-14',
+      greensNeeded: 60,
+      greensCount: 1,
+      redsCount: 2,
+      unloggedCount: 2,
+      openCount: 1,
+      remainingLoggableDays: 65,
+      isCompleted: false,
+    });
+    expect(febDeadlinePace.failedDays).toBe(4);
+    expect(febDeadlinePace.effectiveDaysLeft).toBe(61);
+    expect(febDeadlinePace.headline).toBe('4 days missed · 61 days left to reach your deadline');
+    expect(febDeadlinePace.badgeLabel).toBe('4 missed');
+
+    // Falling behind when effective days left < greens remaining
+    const behindPace = computeCareerPace({
       startDate: '2026-12-01',
       deadline: '2026-12-20',
-      greensNeeded: 15,
-      greensCount: 0,
+      greensNeeded: 20,
+      greensCount: 5,
       redsCount: 2,
       unloggedCount: 3,
       openCount: 1,
       remainingLoggableDays: 15,
       isCompleted: false,
     });
-    expect(twentyDayPace.totalTimelineDays).toBe(20);
-    expect(twentyDayPace.failedDays).toBe(5);
-    expect(twentyDayPace.daysLeftToDeadline).toBe(15);
-    expect(twentyDayPace.bufferDays).toBe(0);
-    expect(twentyDayPace.paceState).toBe('behind');
-    expect(twentyDayPace.headline).toBe('5 days missed · 15 days left to meet your deadline');
-    expect(twentyDayPace.detail).toContain('Zero buffer left');
+    expect(behindPace.failedDays).toBe(5);
+    expect(behindPace.effectiveDaysLeft).toBe(10);
+    expect(behindPace.paceState).toBe('at_risk');
+    expect(behindPace.badgeLabel).toBe('Falling behind');
+    expect(behindPace.headline).toBe('5 days missed · 10 days left to reach your deadline');
 
-    // 75-day timeline with 1 green, 1 red, 2 unlogged -> 3 missed/red, 72 days left, 13-day buffer
-    const currentPace = computeCareerPace({
+    // Clean start with 0 missed
+    const cleanPace = computeCareerPace({
       startDate: '2026-12-09',
-      deadline: '2027-02-22',
+      deadline: '2027-02-14',
       greensNeeded: 60,
-      greensCount: 1,
-      redsCount: 1,
-      unloggedCount: 2,
+      greensCount: 3,
+      redsCount: 0,
+      unloggedCount: 0,
       openCount: 1,
-      remainingLoggableDays: 72,
+      remainingLoggableDays: 65,
       isCompleted: false,
     });
-    expect(currentPace.failedDays).toBe(3);
-    expect(currentPace.passRatePercent).toBe(25);
-    expect(currentPace.bufferDays).toBe(13);
-    expect(currentPace.headline).toBe('3 days missed · 72 days left to meet your deadline');
-
-    // At-risk deficit: 10 greens needed with 7 days left -> 3 days behind deadline
-    const deficitPace = computeCareerPace({
-      startDate: '2026-12-01',
-      deadline: '2026-12-20',
-      greensNeeded: 20,
-      greensCount: 10,
-      redsCount: 1,
-      unloggedCount: 2,
-      openCount: 1,
-      remainingLoggableDays: 7,
-      isCompleted: false,
-    });
-    expect(deficitPace.paceState).toBe('at_risk');
-    expect(deficitPace.bufferDays).toBe(-3);
-    expect(deficitPace.badgeLabel).toBe('3 days behind');
+    expect(cleanPace.failedDays).toBe(0);
+    expect(cleanPace.effectiveDaysLeft).toBe(65);
+    expect(cleanPace.badgeLabel).toBe('Clean streak');
+    expect(cleanPace.headline).toBe('0 days missed · 65 days left to reach your deadline');
   });
 });

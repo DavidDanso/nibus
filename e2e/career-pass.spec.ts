@@ -343,10 +343,16 @@ test.describe('Career Feature Pass — cutoff timer, unlogged UI & verdict momen
     // Advance 4 days later (Dec 5): Dec 1 = green, Dec 2-4 = 3 missed red -> 1 green · 3 red
     await page.clock.setSystemTime(new Date(2026, 11, 5, 14, 0, 0));
     await page.goto('/career');
+    await expect(page.getByRole('heading', { name: 'Goal Progress' })).toBeVisible();
     await expect(page.getByTestId('journey-summary-counts')).toContainText('1 green');
     await expect(page.getByTestId('journey-summary-counts')).toContainText('3 red');
     await expect(page.getByTestId('journey-summary-counts')).not.toContainText(/rest|unlogged/i);
-    await expect(page.getByTestId('journey-pace-headline')).toContainText('3 days missed');
+    await expect(page.getByTestId('journey-pace-headline')).toContainText(
+      /3 days missed · \d+ days left to reach your deadline/
+    );
+    await expect(page.getByTestId('journey-pace-summary')).not.toContainText(
+      /Pass rate|Timeline elapsed|buffer|behind pace/i
+    );
     await expect(page.getByTestId('journey-pace-chip')).toBeVisible();
 
     // Open Log Career Day modal -> "Did nothing today?" slot appears instead of rest tokens
