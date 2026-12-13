@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   canEditCareerDate,
+  computeCareerPace,
   computeCareerStreak,
   computeJourneyProgress,
   getRestTokenStatus,
@@ -203,5 +204,60 @@ describe('domain/career — Journey bar, red/rest/unlogged semantics, streaks & 
       'Deploy Terraform VPC module to AWS'
     );
     expect(getYesterdayCommittedTask(days, '2026-12-09')).toBeNull();
+  });
+
+  it('computes binary Pass/Fail pace (missed days, remaining deadline days, behind-pace delta, and buffer)', () => {
+    // 20-day timeline, 5 days missed -> 5 missed, 15 days left to meet deadline
+    const twentyDayPace = computeCareerPace({
+      startDate: '2026-12-01',
+      deadline: '2026-12-20',
+      greensNeeded: 15,
+      greensCount: 0,
+      redsCount: 2,
+      unloggedCount: 3,
+      openCount: 1,
+      remainingLoggableDays: 15,
+      isCompleted: false,
+    });
+    expect(twentyDayPace.totalTimelineDays).toBe(20);
+    expect(twentyDayPace.failedDays).toBe(5);
+    expect(twentyDayPace.daysLeftToDeadline).toBe(15);
+    expect(twentyDayPace.bufferDays).toBe(0);
+    expect(twentyDayPace.paceState).toBe('behind');
+    expect(twentyDayPace.headline).toBe('5 days missed · 15 days left to meet your deadline');
+    expect(twentyDayPace.detail).toContain('Zero buffer left');
+
+    // 75-day timeline with 1 green, 1 red, 2 unlogged -> 3 missed/red, 72 days left, 13-day buffer
+    const currentPace = computeCareerPace({
+      startDate: '2026-12-09',
+      deadline: '2027-02-22',
+      greensNeeded: 60,
+      greensCount: 1,
+      redsCount: 1,
+      unloggedCount: 2,
+      openCount: 1,
+      remainingLoggableDays: 72,
+      isCompleted: false,
+    });
+    expect(currentPace.failedDays).toBe(3);
+    expect(currentPace.passRatePercent).toBe(25);
+    expect(currentPace.bufferDays).toBe(13);
+    expect(currentPace.headline).toBe('3 days missed · 72 days left to meet your deadline');
+
+    // At-risk deficit: 10 greens needed with 7 days left -> 3 days behind deadline
+    const deficitPace = computeCareerPace({
+      startDate: '2026-12-01',
+      deadline: '2026-12-20',
+      greensNeeded: 20,
+      greensCount: 10,
+      redsCount: 1,
+      unloggedCount: 2,
+      openCount: 1,
+      remainingLoggableDays: 7,
+      isCompleted: false,
+    });
+    expect(deficitPace.paceState).toBe('at_risk');
+    expect(deficitPace.bufferDays).toBe(-3);
+    expect(deficitPace.badgeLabel).toBe('3 days behind');
   });
 });

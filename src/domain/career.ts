@@ -47,6 +47,27 @@ export interface JourneyDayMarker {
   score: number | null;
 }
 
+export type CareerPaceState = 'completed' | 'ahead' | 'on_track' | 'behind' | 'at_risk';
+
+export interface CareerPaceSummary {
+  totalTimelineDays: number;
+  currentDayNumber: number;
+  elapsedDays: number;
+  passedDays: number;
+  failedDays: number;
+  daysLeftToDeadline: number;
+  greensRemaining: number;
+  bufferDays: number;
+  expectedGreensByNow: number;
+  scheduleDelta: number;
+  timeElapsedPercent: number;
+  passRatePercent: number | null;
+  paceState: CareerPaceState;
+  badgeLabel: string;
+  headline: string;
+  detail: string;
+}
+
 export interface JourneyProgress {
   greensCount: number;
   redsCount: number;
@@ -63,6 +84,7 @@ export interface JourneyProgress {
   projectedFinishDate: string | null;
   projectionText: string;
   timeline: JourneyDayMarker[];
+  pace: CareerPaceSummary;
 }
 
 export interface CareerStreakStatus {
@@ -128,6 +150,127 @@ export function getYesterdayCommittedTask(
   const prev = goalDays.find((d) => d.date === yesterday);
   const text = prev?.tomorrowTask?.trim() ?? '';
   return text.length > 0 ? text : null;
+}
+
+function plural(count: number, singular: string, pluralForm: string): string {
+  return count === 1 ? singular : pluralForm;
+}
+
+/**
+ * Computes clear binary Pass/Fail pace & deadline standing for the Career Journey Bar.
+ * Treats every unlogged/missed day and every logged red day as a failed/red day so
+ * users immediately see how many days they missed, how far behind/ahead they are, and
+ * how many days remain before their deadline.
+ */
+export function computeCareerPace(params: {
+  startDate: string;
+  deadline: string;
+  greensNeeded: number;
+  greensCount: number;
+  redsCount: number;
+  unloggedCount: number;
+  openCount: number;
+  remainingLoggableDays: number;
+  isCompleted: boolean;
+}): CareerPaceSummary {
+  const totalTimelineDays = Math.max(1, diffDays(params.startDate, params.deadline) + 1);
+  const passedDays = params.greensCount;
+  const failedDays = params.redsCount + params.unloggedCount;
+  const elapsedDays = passedDays + failedDays;
+  const currentDayNumber = Math.min(
+    totalTimelineDays,
+    Math.max(1, elapsedDays + (params.openCount > 0 ? 1 : 0))
+  );
+  const daysLeftToDeadline = Math.max(0, params.remainingLoggableDays);
+  const greensRemaining = Math.max(0, params.greensNeeded - passedDays);
+  const bufferDays = daysLeftToDeadline - greensRemaining;
+
+  const expectedGreensByNow =
+    elapsedDays > 0
+      ? Math.min(
+          params.greensNeeded,
+          Math.round((elapsedDays / totalTimelineDays) * params.greensNeeded)
+        )
+      : 0;
+  const scheduleDelta = passedDays - expectedGreensByNow;
+  const timeElapsedPercent = Math.min(
+    100,
+    Math.round((elapsedDays / totalTimelineDays) * 100)
+  );
+  const passRatePercent =
+    elapsedDays > 0 ? Math.round((passedDays / elapsedDays) * 100) : null;
+
+  let paceState: CareerPaceState;
+  let badgeLabel: string;
+  let headline: string;
+  let detail: string;
+
+  const dWord = (n: number) => plural(n, 'day', 'days');
+  const gWord = (n: number) => plural(n, 'green', 'greens');
+
+  if (params.isCompleted) {
+    paceState = 'completed';
+    badgeLabel = 'Goal complete';
+    headline = `Goal complete — all ${params.greensNeeded} greens earned`;
+    detail =
+      failedDays > 0
+        ? `${failedDays} red across ${elapsedDays} ${dWord(elapsedDays)} (${passRatePercent ?? 100}% pass rate)`
+        : `Perfect pass record across ${elapsedDays} ${dWord(elapsedDays)}`;
+  } else if (bufferDays < 0) {
+    const deficit = Math.abs(bufferDays);
+    paceState = 'at_risk';
+    badgeLabel = `${deficit} ${dWord(deficit)} behind`;
+    headline = `${failedDays} ${dWord(failedDays)} missed · ${daysLeftToDeadline} ${dWord(daysLeftToDeadline)} left to meet your deadline`;
+    detail = `${deficit} ${dWord(deficit)} behind deadline — ${greensRemaining} ${gWord(greensRemaining)} needed with ${daysLeftToDeadline} ${dWord(daysLeftToDeadline)} left`;
+  } else if (failedDays > 0) {
+    const behindSchedule = scheduleDelta < 0;
+    paceState = behindSchedule || bufferDays === 0 ? 'behind' : 'on_track';
+    badgeLabel =
+      bufferDays === 0
+        ? 'No buffer left'
+        : behindSchedule
+          ? `Behind · ${failedDays} missed`
+          : `${failedDays} missed · On pace`;
+    headline = `${failedDays} ${dWord(failedDays)} missed · ${daysLeftToDeadline} ${dWord(daysLeftToDeadline)} left to meet your deadline`;
+    if (bufferDays === 0) {
+      detail = `Zero buffer left — every remaining day must be green (${greensRemaining} ${gWord(greensRemaining)} to go)`;
+    } else if (behindSchedule) {
+      const gap = Math.abs(scheduleDelta);
+      detail = `${gap} ${gWord(gap)} behind pace · ${bufferDays}-day buffer left (${greensRemaining} ${gWord(greensRemaining)} to go)`;
+    } else {
+      detail = `${greensRemaining} ${gWord(greensRemaining)} to go · ${bufferDays}-day buffer left`;
+    }
+  } else {
+    paceState = scheduleDelta > 0 ? 'ahead' : 'on_track';
+    badgeLabel = scheduleDelta > 0 ? `+${scheduleDelta} ahead` : 'On pace';
+    headline = `0 days missed · ${daysLeftToDeadline} ${dWord(daysLeftToDeadline)} left to meet your deadline`;
+    if (passedDays === 0) {
+      detail = `Start strong today — ${greensRemaining} ${gWord(greensRemaining)} needed (${bufferDays}-day buffer)`;
+    } else if (scheduleDelta > 0) {
+      detail = `${scheduleDelta} ${gWord(scheduleDelta)} ahead of pace · ${greensRemaining} ${gWord(greensRemaining)} to go (${bufferDays}-day buffer)`;
+    } else {
+      detail = `Clean pass record · ${greensRemaining} ${gWord(greensRemaining)} to go (${bufferDays}-day buffer)`;
+    }
+  }
+
+  return {
+    totalTimelineDays,
+    currentDayNumber,
+    elapsedDays,
+    passedDays,
+    failedDays,
+    daysLeftToDeadline,
+    greensRemaining,
+    bufferDays,
+    expectedGreensByNow,
+    scheduleDelta,
+    timeElapsedPercent,
+    passRatePercent,
+    paceState,
+    badgeLabel,
+    headline,
+    detail,
+  };
 }
 
 function buildFallbackEndOfDay(dateStr: string): Date {
@@ -254,6 +397,18 @@ export function computeJourneyProgress(
     }`;
   }
 
+  const pace = computeCareerPace({
+    startDate: goal.startDate,
+    deadline: goal.deadline,
+    greensNeeded,
+    greensCount,
+    redsCount,
+    unloggedCount,
+    openCount,
+    remainingLoggableDays,
+    isCompleted,
+  });
+
   return {
     greensCount,
     redsCount,
@@ -270,6 +425,7 @@ export function computeJourneyProgress(
     projectedFinishDate,
     projectionText,
     timeline,
+    pace,
   };
 }
 

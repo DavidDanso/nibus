@@ -14,6 +14,7 @@ import {
   CAREER_DAY_LOCKED_ERROR,
   CAREER_PAST_DAY_LOCKED_ERROR,
   logRestDay,
+  logZeroDayRed,
   reviseSealedCareerDayV2,
   saveCareerDay,
   saveCareerDayV2,
@@ -382,5 +383,38 @@ describe('closed-day edit lock (Money & Career)', () => {
     ).rejects.toThrow(CAREER_PAST_DAY_LOCKED_ERROR);
 
     expect(await db.goalDays.get(TEST_YESTERDAY)).toBeUndefined();
+  });
+
+  it('logs a zero-activity day explicitly as a sealed 0/100 red and rejects past dates', async () => {
+    await expect(
+      logZeroDayRed({
+        date: TEST_YESTERDAY,
+        goal: SAMPLE_GOAL,
+        committedTaskText: null,
+        now: TEST_NOW,
+      })
+    ).rejects.toThrow(CAREER_PAST_DAY_LOCKED_ERROR);
+
+    const res = await logZeroDayRed({
+      date: TEST_TODAY,
+      goal: SAMPLE_GOAL,
+      committedTaskText: 'Review VPC routing',
+      now: TEST_NOW,
+    });
+    expect(res.goalDay.result).toBe('red');
+    expect(res.goalDay.score).toBe(0);
+    expect(res.goalDay.scoringVersion).toBe(2);
+    expect(res.goalDay.sealed).toBe(true);
+    expect(res.goalDay.entries).toEqual([]);
+
+    // Cannot log again once sealed red
+    await expect(
+      logZeroDayRed({
+        date: TEST_TODAY,
+        goal: SAMPLE_GOAL,
+        committedTaskText: null,
+        now: TEST_NOW,
+      })
+    ).rejects.toThrow(CAREER_DAY_LOCKED_ERROR);
   });
 });

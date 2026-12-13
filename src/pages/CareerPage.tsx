@@ -7,11 +7,12 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  Coffee,
   ExternalLink,
   Lock,
   PenLine,
   Target,
+  TrendingUp,
+  X,
 } from 'lucide-react';
 import { Card } from '../components/ui/Card';
 import { EmptyStateIllustration } from '../components/ui/EmptyStateIllustration';
@@ -32,7 +33,6 @@ import {
   canLogCareerDay,
   computeJourneyProgress,
   dayStatus,
-  getRestTokenStatus,
   getYesterdayCommittedTask,
   shouldPlayVerdictAnimation,
 } from '../domain/career';
@@ -143,11 +143,6 @@ export function CareerPage({
       { now, cutoffTime }
     );
   }, [currentGoal, allGoalDays, today, restTokensPerWeek, now, cutoffTime]);
-
-  const restStatus = useMemo(
-    () => getRestTokenStatus(allGoalDays ?? [], selectedDate, restTokensPerWeek),
-    [allGoalDays, selectedDate, restTokensPerWeek]
-  );
 
   const selectedDay = useMemo(
     () =>
@@ -323,15 +318,25 @@ export function CareerPage({
                 {currentGoal.dailyTargetHours}h / day
               </strong>
             </span>
-            <span className="inline-flex items-center gap-1">
-              <Coffee className="h-3.5 w-3.5" aria-hidden="true" />
-              Rest tokens ({restStatus.weekKey}):{' '}
-              <strong className="font-mono-num" style={{ color: 'var(--text-primary)' }}>
-                {restStatus.isStrictMode
-                  ? 'Strict (0)'
-                  : `${restStatus.remaining} / ${restStatus.quota}`}
-              </strong>
-            </span>
+            {progress.pace.passRatePercent !== null && (
+              <span className="inline-flex items-center gap-1">
+                <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />
+                Pass rate:{' '}
+                <strong
+                  className="font-mono-num"
+                  style={{
+                    color:
+                      progress.pace.passRatePercent >= 75
+                        ? 'var(--emerald-text)'
+                        : progress.pace.passRatePercent >= 50
+                          ? 'var(--amber-text)'
+                          : 'var(--crimson-text)',
+                  }}
+                >
+                  {progress.pace.passRatePercent}%
+                </strong>
+              </span>
+            )}
           </div>
         </div>
 
@@ -357,6 +362,7 @@ export function CareerPage({
               </StatusChip>
               {(selectedDay.scoringVersion ?? 1) === 2 &&
                 selectedDay.result !== 'rest' &&
+                (selectedDay.entries?.length ?? 0) > 0 &&
                 canEditCareerDate(selectedDay.date, today) && (
                   <button
                     type="button"
@@ -411,6 +417,8 @@ export function CareerPage({
       <JourneyBar
         progress={progress}
         highlightNewestGreen={Boolean(shouldAnimateReveal && lastSavedDay?.isGreen)}
+        selectedDate={selectedDate}
+        onSelectDate={setSelectedDate}
       />
 
       {/* Calm Goal At Risk Recovery Card */}
@@ -665,30 +673,34 @@ export function CareerPage({
       ) : selectedDate < today ? (
         <Card
           data-testid="career-unlogged-state"
-          data-status={selectedStatus}
+          data-status="red"
           className="nimbus-vault-surface space-y-4 py-8 text-center"
         >
           <div className="flex justify-center">
             <div
               className="flex h-16 w-16 items-center justify-center rounded-2xl border"
               style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-subtle)',
+                backgroundColor: 'var(--crimson-soft)',
+                borderColor: 'color-mix(in srgb, var(--crimson-solid) 45%, var(--border-subtle))',
               }}
             >
               <EmptyStateIllustration kind="vault" />
             </div>
           </div>
           <div className="space-y-1.5">
-            <div className="flex items-center justify-center gap-2">
-              <StatusChip variant="neutral" data-testid="career-selected-status-chip">
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <StatusChip variant="rose" data-testid="career-selected-status-chip">
+                <X className="h-3 w-3" aria-hidden="true" />
+                Missed · Red
+              </StatusChip>
+              <StatusChip variant="neutral">
                 <Lock className="h-3 w-3" aria-hidden="true" />
-                {CUTOFF_COPY.notLoggedLabel} · Locked
+                Locked
               </StatusChip>
             </div>
-            <div className="text-base font-semibold tracking-tight">Chapter sealed</div>
+            <div className="text-base font-semibold tracking-tight">Missed day — marked red</div>
             <p className="text-xs max-w-md mx-auto leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              {formatDateWithYear(selectedDate)} passed unlogged — past days stay locked so every green on your Journey Bar is earned live.
+              {formatDateWithYear(selectedDate)} passed without a log, so it counts as a red on your Journey Bar. Past days stay locked — focus on earning today&apos;s green.
             </p>
           </div>
           <div className="pt-1">
@@ -732,9 +744,9 @@ export function CareerPage({
                   Live · {CUTOFF_COPY.openLabel}
                 </StatusChip>
               ) : (
-                <StatusChip variant="amber" data-testid="career-selected-status-chip">
+                <StatusChip variant="rose" data-testid="career-selected-status-chip">
                   <span className="nimbus-live-dot nimbus-live-dot--amber" aria-hidden="true" />
-                  {CUTOFF_COPY.notLoggedLabel} · Recover tonight
+                  Cutoff passed · Recover before midnight
                 </StatusChip>
               )}
               {selectedEligibility.canLog && selectedEligibility.isLateEntry && (
@@ -749,7 +761,7 @@ export function CareerPage({
             <p className="text-xs max-w-md mx-auto leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
               {selectedStatus === 'unlogged' && selectedDate === today && canEditSelected
                 ? CUTOFF_COPY.bannerMessage
-                : `Unlogged days are never marked red — log what you genuinely understood for ${formatDateWithYear(selectedDate)} or use a rest token before ${cutoffTime}.`}
+                : `Score 75+ on what you genuinely understood for ${formatDateWithYear(selectedDate)} to earn today's green — missed days count as red.`}
             </p>
           </div>
           {yesterdayTask && (

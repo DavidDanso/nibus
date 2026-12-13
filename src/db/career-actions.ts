@@ -240,6 +240,91 @@ export async function logRestDay(params: {
   return { ...restDay, advice };
 }
 
+/**
+ * Logs today explicitly as a zero-activity Red (0 / 100) day when the user chooses
+ * "Did nothing today" in the Career log modal. Sealed immediately like any saved day.
+ */
+export async function logZeroDayRed(params: {
+  date: string;
+  goal: Goal;
+  committedTaskText: string | null;
+  tomorrowTask?: string;
+  now?: Date;
+}): Promise<{
+  goalDay: GoalDay;
+  justCompletedGoal: boolean;
+  progression: ProgressionSyncResult;
+}> {
+  const now = params.now ?? new Date();
+  const today = getLocalToday(now);
+  assertCareerDateToday(params.date, today);
+
+  const [existing, settings] = await Promise.all([
+    db.goalDays.get(params.date),
+    db.settings.get('default'),
+  ]);
+  if (existing) {
+    throw new Error(CAREER_DAY_LOCKED_ERROR);
+  }
+
+  let savedDay: GoalDay = {
+    date: params.date,
+    goalId: params.goal.id,
+    activities: [],
+    pipelineActions: EMPTY_V1_PIPELINE,
+    committedTaskText: params.committedTaskText,
+    committedTaskDone: null,
+    proofLinks: [],
+    proofNote: '',
+    artifactTypes: [],
+    tomorrowTask: (params.tomorrowTask ?? params.committedTaskText ?? '').trim(),
+    score: 0,
+    breakdown: EMPTY_V2_BREAKDOWN,
+    result: 'red',
+    lateEntry: isCareerLateEntry(params.date, now, settings?.careerCutoffTime),
+    advice: null,
+    scoringVersion: 2,
+    entries: [],
+    focusTopics: [],
+    learningGrade: 0,
+    finalScore: 0,
+    qualityMinutes: 0,
+    gate: {
+      held: false,
+      reasons: ['Marked as zero study day (0 / 100).'],
+      triggeringTopics: [],
+    },
+    sealed: true,
+  };
+
+  await db.transaction('rw', [db.goalDays, db.careerDrafts, db.settings], async () => {
+    const doubleCheck = await db.goalDays.get(params.date);
+    if (doubleCheck) {
+      throw new Error(CAREER_DAY_LOCKED_ERROR);
+    }
+    await db.goalDays.put(savedDay);
+    await db.careerDrafts.delete(params.date);
+
+    if (settings && !settings.starterChecklist.firstCareerDay) {
+      await db.settings.update('default', {
+        starterChecklist: {
+          ...settings.starterChecklist,
+          firstCareerDay: true,
+        },
+      });
+    }
+  });
+
+  const advice = await generateCareerDayAdvice(savedDay, params.goal);
+  savedDay = { ...savedDay, advice };
+  const progression = await syncProgression({ today, justCompletedGoal: false });
+  return {
+    goalDay: savedDay,
+    justCompletedGoal: false,
+    progression,
+  };
+}
+
 export async function extendGoalDeadline(
   goal: Goal,
   newDeadline: string

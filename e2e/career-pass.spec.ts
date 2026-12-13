@@ -103,13 +103,13 @@ test.describe('Career Feature Pass — cutoff timer, unlogged UI & verdict momen
     );
     await expect(cutoffToast.getByRole('button', { name: /Log day \(L\)/i })).toBeVisible();
 
-    // Journey bar day box flips to grey unlogged (never counted as red!)
+    // Journey bar day box flips to red (binary Pass/Fail) and shows 1 red in summary counts
     await expect(page.getByTestId('journey-day-2026-12-06')).toHaveAttribute(
       'data-status',
-      'unlogged'
+      'red'
     );
-    await expect(page.getByTestId('journey-summary-counts')).toContainText('1 unlogged');
-    await expect(page.getByTestId('journey-summary-counts')).toContainText('0 red');
+    await expect(page.getByTestId('journey-summary-counts')).toContainText('1 red');
+    await expect(page.getByTestId('journey-pace-headline')).toContainText('1 day missed');
 
     // Dismiss toast and verify focus/visibility re-sync does NOT show toast a second time for same date
     await cutoffToast.getByRole('button', { name: 'Dismiss' }).click();
@@ -311,5 +311,59 @@ test.describe('Career Feature Pass — cutoff timer, unlogged UI & verdict momen
     }
 
     await assertCleanTelemetry(page, telemetry, 'verdict moments & responsive layout');
+  });
+
+  test('binary Pass/Fail Journey Bar pace tracker and "Did nothing today" red slot', async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    const telemetry = await attachTelemetry(page);
+    await page.clock.install({ time: new Date(2026, 11, 1, 14, 0, 0) });
+    await page.setViewportSize({ width: 1280, height: 820 });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await completeOnboarding(page);
+
+    // Log Dec 1 as green so visual shows 1 green + 3 missed red (just like user's setup!)
+    await page.keyboard.press('l');
+    const firstDialog = page.locator('dialog[open]');
+    await expect(firstDialog).toBeVisible();
+    await fillAndSaveUnderstandingLog(page, firstDialog, [
+      {
+        skillIndex: 1,
+        topic: 'VPC subnet design',
+        rating: 5,
+        minutes: '240',
+        explanation:
+          'Built public and private VPC subnets with route tables and NAT egress verified cleanly.',
+        proof: 'https://github.com/example/vpc-design',
+      },
+    ]);
+    await expect(firstDialog).toBeHidden();
+
+    // Advance 4 days later (Dec 5): Dec 1 = green, Dec 2-4 = 3 missed red -> 1 green · 3 red
+    await page.clock.setSystemTime(new Date(2026, 11, 5, 14, 0, 0));
+    await page.goto('/career');
+    await expect(page.getByTestId('journey-summary-counts')).toContainText('1 green');
+    await expect(page.getByTestId('journey-summary-counts')).toContainText('3 red');
+    await expect(page.getByTestId('journey-summary-counts')).not.toContainText(/rest|unlogged/i);
+    await expect(page.getByTestId('journey-pace-headline')).toContainText('3 days missed');
+    await expect(page.getByTestId('journey-pace-chip')).toBeVisible();
+
+    // Open Log Career Day modal -> "Did nothing today?" slot appears instead of rest tokens
+    await page.keyboard.press('l');
+    const dialog = page.locator('dialog[open]');
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByTestId('step1-zero-day-card')).toBeVisible();
+    await dialog.getByTestId('mark-zero-day-red-step1').click();
+    await expect(dialog.getByTestId('confirm-zero-day-red')).toBeVisible();
+    await dialog.getByTestId('confirm-zero-day-red').click();
+    await expect(dialog).toBeHidden();
+
+    // Today (Dec 5) is now sealed red -> 4 red total, 4 days missed
+    await expect(page.getByTestId('journey-summary-counts')).toContainText('4 red');
+    await expect(page.getByTestId('journey-pace-headline')).toContainText('4 days missed');
+    await expect(page.getByTestId('verdict-card')).toBeVisible();
+
+    await assertCleanTelemetry(page, telemetry, 'binary Pass/Fail & zero-day red slot');
   });
 });

@@ -17,13 +17,13 @@ import {
   Briefcase,
   Check,
   ChevronDown,
-  Coffee,
   Edit3,
   Lock,
   Minus,
   Plus,
   RotateCcw,
   Trash2,
+  XCircle,
 } from 'lucide-react';
 import { Dialog } from '../ui/Dialog';
 import { Skeleton } from '../ui/Skeleton';
@@ -34,7 +34,7 @@ import { db } from '../../db/database';
 import {
   addGoalSkillTag,
   clearCareerDraft,
-  logRestDay,
+  logZeroDayRed,
   rememberCareerDefaults,
   saveCareerDayV2,
   saveCareerDraft,
@@ -42,7 +42,6 @@ import {
 import type { ProgressionSyncResult } from '../../db/progression-actions';
 import {
   canEditCareerDate,
-  getRestTokenStatus,
   getYesterdayCommittedTask,
   isCareerLateEntry,
 } from '../../domain/career';
@@ -263,7 +262,6 @@ export function CareerLogModal({
   const { level: motionLevel } = useMotionLevel();
   const { today, now, cutoffTime } = useClock();
 
-  const settings = useLiveQuery(() => db.settings.get('default'));
   const allGoalDays = useLiveQuery(() => db.goalDays.toArray());
   const allOpenQuestions = useLiveQuery(
     () => db.openQuestions.where('goalId').equals(goal.id).toArray(),
@@ -317,6 +315,7 @@ export function CareerLogModal({
   // Step validation & status
   const [stepError, setStepError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [confirmZeroRed, setConfirmZeroRed] = useState(false);
   const [announcement, setAnnouncement] = useState('');
   const [savedSummaryOpen, setSavedSummaryOpen] = useState(false);
 
@@ -524,15 +523,10 @@ export function CareerLogModal({
     [allGoalDays, selectedDate]
   );
 
-  const restStatus = useMemo(
-    () =>
-      getRestTokenStatus(
-        allGoalDays ?? [],
-        selectedDate,
-        settings?.restTokensPerWeek ?? APP_CONFIG.defaults.restTokensPerWeek
-      ),
-    [allGoalDays, selectedDate, settings?.restTokensPerWeek]
-  );
+  // Reset inline zero-day confirmation whenever modal opens or closes
+  useEffect(() => {
+    if (!open) setConfirmZeroRed(false);
+  }, [open]);
 
   // Per-skill mastery & attention badge (open questions or untouched >= 5 days)
   const skillTileMeta = useMemo(() => {
@@ -940,8 +934,8 @@ export function CareerLogModal({
     goToStep('skill', -1);
   };
 
-  const handleUseRestToken = async () => {
-    if (!restStatus.canUseRest || entries.length > 0) return;
+  const handleMarkZeroDayRed = async () => {
+    if (entries.length > 0) return;
     setStepError(null);
     if (isSelectedDateLocked) {
       setStepError('This career day is closed and locked. Choose an open date to log.');
@@ -953,15 +947,21 @@ export function CareerLogModal({
     }
     setSaving(true);
     try {
-      const restDay = await logRestDay({
+      const res = await logZeroDayRed({
         date: selectedDate,
         goal,
         committedTaskText: yesterdayTask,
+        tomorrowTask,
       });
-      onSaved({ goalDay: restDay, justCompletedGoal: false });
+      setConfirmZeroRed(false);
+      onSaved({
+        goalDay: res.goalDay,
+        justCompletedGoal: false,
+        progression: res.progression,
+      });
       onClose();
     } catch (err) {
-      setStepError(err instanceof Error ? err.message : 'Could not save rest day.');
+      setStepError(err instanceof Error ? err.message : 'Could not mark day red.');
     } finally {
       setSaving(false);
     }
@@ -978,7 +978,7 @@ export function CareerLogModal({
       return;
     }
     if (entries.length === 0) {
-      setStepError('Log at least one topic, or use a rest token before saving.');
+      setStepError('Log at least one topic, or mark today as red if you did nothing.');
       return;
     }
 
@@ -1772,46 +1772,81 @@ export function CareerLogModal({
                         ))}
                     </div>
 
-                    {/* Rest Token Card (normal block below grid with bottom padding, never clipped) */}
+                    {/* "Did nothing today" Red Slot (normal block below grid with bottom padding, never clipped) */}
                     {entries.length === 0 && (
                       <div
-                        data-testid="step1-rest-day-card"
+                        data-testid="step1-zero-day-card"
                         className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--radius-control)] border px-4 py-3"
                         style={{
-                          backgroundColor: 'var(--bg-canvas)',
-                          borderColor: 'var(--border-subtle)',
+                          backgroundColor:
+                            'color-mix(in srgb, var(--crimson-soft) 45%, var(--bg-canvas))',
+                          borderColor:
+                            'color-mix(in srgb, var(--crimson-solid) 32%, var(--border-subtle))',
                         }}
                       >
                         <div
-                          className="flex items-center gap-2 text-xs min-w-0 flex-1"
+                          className="flex items-center gap-2.5 text-xs min-w-0 flex-1"
                           style={{ color: 'var(--text-secondary)' }}
                         >
-                          <Coffee
+                          <XCircle
                             className="h-4 w-4 shrink-0"
-                            style={{ color: 'var(--text-muted)' }}
+                            style={{ color: 'var(--crimson-text)' }}
                             aria-hidden="true"
                           />
-                          <span>
-                            Taking a planned rest day? (
-                            {restStatus.isStrictMode
-                              ? 'Strict: 0 tokens'
-                              : `${restStatus.remaining}/${restStatus.quota} tokens left`}
-                            )
-                          </span>
+                          <div className="min-w-0">
+                            <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+                              Did nothing today?
+                            </span>{' '}
+                            <span>Mark today as a red (0 / 100) to keep your timeline honest.</span>
+                          </div>
                         </div>
-                        <button
-                          type="button"
-                          disabled={!restStatus.canUseRest || saving}
-                          onClick={handleUseRestToken}
-                          data-testid="use-rest-token-step1"
-                          className="min-h-[44px] shrink-0 rounded-[var(--radius-control)] border px-3.5 py-2 text-xs font-medium disabled:opacity-40"
-                          style={{
-                            backgroundColor: 'var(--bg-surface)',
-                            borderColor: 'var(--border-strong)',
-                          }}
-                        >
-                          Use rest token
-                        </button>
+
+                        {confirmZeroRed ? (
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => setConfirmZeroRed(false)}
+                              className="min-h-[44px] rounded-[var(--radius-control)] border px-3 py-2 text-xs font-medium"
+                              style={{
+                                backgroundColor: 'var(--bg-surface)',
+                                borderColor: 'var(--border-strong)',
+                                color: 'var(--text-secondary)',
+                              }}
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={handleMarkZeroDayRed}
+                              data-testid="confirm-zero-day-red"
+                              className="btn-tactile min-h-[44px] rounded-[var(--radius-control)] border px-3.5 py-2 text-xs font-semibold disabled:opacity-40"
+                              style={{
+                                backgroundColor: 'var(--crimson-solid)',
+                                borderColor: 'var(--crimson-solid)',
+                                color: '#FFFFFF',
+                              }}
+                            >
+                              {saving ? 'Marking…' : 'Confirm red (0/100)'}
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() => setConfirmZeroRed(true)}
+                            data-testid="mark-zero-day-red-step1"
+                            className="btn-tactile min-h-[44px] shrink-0 rounded-[var(--radius-control)] border px-3.5 py-2 text-xs font-semibold disabled:opacity-40"
+                            style={{
+                              backgroundColor: 'var(--crimson-soft)',
+                              borderColor: 'var(--crimson-solid)',
+                              color: 'var(--crimson-text)',
+                            }}
+                          >
+                            Mark day red
+                          </button>
+                        )}
                       </div>
                     )}
                   </motion.section>
@@ -2852,16 +2887,18 @@ export function CareerLogModal({
                       {entries.length === 0 ? (
                         <button
                           type="button"
-                          disabled={!restStatus.canUseRest || saving}
-                          onClick={handleUseRestToken}
-                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-control)] border px-3.5 py-2 text-xs font-medium disabled:opacity-40"
+                          disabled={saving}
+                          onClick={handleMarkZeroDayRed}
+                          data-testid="mark-zero-day-red-wrapup"
+                          className="btn-tactile inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-control)] border px-3.5 py-2 text-xs font-semibold disabled:opacity-40"
                           style={{
-                            backgroundColor: 'var(--bg-surface)',
-                            borderColor: 'var(--border-strong)',
+                            backgroundColor: 'var(--crimson-soft)',
+                            borderColor: 'var(--crimson-solid)',
+                            color: 'var(--crimson-text)',
                           }}
                         >
-                          <Coffee className="h-3.5 w-3.5" aria-hidden="true" />
-                          Use rest token
+                          <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                          Did nothing · Mark red
                         </button>
                       ) : (
                         <span
