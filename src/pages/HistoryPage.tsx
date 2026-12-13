@@ -60,6 +60,7 @@ import {
   getMonthCalendarGrid,
   getPeriodDateRange,
   getYearCalendarGrid,
+  resolveCareerFirstUsedDate,
   stepHistoryAnchor,
   type HistoryFeature,
   type HistoryPeriod,
@@ -229,6 +230,16 @@ export function HistoryPage({
     [moneyPeriodDays, categories]
   );
 
+  const careerFirstUsedDate = useMemo(
+    () =>
+      resolveCareerFirstUsedDate({
+        createdAt: settings?.createdAt,
+        goals,
+        goalDays,
+      }),
+    [settings?.createdAt, goals, goalDays]
+  );
+
   const careerSummary = useMemo(
     () =>
       computeCareerPeriodSummary({
@@ -236,8 +247,9 @@ export function HistoryPage({
         goalDays,
         goals,
         today,
+        firstUsedDate: careerFirstUsedDate,
       }),
-    [datesInActivePeriod, goalDays, goals, today]
+    [datesInActivePeriod, goalDays, goals, today, careerFirstUsedDate]
   );
 
   const primaryCurrency: CurrencyCode =
@@ -511,6 +523,7 @@ export function HistoryPage({
               today={today}
               now={now}
               cutoffTime={cutoffTime}
+              firstUsedDate={careerFirstUsedDate}
               onSelectDate={handleSelectHeatmapDate}
               slideDirection={slideDirection}
             />
@@ -532,6 +545,7 @@ export function HistoryPage({
                 today={today}
                 now={now}
                 cutoffTime={cutoffTime}
+                firstUsedDate={careerFirstUsedDate}
                 moneyDay={selectedDayMoney}
                 goalDay={selectedDayCareer}
                 openQuestions={openQuestions}
@@ -606,6 +620,7 @@ export function HistoryPage({
                 today={today}
                 now={now}
                 cutoffTime={cutoffTime}
+                firstUsedDate={careerFirstUsedDate}
                 onSelectDate={handleSelectHeatmapDate}
               />
             )}
@@ -620,6 +635,7 @@ export function HistoryPage({
                 today={today}
                 now={now}
                 cutoffTime={cutoffTime}
+                firstUsedDate={careerFirstUsedDate}
                 onSelectDate={handleSelectHeatmapDate}
                 slideDirection={slideDirection}
               />
@@ -635,6 +651,7 @@ export function HistoryPage({
                 today={today}
                 now={now}
                 cutoffTime={cutoffTime}
+                firstUsedDate={careerFirstUsedDate}
                 onSelectDate={handleSelectHeatmapDate}
               />
             )}
@@ -772,6 +789,7 @@ export function HistoryPage({
             today={today}
             now={now}
             cutoffTime={cutoffTime}
+            firstUsedDate={careerFirstUsedDate}
             moneyDay={moneyDayMap.get(drawerDate)}
             goalDay={goalDayMap.get(drawerDate)}
             openQuestions={openQuestions}

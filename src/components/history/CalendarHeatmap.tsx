@@ -42,6 +42,7 @@ interface HeatmapCommonProps {
   today: string;
   now?: Date;
   cutoffTime?: string;
+  firstUsedDate?: string | null;
   onSelectDate: (date: string) => void;
   slideDirection?: -1 | 0 | 1;
 }
@@ -195,8 +196,9 @@ function buildTooltipDetails(params: {
   goalDay?: GoalDay;
   now?: Date;
   cutoffTime?: string;
+  firstUsedDate?: string | null;
 }): TooltipDetails {
-  const { date, today, feature, moneyDay, goalDay, now, cutoffTime } = params;
+  const { date, today, feature, moneyDay, goalDay, now, cutoffTime, firstUsedDate } = params;
   const weekday = SHORT_WEEKDAY_FORMATTER.format(parseLocalDate(date));
   const dateLabel = `${weekday}, ${formatDateWithYear(date)}`;
   const isToday = date === today;
@@ -280,7 +282,12 @@ function buildTooltipDetails(params: {
   }
 
   // Career tooltip
-  const careerStatus = mapCareerHeatmapStatus(goalDay, { date, now, cutoffTime });
+  const careerStatus = mapCareerHeatmapStatus(goalDay, {
+    date,
+    now,
+    cutoffTime,
+    firstUsedDate,
+  });
   const visual = getCareerCellVisual(careerStatus);
 
   if (!goalDay) {
@@ -288,8 +295,8 @@ function buildTooltipDetails(params: {
       return {
         dateLabel,
         tag: null,
-        statusLabel: 'Upcoming',
-        metric: 'Ahead',
+        statusLabel: 'Not logged',
+        metric: 'Upcoming',
         detail: null,
         accent: 'var(--border-strong)',
         statusColor: 'var(--text-muted)',
@@ -317,12 +324,23 @@ function buildTooltipDetails(params: {
         statusColor: 'var(--amber-text)',
       };
     }
+    if (careerStatus === 'crimson') {
+      return {
+        dateLabel,
+        tag: 'locked',
+        statusLabel: 'Missed · Red',
+        metric: 'Past · locked',
+        detail: 'Unlogged day marked red',
+        accent: visual.accent,
+        statusColor: visual.color,
+      };
+    }
     return {
       dateLabel,
       tag: 'locked',
       statusLabel: 'Not logged',
-      metric: 'Past · locked',
-      detail: 'Sealed unlogged day',
+      metric: 'Before start',
+      detail: 'Before first use',
       accent: visual.accent,
       statusColor: visual.color,
     };
@@ -383,6 +401,7 @@ function CalendarTooltipPortal({
   goalDayMap,
   now,
   cutoffTime,
+  firstUsedDate,
 }: {
   preview: ActiveDayPreview | null;
   feature: HistoryFeature;
@@ -391,6 +410,7 @@ function CalendarTooltipPortal({
   goalDayMap: Map<string, GoalDay>;
   now?: Date;
   cutoffTime?: string;
+  firstUsedDate?: string | null;
 }) {
   const { level } = useMotionLevel();
   const tipRef = useRef<HTMLDivElement | null>(null);
@@ -413,8 +433,9 @@ function CalendarTooltipPortal({
       goalDay: goalDayMap.get(preview.date),
       now,
       cutoffTime,
+      firstUsedDate,
     });
-  }, [preview, today, feature, moneyDayMap, goalDayMap, now, cutoffTime]);
+  }, [preview, today, feature, moneyDayMap, goalDayMap, now, cutoffTime, firstUsedDate]);
 
   useLayoutEffect(() => {
     if (!preview || preview.source === 'touch') {
@@ -972,6 +993,7 @@ interface DayCellButtonProps {
   legendHighlight: AnyHeatmapStatus | null;
   now?: Date;
   cutoffTime?: string;
+  firstUsedDate?: string | null;
   tabIndex: number;
   ringGroupId: string;
   registerRef: (date: string, el: HTMLButtonElement | null) => void;
@@ -1002,6 +1024,7 @@ function DayCellButton({
   legendHighlight,
   now,
   cutoffTime,
+  firstUsedDate,
   tabIndex,
   ringGroupId,
   registerRef,
@@ -1016,7 +1039,12 @@ function DayCellButton({
   const { level } = useMotionLevel();
 
   const moneyStatus = mapMoneyHeatmapStatus(moneyDay);
-  const careerStatus = mapCareerHeatmapStatus(goalDay, { date, now, cutoffTime });
+  const careerStatus = mapCareerHeatmapStatus(goalDay, {
+    date,
+    now,
+    cutoffTime,
+    firstUsedDate,
+  });
   const visual =
     feature === 'money'
       ? getMoneyCellVisual(moneyStatus)
@@ -1024,7 +1052,7 @@ function DayCellButton({
   const ariaLabel =
     feature === 'money'
       ? buildMoneyCellAriaLabel(date, moneyDay)
-      : buildCareerCellAriaLabel(date, goalDay, { now, cutoffTime });
+      : buildCareerCellAriaLabel(date, goalDay, { now, cutoffTime, firstUsedDate });
   const Icon = visual.icon;
   const dayNum = Number(date.slice(8));
   const isDemo =
@@ -1189,7 +1217,8 @@ function useLegendSpotlight(
   moneyDayMap: Map<string, MoneyDay>,
   goalDayMap: Map<string, GoalDay>,
   now?: Date,
-  cutoffTime?: string
+  cutoffTime?: string,
+  firstUsedDate?: string | null
 ) {
   const [hoveredStatus, setHoveredStatus] = useState<AnyHeatmapStatus | null>(null);
   const [pinnedStatus, setPinnedStatus] = useState<AnyHeatmapStatus | null>(null);
@@ -1206,11 +1235,16 @@ function useLegendSpotlight(
       const status: AnyHeatmapStatus =
         feature === 'money'
           ? mapMoneyHeatmapStatus(moneyDayMap.get(d))
-          : mapCareerHeatmapStatus(goalDayMap.get(d), { date: d, now, cutoffTime });
+          : mapCareerHeatmapStatus(goalDayMap.get(d), {
+              date: d,
+              now,
+              cutoffTime,
+              firstUsedDate,
+            });
       map[status] = (map[status] ?? 0) + 1;
     }
     return map;
-  }, [dates, feature, moneyDayMap, goalDayMap, now, cutoffTime]);
+  }, [dates, feature, moneyDayMap, goalDayMap, now, cutoffTime, firstUsedDate]);
 
   const activeStatus = hoveredStatus ?? pinnedStatus;
   const toggleStatus = useCallback((status: AnyHeatmapStatus) => {
@@ -1229,6 +1263,7 @@ export function WeekHeatmapStrip({
   today,
   now,
   cutoffTime,
+  firstUsedDate,
   onSelectDate,
 }: HeatmapCommonProps & { dates: readonly string[] }) {
   const cellRefs = useRef<Map<string, HTMLButtonElement | null>>(new Map());
@@ -1246,7 +1281,15 @@ export function WeekHeatmapStrip({
         : dates[0];
 
   const interaction = useCalendarInteraction(onSelectDate);
-  const legend = useLegendSpotlight(dates, feature, moneyDayMap, goalDayMap, now, cutoffTime);
+  const legend = useLegendSpotlight(
+    dates,
+    feature,
+    moneyDayMap,
+    goalDayMap,
+    now,
+    cutoffTime,
+    firstUsedDate
+  );
 
   return (
     <div className="space-y-3">
@@ -1290,6 +1333,7 @@ export function WeekHeatmapStrip({
               legendHighlight={legend.activeStatus}
               now={now}
               cutoffTime={cutoffTime}
+              firstUsedDate={firstUsedDate}
               tabIndex={d === focusableDate ? 0 : -1}
               ringGroupId="heatmap-selected-week"
               registerRef={registerRef}
@@ -1320,6 +1364,7 @@ export function WeekHeatmapStrip({
         goalDayMap={goalDayMap}
         now={now}
         cutoffTime={cutoffTime}
+        firstUsedDate={firstUsedDate}
       />
     </div>
   );
@@ -1334,6 +1379,7 @@ export function MonthCalendarHeatmap({
   today,
   now,
   cutoffTime,
+  firstUsedDate,
   onSelectDate,
   slideDirection = 0,
 }: HeatmapCommonProps & { grid: MonthCalendarGrid }) {
@@ -1354,7 +1400,15 @@ export function MonthCalendarHeatmap({
 
   const animateSlide = level !== 'off' && slideDirection !== 0;
   const interaction = useCalendarInteraction(onSelectDate);
-  const legend = useLegendSpotlight(grid.dates, feature, moneyDayMap, goalDayMap, now, cutoffTime);
+  const legend = useLegendSpotlight(
+    grid.dates,
+    feature,
+    moneyDayMap,
+    goalDayMap,
+    now,
+    cutoffTime,
+    firstUsedDate
+  );
 
   return (
     <div className="space-y-3">
@@ -1414,6 +1468,7 @@ export function MonthCalendarHeatmap({
                   legendHighlight={legend.activeStatus}
                   now={now}
                   cutoffTime={cutoffTime}
+                  firstUsedDate={firstUsedDate}
                   tabIndex={cell === focusableDate ? 0 : -1}
                   ringGroupId="heatmap-selected-month"
                   registerRef={registerRef}
@@ -1446,6 +1501,7 @@ export function MonthCalendarHeatmap({
         goalDayMap={goalDayMap}
         now={now}
         cutoffTime={cutoffTime}
+        firstUsedDate={firstUsedDate}
       />
     </div>
   );
@@ -1460,6 +1516,7 @@ export function YearCalendarHeatmap({
   today,
   now,
   cutoffTime,
+  firstUsedDate,
   onSelectDate,
 }: HeatmapCommonProps & { grid: YearCalendarGrid }) {
   const { level } = useMotionLevel();
@@ -1481,7 +1538,15 @@ export function YearCalendarHeatmap({
 
   const animateUi = level !== 'off';
   const interaction = useCalendarInteraction(onSelectDate);
-  const legend = useLegendSpotlight(allDates, feature, moneyDayMap, goalDayMap, now, cutoffTime);
+  const legend = useLegendSpotlight(
+    allDates,
+    feature,
+    moneyDayMap,
+    goalDayMap,
+    now,
+    cutoffTime,
+    firstUsedDate
+  );
 
   return (
     <div
@@ -1531,6 +1596,7 @@ export function YearCalendarHeatmap({
                     legendHighlight={legend.activeStatus}
                     now={now}
                     cutoffTime={cutoffTime}
+                    firstUsedDate={firstUsedDate}
                     tabIndex={cell === focusableDate ? 0 : -1}
                     ringGroupId="heatmap-selected-year"
                     registerRef={registerRef}
@@ -1564,6 +1630,7 @@ export function YearCalendarHeatmap({
         goalDayMap={goalDayMap}
         now={now}
         cutoffTime={cutoffTime}
+        firstUsedDate={firstUsedDate}
       />
     </div>
   );

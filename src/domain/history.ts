@@ -331,18 +331,56 @@ export function mapMoneyHeatmapStatus(
   return totals.net >= 0 ? 'profit' : 'loss';
 }
 
+/**
+ * Resolves the earliest local date (YYYY-MM-DD) when the user first started using
+ * Nimbus / tracking Career (minimum of settings.createdAt, goal startDates, and logged dates).
+ */
+export function resolveCareerFirstUsedDate(params: {
+  createdAt?: string | null;
+  goals?: readonly Goal[];
+  goalDays?: readonly GoalDay[];
+}): string | null {
+  const candidates: string[] = [];
+  const isDate = (v?: string | null): v is string =>
+    typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+  if (isDate(params.createdAt)) candidates.push(params.createdAt);
+  for (const g of params.goals ?? []) {
+    if (isDate(g.startDate)) candidates.push(g.startDate);
+  }
+  for (const d of params.goalDays ?? []) {
+    if (isDate(d.date)) candidates.push(d.date);
+  }
+  if (candidates.length === 0) return null;
+  candidates.sort();
+  return candidates[0];
+}
+
 export function mapCareerHeatmapStatus(
   day: GoalDay | undefined,
-  options?: { date?: string; now?: Date; cutoffTime?: string | null }
+  options?: {
+    date?: string;
+    now?: Date;
+    cutoffTime?: string | null;
+    firstUsedDate?: string | null;
+  }
 ): CareerHeatmapStatus {
   if (!day) {
-    if (
-      options?.date &&
-      options?.now &&
-      options.date === formatLocalDate(options.now) &&
-      !isAtOrAfterCutoff(options.now, options.cutoffTime)
-    ) {
-      return 'open';
+    if (options?.date && options?.now) {
+      const today = formatLocalDate(options.now);
+      if (options.date === today) {
+        return isAtOrAfterCutoff(options.now, options.cutoffTime)
+          ? 'unlogged'
+          : 'open';
+      }
+      // Any past day on/after the user first started using Nimbus left unlogged is marked red
+      if (
+        options.firstUsedDate &&
+        options.date >= options.firstUsedDate &&
+        options.date < today
+      ) {
+        return 'crimson';
+      }
     }
     return 'unlogged';
   }
@@ -374,12 +412,15 @@ export function buildMoneyCellAriaLabel(
 export function buildCareerCellAriaLabel(
   date: string,
   day: GoalDay | undefined,
-  options?: { now?: Date; cutoffTime?: string | null }
+  options?: { now?: Date; cutoffTime?: string | null; firstUsedDate?: string | null }
 ): string {
   const dateLabel = formatDateWithYear(date);
   const status = mapCareerHeatmapStatus(day, options ? { date, ...options } : undefined);
   if (status === 'open') {
     return `${dateLabel}, open`;
+  }
+  if (!day && status === 'crimson') {
+    return `${dateLabel}, missed red day`;
   }
   if (status === 'unlogged' || !day) {
     return `${dateLabel}, not logged`;
@@ -455,21 +496,33 @@ export function computeCareerPeriodSummary(params: {
   goalDays: readonly GoalDay[];
   goals: readonly Goal[];
   today: string;
+  firstUsedDate?: string | null;
 }): CareerPeriodSummary {
-  const { datesInPeriod, goalDays, goals, today } = params;
+  const { datesInPeriod, goalDays, goals, today, firstUsedDate } = params;
   const goalMap = new Map(goals.map((g) => [g.id, g]));
   const dateSet = new Set(datesInPeriod);
   const periodDays = goalDays.filter((d) => dateSet.has(d.date));
   const loggedDates = new Set(periodDays.map((d) => d.date));
 
   const greens = periodDays.filter((d) => d.result === 'green').length;
-  const reds = periodDays.filter((d) => d.result === 'red').length;
+  const loggedReds = periodDays.filter((d) => d.result === 'red').length;
   const restDays = periodDays.filter((d) => d.result === 'rest').length;
 
-  // Count not-logged days only for dates up to today
-  const notLoggedDays = datesInPeriod.filter(
-    (d) => d <= today && !loggedDates.has(d)
-  ).length;
+  // Missed past days on/after firstUsedDate count as reds; earlier days & today count as notLogged
+  const missedPastReds = firstUsedDate
+    ? datesInPeriod.filter(
+        (d) => d >= firstUsedDate && d < today && !loggedDates.has(d)
+      ).length
+    : 0;
+  const reds = loggedReds + missedPastReds;
+
+  const notLoggedDays = firstUsedDate
+    ? datesInPeriod.filter(
+        (d) =>
+          !loggedDates.has(d) &&
+          (d < firstUsedDate || d === today)
+      ).length
+    : datesInPeriod.filter((d) => d <= today && !loggedDates.has(d)).length;
 
   const scored = periodDays.filter((d) => d.result !== 'rest');
   const averageScore =

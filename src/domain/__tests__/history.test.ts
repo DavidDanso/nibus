@@ -15,6 +15,7 @@ import {
   getYearCalendarGrid,
   mapCareerHeatmapStatus,
   mapMoneyHeatmapStatus,
+  resolveCareerFirstUsedDate,
 } from '../history';
 import { computePeriodAggregates } from '../money';
 import type { Goal, GoalDay, MoneyDay } from '../types';
@@ -170,6 +171,64 @@ describe('domain/history — heatmap status mapping & accessible labels', () => 
     const rest = makeGoalDay('2026-12-04', 'g1', 'rest', 0);
     expect(mapCareerHeatmapStatus(rest)).toBe('rest');
     expect(buildCareerCellAriaLabel('2026-12-04', rest)).toBe('Dec 4, 2026, rest day');
+
+    // With firstUsedDate = Dec 9 and today = Dec 13:
+    // - Dec 8 (before first use) stays unlogged
+    // - Dec 11 & Dec 12 (on/after first use, before today, unlogged) -> marked crimson (red)
+    // - Dec 13 before cutoff -> open; after cutoff -> unlogged (recoverable tonight)
+    // - Dec 14 (future day after today) -> unlogged
+    const dec13Afternoon = new Date(2026, 11, 13, 14, 0, 0);
+    const dec13Late = new Date(2026, 11, 13, 22, 30, 0);
+    expect(
+      mapCareerHeatmapStatus(undefined, {
+        date: '2026-12-08',
+        now: dec13Afternoon,
+        firstUsedDate: '2026-12-09',
+      })
+    ).toBe('unlogged');
+    expect(
+      mapCareerHeatmapStatus(undefined, {
+        date: '2026-12-11',
+        now: dec13Afternoon,
+        firstUsedDate: '2026-12-09',
+      })
+    ).toBe('crimson');
+    expect(
+      buildCareerCellAriaLabel('2026-12-11', undefined, {
+        now: dec13Afternoon,
+        firstUsedDate: '2026-12-09',
+      })
+    ).toBe('Dec 11, 2026, missed red day');
+    expect(
+      mapCareerHeatmapStatus(undefined, {
+        date: '2026-12-13',
+        now: dec13Afternoon,
+        cutoffTime: '21:00',
+        firstUsedDate: '2026-12-09',
+      })
+    ).toBe('open');
+    expect(
+      mapCareerHeatmapStatus(undefined, {
+        date: '2026-12-13',
+        now: dec13Late,
+        cutoffTime: '21:00',
+        firstUsedDate: '2026-12-09',
+      })
+    ).toBe('unlogged');
+    expect(
+      mapCareerHeatmapStatus(undefined, {
+        date: '2026-12-14',
+        now: dec13Afternoon,
+        firstUsedDate: '2026-12-09',
+      })
+    ).toBe('unlogged');
+
+    expect(
+      resolveCareerFirstUsedDate({
+        createdAt: '2026-12-10',
+        goals: [{ startDate: '2026-12-09' } as Goal],
+      })
+    ).toBe('2026-12-09');
   });
 });
 

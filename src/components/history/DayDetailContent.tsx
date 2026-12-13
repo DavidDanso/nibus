@@ -43,6 +43,7 @@ interface DayDetailContentProps {
   today: string;
   now?: Date;
   cutoffTime?: string;
+  firstUsedDate?: string | null;
   moneyDay?: MoneyDay;
   goalDay?: GoalDay;
   openQuestions?: readonly OpenQuestion[];
@@ -63,6 +64,7 @@ export function DayDetailContent({
   today,
   now,
   cutoffTime,
+  firstUsedDate,
   moneyDay,
   goalDay,
   openQuestions = [],
@@ -393,7 +395,13 @@ export function DayDetailContent({
   }
 
   // ==================== CAREER DAY DETAILS ====================
-  const status = mapCareerHeatmapStatus(goalDay, { date, now, cutoffTime });
+  const status = mapCareerHeatmapStatus(goalDay, {
+    date,
+    now,
+    cutoffTime,
+    firstUsedDate,
+  });
+  const isMissedPastRed = !goalDay && status === 'crimson';
   const dayGoal = goalDay ? goalMap.get(goalDay.goalId) : undefined;
   const isDemo = import.meta.env.DEV && goalDay?.demo === true;
   const dayExtensions = goals.flatMap((g) =>
@@ -420,11 +428,13 @@ export function DayDetailContent({
           >
             {status === 'open'
               ? CUTOFF_COPY.openLabel
-              : status === 'unlogged'
-                ? CUTOFF_COPY.notLoggedLabel
-                : status === 'rest'
-                  ? 'Rest day'
-                  : `${status} · ${goalDay?.score ?? 0}/100`}
+              : isMissedPastRed
+                ? 'Missed · Red'
+                : status === 'unlogged'
+                  ? CUTOFF_COPY.notLoggedLabel
+                  : status === 'rest'
+                    ? 'Rest day'
+                    : `${status} · ${goalDay?.score ?? 0}/100`}
           </StatusChip>
           {dayGoal && (
             <StatusChip variant="neutral">{dayGoal.jobTitle}</StatusChip>
@@ -479,18 +489,24 @@ export function DayDetailContent({
             )}
           </div>
           <div className="text-sm font-semibold tracking-tight">
-            {!eligibility.canEdit && date < today
-              ? 'Chapter sealed'
-              : status === 'open'
-                ? CUTOFF_COPY.openLabel
-                : CUTOFF_COPY.notLoggedLabel}
+            {isMissedPastRed
+              ? 'Missed day — marked red'
+              : !eligibility.canEdit && date < today
+                ? 'Not logged (before start)'
+                : status === 'open'
+                  ? CUTOFF_COPY.openLabel
+                  : CUTOFF_COPY.notLoggedLabel}
           </div>
           <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
-            {status === 'unlogged' && date === today && eligibility.canEdit
-              ? CUTOFF_COPY.bannerMessage
-              : eligibility.canEdit
-                ? `No career log recorded on ${formatDateWithYear(date)}.`
-                : eligibility.reason ?? CUTOFF_COPY.lockedWindowReason}
+            {isMissedPastRed
+              ? `${formatDateWithYear(date)} passed without a log, so it is marked red. Past days stay locked.`
+              : status === 'unlogged' && date === today && eligibility.canEdit
+                ? CUTOFF_COPY.bannerMessage
+                : eligibility.canEdit
+                  ? `No career log recorded on ${formatDateWithYear(date)}.`
+                  : date < today
+                    ? `${formatDateWithYear(date)} was before you started tracking in Nimbus.`
+                    : eligibility.reason ?? CUTOFF_COPY.lockedWindowReason}
           </p>
           {eligibility.canEdit && (
             <button
