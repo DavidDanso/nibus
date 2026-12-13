@@ -878,8 +878,6 @@ export function HeatmapLegend({
       : [
           { key: 'emerald' as const, label: 'Emerald (75+)', visual: getCareerCellVisual('emerald') },
           { key: 'crimson' as const, label: 'Crimson (<75)', visual: getCareerCellVisual('crimson') },
-          { key: 'rest' as const, label: 'Rest token', visual: getCareerCellVisual('rest') },
-          { key: 'unlogged' as const, label: 'Not logged', visual: getCareerCellVisual('unlogged') },
           { key: 'open' as const, label: 'Open', visual: getCareerCellVisual('open') },
         ];
 

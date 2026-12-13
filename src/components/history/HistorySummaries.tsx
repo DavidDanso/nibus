@@ -189,7 +189,7 @@ export function CareerHistorySummaryCard({
       )}
 
       {/* Primary KPIs */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+      <div className="grid grid-cols-3 gap-4">
         <div>
           <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Greens</div>
           <div className="font-mono-num text-lg font-semibold mt-0.5" style={{ color: 'var(--emerald-text)' }}>
@@ -200,24 +200,6 @@ export function CareerHistorySummaryCard({
           <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Reds</div>
           <div className="font-mono-num text-lg font-semibold mt-0.5" style={{ color: 'var(--crimson-text)' }}>
             {summary.reds}
-          </div>
-        </div>
-        <div>
-          <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Rest days</div>
-          <div className="font-mono-num text-lg font-semibold mt-0.5" style={{ color: 'var(--heatmap-periwinkle)' }}>
-            {summary.restDays}
-          </div>
-        </div>
-        <div>
-          <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Not logged</div>
-          <div className="font-mono-num text-lg font-semibold mt-0.5" style={{ color: 'var(--text-muted)' }}>
-            {summary.notLoggedDays}
-          </div>
-        </div>
-        <div>
-          <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Avg score</div>
-          <div className="font-mono-num text-lg font-semibold mt-0.5">
-            {summary.averageScore !== null ? `${summary.averageScore}` : '—'}
           </div>
         </div>
         <div>
