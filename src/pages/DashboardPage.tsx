@@ -380,9 +380,24 @@ export function DashboardPage({
           <h1 className="text-2xl font-bold tracking-tight">
             {getGreeting(now)}
           </h1>
-          <p className="font-mono-num mt-0.5 text-sm" style={{ color: 'var(--text-muted)' }}>
-            {formatDisplayDate(today)}
-          </p>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-sm" style={{ color: 'var(--text-muted)' }}>
+            <span className="font-mono-num">{formatDisplayDate(today)}</span>
+            <span aria-hidden="true">·</span>
+            <Link
+              to="/settings"
+              data-testid="dashboard-last-backup"
+              className="text-xs font-medium hover:underline underline-offset-2"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              {backupReminder.daysSinceBackup === null
+                ? 'Last backup: never'
+                : backupReminder.daysSinceBackup === 0
+                  ? 'Last backup today'
+                  : backupReminder.daysSinceBackup === 1
+                    ? 'Last backup 1 day ago'
+                    : `Last backup ${backupReminder.daysSinceBackup} days ago`}
+            </Link>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">

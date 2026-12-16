@@ -9,6 +9,8 @@ import {
   Monitor,
   Moon,
   Plus,
+  Share2,
+  Smartphone,
   Sun,
   Trash2,
   Upload,
@@ -21,7 +23,12 @@ import { Dialog } from '../components/ui/Dialog';
 import { PageSkeleton } from '../components/ui/Skeleton';
 import { CategoryIcon } from '../components/money/CategoryIcon';
 import { APP_CONFIG } from '../config/app-config';
-import { downloadNimbusBackup, safeImportBackup } from '../db/backup';
+import {
+  canShareBackupFile,
+  downloadNimbusBackup,
+  safeImportBackup,
+  shareNimbusBackup,
+} from '../db/backup';
 import { CLOUD_ENGINEER_SKILLS, db } from '../db/database';
 import { updateGoalSkillTags } from '../db/career-actions';
 import { loadDemoData, removeDemoData } from '../db/demo-actions';
@@ -241,6 +248,10 @@ export function SettingsPage() {
     await db.settings.update('default', { motionLevel: next });
   };
 
+  const canShareBackup = canShareBackupFile();
+  const activeBackupReminderDays =
+    settings.backupReminderDays ?? APP_CONFIG.backupReminderDays;
+
   const handleExport = async () => {
     setBackupMessage(null);
     setImportError(null);
@@ -248,6 +259,25 @@ export function SettingsPage() {
     setBackupMessage(
       `Exported nimbus-backup-${today}.json (${payload.tables.moneyDays.length} money days, ${payload.tables.goalDays.length} career days; demo records excluded).`
     );
+  };
+
+  const handleShareBackup = async () => {
+    setBackupMessage(null);
+    setImportError(null);
+    try {
+      const result = await shareNimbusBackup(today);
+      if (result.shared) {
+        setBackupMessage(
+          `Shared nimbus-backup-${today}.json (${result.payload.tables.moneyDays.length} money days, ${result.payload.tables.goalDays.length} career days).`
+        );
+      }
+    } catch {
+      setImportError('Could not open the share sheet. Use Export JSON backup to save the file directly.');
+    }
+  };
+
+  const handleBackupReminderDaysChange = async (days: number) => {
+    await db.settings.update('default', { backupReminderDays: days });
   };
 
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -504,11 +534,40 @@ export function SettingsPage() {
 
       {/* Backup, Restore & Browser Storage */}
       <Card className="space-y-4">
-        <div>
-          <h2 className="text-base font-semibold">Backup &amp; local storage</h2>
-          <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-            All data lives locally in this browser&apos;s IndexedDB for this exact URL. Export a JSON copy every {APP_CONFIG.backupReminderDays} days or before switching devices.
-          </p>
+        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold">Backup &amp; local storage</h2>
+            <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+              All data lives locally in this browser&apos;s IndexedDB for this exact URL. Export a JSON copy every {activeBackupReminderDays} days or before switching devices.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <label
+              htmlFor="backup-reminder-days-select"
+              className="text-xs whitespace-nowrap"
+              style={{ color: 'var(--text-muted)' }}
+            >
+              Remind every
+            </label>
+            <select
+              id="backup-reminder-days-select"
+              data-testid="backup-reminder-days-select"
+              value={activeBackupReminderDays}
+              onChange={(e) => void handleBackupReminderDaysChange(Number(e.target.value))}
+              className="font-mono-num rounded-[var(--radius-control)] border px-2.5 py-1.5 text-xs font-medium"
+              style={{
+                backgroundColor: 'var(--bg-subtle)',
+                borderColor: 'var(--border-strong)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              {APP_CONFIG.backupReminderOptions.map((days) => (
+                <option key={days} value={days}>
+                  {days} days{days === APP_CONFIG.backupReminderDays ? ' (default)' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -520,6 +579,23 @@ export function SettingsPage() {
             <Download className="h-3.5 w-3.5" aria-hidden="true" />
             Export JSON backup
           </button>
+
+          {canShareBackup && (
+            <button
+              type="button"
+              data-testid="share-backup-button"
+              onClick={() => void handleShareBackup()}
+              className="btn-tactile inline-flex items-center gap-2 rounded-[var(--radius-control)] border px-4 py-2 text-xs font-semibold"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-strong)',
+                color: 'var(--text-primary)',
+              }}
+            >
+              <Share2 className="h-3.5 w-3.5" aria-hidden="true" />
+              Share backup
+            </button>
+          )}
 
           <button
             type="button"
@@ -616,6 +692,60 @@ export function SettingsPage() {
             </button>
           )}
         </div>
+      </Card>
+
+      {/* Install on your phone */}
+      <Card className="space-y-3" data-testid="install-phone-card">
+        <div className="flex items-start gap-2.5">
+          <Smartphone
+            className="h-4 w-4 shrink-0 mt-0.5"
+            style={{ color: 'var(--accent-text)' }}
+            aria-hidden="true"
+          />
+          <div>
+            <h2 className="text-base font-semibold">Install on your phone</h2>
+            <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+              Add Nimbus to your home screen to open full-screen and log days offline.
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div
+            className="rounded-[var(--radius-tile)] border p-3"
+            style={{
+              backgroundColor: 'var(--bg-subtle)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+              iPhone
+            </div>
+            <p className="mt-1" style={{ color: 'var(--text-secondary)' }}>
+              Open in <strong>Safari</strong>, tap <strong>Share</strong>, then choose{' '}
+              <strong>Add to Home Screen</strong>.
+            </p>
+          </div>
+
+          <div
+            className="rounded-[var(--radius-tile)] border p-3"
+            style={{
+              backgroundColor: 'var(--bg-subtle)',
+              borderColor: 'var(--border-subtle)',
+            }}
+          >
+            <div className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+              Android
+            </div>
+            <p className="mt-1" style={{ color: 'var(--text-secondary)' }}>
+              Open the <strong>browser menu</strong>, then tap <strong>Install app</strong>.
+            </p>
+          </div>
+        </div>
+
+        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+          This device holds your data locally in browser storage, so export a backup before changing devices.
+        </p>
       </Card>
 
       {/* Money Settings: Currency Lock + Daily Cap */}

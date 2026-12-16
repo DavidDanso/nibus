@@ -180,6 +180,8 @@ export interface Settings {
   xp: number;
   level: 1 | 2 | 3 | 4 | 5;
   lastBackupAt: string | null; // YYYY-MM-DD
+  /** Optional user-configured backup reminder interval in days (defaults to APP_CONFIG.backupReminderDays = 7). */
+  backupReminderDays?: number;
   starterChecklist: StarterChecklist;
   lastAdviceVariantByRule: Record<string, number>;
   xpAwardedMoneyDates: string[];

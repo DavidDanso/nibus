@@ -62,6 +62,19 @@ function triggerJsonDownload(filename: string, payload: NimbusBackupPayload): vo
   URL.revokeObjectURL(url);
 }
 
+async function markBackupExported(today: string): Promise<void> {
+  const existing = await db.settings.get('default');
+  if (existing) {
+    await db.settings.update('default', {
+      lastBackupAt: today,
+      starterChecklist: {
+        ...existing.starterChecklist,
+        exportedBackup: true,
+      },
+    });
+  }
+}
+
 export async function downloadNimbusBackup(
   today: string = getLocalToday(),
   options?: { updateBackupTimestamp?: boolean; prefix?: string }
@@ -71,19 +84,66 @@ export async function downloadNimbusBackup(
   triggerJsonDownload(`${prefix}-${today}.json`, payload);
 
   if (options?.updateBackupTimestamp !== false) {
-    const existing = await db.settings.get('default');
-    if (existing) {
-      await db.settings.update('default', {
-        lastBackupAt: today,
-        starterChecklist: {
-          ...existing.starterChecklist,
-          exportedBackup: true,
-        },
-      });
-    }
+    await markBackupExported(today);
   }
 
   return payload;
+}
+
+/**
+ * Progressive enhancement check for Web Share API with file attachments (mobile browsers).
+ */
+export function canShareBackupFile(): boolean {
+  if (
+    typeof navigator === 'undefined' ||
+    typeof navigator.share !== 'function' ||
+    typeof navigator.canShare !== 'function' ||
+    typeof File === 'undefined'
+  ) {
+    return false;
+  }
+  try {
+    const probe = new File(['{}'], 'nimbus-backup.json', {
+      type: 'application/json',
+    });
+    return navigator.canShare({ files: [probe] });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Shares the JSON backup via the device's native share sheet (iOS/Android progressive enhancement).
+ * Updates `lastBackupAt` only when sharing succeeds; treats user dismissal as a non-error cancel.
+ */
+export async function shareNimbusBackup(
+  today: string = getLocalToday(),
+  options?: { prefix?: string }
+): Promise<{
+  shared: boolean;
+  cancelled?: boolean;
+  payload: NimbusBackupPayload;
+}> {
+  const payload = await exportBackupPayload(db);
+  const prefix = options?.prefix ?? 'nimbus-backup';
+  const filename = `${prefix}-${today}.json`;
+  const json = JSON.stringify(payload, null, 2);
+  const file = new File([json], filename, { type: 'application/json' });
+
+  try {
+    await navigator.share({
+      title: 'Nimbus Backup',
+      text: `Nimbus local backup (${today})`,
+      files: [file],
+    });
+    await markBackupExported(today);
+    return { shared: true, payload };
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      return { shared: false, cancelled: true, payload };
+    }
+    throw err;
+  }
 }
 
 /**

@@ -7,7 +7,7 @@ import { SCORING_CONFIG } from '../domain/scoring';
  */
 export const APP_CONFIG = {
   /** App & backup metadata. */
-  appVersion: '1.5.1',
+  appVersion: '1.6.0',
   backupSchemaVersion: 3,
 
   /** Scale factor for integer minor-unit money arithmetic (cents / pesewas / kobo). */
@@ -136,8 +136,9 @@ export const APP_CONFIG = {
     contentPost: 1,
   } as WeeklyTargets,
 
-  /** Number of days between gentle local JSON backup reminders. */
-  backupReminderDays: 30,
+  /** Number of days between gentle local JSON backup reminders (configurable in Settings). */
+  backupReminderDays: 7,
+  backupReminderOptions: [7, 14, 30] as readonly number[],
 
   /** Daily spending cap ring visual threshold ratios (spent / cap). */
   dailyCapThresholds: {

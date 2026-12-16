@@ -197,6 +197,18 @@ export function validateBackupJson(rawText: string): BackupValidationResult {
     };
   }
   if (
+    firstSettings.backupReminderDays !== undefined &&
+    (typeof firstSettings.backupReminderDays !== 'number' ||
+      !Number.isInteger(firstSettings.backupReminderDays) ||
+      firstSettings.backupReminderDays < 1 ||
+      firstSettings.backupReminderDays > 365)
+  ) {
+    return {
+      ok: false,
+      error: 'Backup settings record has an invalid backupReminderDays value.',
+    };
+  }
+  if (
     firstSettings.careerCutoffTime !== undefined &&
     firstSettings.careerCutoffTime !== null &&
     (typeof firstSettings.careerCutoffTime !== 'string' ||

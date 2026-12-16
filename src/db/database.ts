@@ -156,7 +156,41 @@ export class NimbusDatabase extends Dexie {
             }
           });
       });
+
+    // Release our IndexedDB connection immediately if another tab upgrades the schema,
+    // and notify the UI to show the calm Reload toast (never force-reloading automatically).
+    attachDatabaseVersionChangeHandler(this);
   }
+}
+
+type VersionChangeListener = () => void;
+const versionChangeListeners = new Set<VersionChangeListener>();
+
+export function subscribeDatabaseVersionChange(
+  listener: VersionChangeListener
+): () => void {
+  versionChangeListeners.add(listener);
+  return () => {
+    versionChangeListeners.delete(listener);
+  };
+}
+
+export function attachDatabaseVersionChangeHandler(
+  database: Dexie,
+  onVersionChange?: () => void
+): void {
+  database.on('versionchange', () => {
+    database.close();
+    if (onVersionChange) {
+      onVersionChange();
+    } else {
+      for (const listener of versionChangeListeners) {
+        listener();
+      }
+    }
+    // Suppress Dexie's default browser prompt/reload so Nimbus's calm update toast handles it.
+    return false;
+  });
 }
 
 export const db = new NimbusDatabase();

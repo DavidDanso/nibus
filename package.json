@@ -1,7 +1,7 @@
 {
   "name": "nimbus",
   "private": true,
-  "version": "1.5.1",
+  "version": "1.6.0",
   "type": "module",
   "engines": {
     "node": "26.13.1"
@@ -13,6 +13,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "check:headers": "node scripts/check-headers-parity.mjs",
+    "generate:icons": "node scripts/generate-icons.mjs",
     "test:e2e": "playwright test --project=chromium",
     "test:e2e:all": "playwright test"
   },
@@ -41,9 +42,11 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
     "fake-indexeddb": "^6.2.9",
+    "sharp": "^0.35.6",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
+    "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2"
   }
 }

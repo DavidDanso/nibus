@@ -287,12 +287,30 @@ describe('domain/progression — idempotent XP, 5 levels & exact 6 badges', () =
       shouldRemind: true,
       reason: 'never_backed_up',
     });
+    // Default backup reminder interval is 7 days (configurable per settings)
     expect(
-      computeBackupReminder({ createdAt: '2026-10-01', lastBackupAt: '2026-11-01' }, '2026-12-01')
+      computeBackupReminder({ createdAt: '2026-10-01', lastBackupAt: '2026-11-24' }, '2026-12-01')
         .shouldRemind
-    ).toBe(false); // exactly 30 days
+    ).toBe(false); // exactly 7 days
     expect(
-      computeBackupReminder({ createdAt: '2026-10-01', lastBackupAt: '2026-11-01' }, '2026-12-02')
+      computeBackupReminder({ createdAt: '2026-10-01', lastBackupAt: '2026-11-23' }, '2026-12-01')
+    ).toMatchObject({
+      shouldRemind: true,
+      reason: 'overdue',
+      daysSinceBackup: 8,
+    });
+    // User-configured 30-day interval overrides the 7-day default
+    expect(
+      computeBackupReminder(
+        { createdAt: '2026-10-01', lastBackupAt: '2026-11-01', backupReminderDays: 30 },
+        '2026-12-01'
+      ).shouldRemind
+    ).toBe(false);
+    expect(
+      computeBackupReminder(
+        { createdAt: '2026-10-01', lastBackupAt: '2026-11-01', backupReminderDays: 30 },
+        '2026-12-02'
+      )
     ).toMatchObject({
       shouldRemind: true,
       reason: 'overdue',

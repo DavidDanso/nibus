@@ -1,56 +1,76 @@
-import { describe, expect, it } from 'vitest';
+import 'fake-indexeddb/auto';
+import { describe, expect, it, vi } from 'vitest';
+import { NimbusDatabase, attachDatabaseVersionChangeHandler } from '../../db/database';
 import {
-  STATIC_SHELL_URLS,
-  buildServiceWorkerSource,
-  computeManifestHash,
-  selectPrecacheAssetUrls,
-} from '../sw-builder';
+  APP_UPDATE_COPY,
+  createInitialAppUpdateState,
+  onDatabaseVersionChange,
+  onDismissUpdateToast,
+  onRequestAppReload,
+  onServiceWorkerWaiting,
+  shouldShowAppUpdateToast,
+} from '../app-update';
 
-describe('utils/sw-builder — offline Service Worker precache manifest', () => {
-  it('selects all JS/CSS chunks and Latin woff2 fonts while skipping legacy woff and non-latin subsets', () => {
-    const selected = selectPrecacheAssetUrls([
-      '/assets/index-abc123.js',
-      '/assets/MoneyPage-def456.js',
-      '/assets/index-ghi789.css',
-      '/assets/manrope-latin-400-normal-111.woff2',
-      '/assets/jetbrains-mono-latin-600-normal-222.woff2',
-      '/assets/manrope-latin-400-normal-111.woff',
-      '/assets/manrope-cyrillic-400-normal-333.woff2',
-      '/assets/some-map.js.map',
-    ]);
+describe('utils/app-update — non-blocking PWA update toast state logic', () => {
+  it('starts hidden and surfaces a calm prompt only when SW is waiting or Dexie emits versionchange', () => {
+    const initial = createInitialAppUpdateState();
+    expect(shouldShowAppUpdateToast(initial)).toBe(false);
+    expect(initial.reloading).toBe(false);
 
-    for (const coreUrl of STATIC_SHELL_URLS) {
-      expect(selected).toContain(coreUrl);
-    }
-    expect(selected).toContain('/assets/index-abc123.js');
-    expect(selected).toContain('/assets/MoneyPage-def456.js');
-    expect(selected).toContain('/assets/index-ghi789.css');
-    expect(selected).toContain('/assets/manrope-latin-400-normal-111.woff2');
-    expect(selected).toContain('/assets/jetbrains-mono-latin-600-normal-222.woff2');
+    const swWaiting = onServiceWorkerWaiting(initial);
+    expect(shouldShowAppUpdateToast(swWaiting)).toBe(true);
+    expect(swWaiting.reason).toBe('sw-waiting');
+    expect(swWaiting.reloading).toBe(false);
 
-    // Excludes legacy .woff, non-latin subsets, and source maps from eager install precache
-    expect(selected).not.toContain('/assets/manrope-latin-400-normal-111.woff');
-    expect(selected).not.toContain('/assets/manrope-cyrillic-400-normal-333.woff2');
-    expect(selected).not.toContain('/assets/some-map.js.map');
+    // Dismissing hides the toast without triggering any reload
+    const dismissed = onDismissUpdateToast(swWaiting);
+    expect(shouldShowAppUpdateToast(dismissed)).toBe(false);
+    expect(dismissed.updateAvailable).toBe(true);
+    expect(dismissed.reloading).toBe(false);
+
+    // Clicking Reload marks reloading = true cleanly
+    const reloading = onRequestAppReload(swWaiting);
+    expect(reloading.reloading).toBe(true);
+    expect(APP_UPDATE_COPY.message).toContain('A new version of Nimbus is ready');
+    expect(APP_UPDATE_COPY.reloadLabel).toBe('Reload');
   });
 
-  it('produces a deterministic versioned cache name and valid offline SW script', () => {
-    const urls = selectPrecacheAssetUrls(['/assets/index-1.js', '/assets/index-1.css']);
-    const first = buildServiceWorkerSource(urls);
-    const second = buildServiceWorkerSource([...urls].reverse());
+  it('handles Dexie versionchange and preserves sw-waiting priority if both fire', () => {
+    const initial = createInitialAppUpdateState();
+    const fromDb = onDatabaseVersionChange(initial);
+    expect(shouldShowAppUpdateToast(fromDb)).toBe(true);
+    expect(fromDb.reason).toBe('db-versionchange');
 
-    expect(first.cacheName).toBe(second.cacheName);
-    expect(first.cacheName).toMatch(/^nimbus-offline-[0-9a-f]{8}$/);
-    expect(first.source).toContain("self.addEventListener('install'");
-    expect(first.source).toContain("self.addEventListener('activate'");
-    expect(first.source).toContain("self.addEventListener('fetch'");
-    expect(first.source).toContain('/manifest.webmanifest');
-    expect(first.source).toContain('/assets/index-1.js');
+    // If a SW subsequently finishes installing, upgrade reason to sw-waiting
+    const upgradedToSw = onServiceWorkerWaiting(fromDb);
+    expect(upgradedToSw.reason).toBe('sw-waiting');
 
-    // Hash changes when a chunk hash changes
-    const changed = computeManifestHash(
-      selectPrecacheAssetUrls(['/assets/index-2.js', '/assets/index-1.css'])
-    );
-    expect(changed).not.toBe(computeManifestHash(urls));
+    // If another versionchange fires while sw-waiting is active, keep sw-waiting
+    const stillSw = onDatabaseVersionChange(upgradedToSw);
+    expect(stillSw.reason).toBe('sw-waiting');
+    expect(shouldShowAppUpdateToast(stillSw)).toBe(true);
+  });
+
+  it('closes the Dexie connection and fires the reload-toast listener on versionchange', async () => {
+    const dbName = `nimbus_versionchange_test_${Date.now()}_${Math.random().toString(16).slice(2)}`;
+    const testDb = new NimbusDatabase(dbName);
+    const onUpgrade = vi.fn();
+
+    attachDatabaseVersionChangeHandler(testDb, onUpgrade);
+    await testDb.open();
+    expect(testDb.isOpen()).toBe(true);
+
+    // Simulate IndexedDB firing a versionchange event (e.g. newer tab upgrading schema)
+    const result = testDb.on('versionchange').fire({
+      oldVersion: 4,
+      newVersion: 5,
+    } as unknown as IDBVersionChangeEvent);
+
+    expect(onUpgrade).toHaveBeenCalledTimes(1);
+    expect(testDb.isOpen()).toBe(false);
+    // Handler returns false to suppress Dexie's default browser prompt/reload
+    expect(result).toBe(false);
+
+    await testDb.delete();
   });
 });

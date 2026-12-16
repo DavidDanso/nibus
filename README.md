@@ -88,7 +88,7 @@ No magic numbers are hidden inside logic. Tune every threshold in two places:
   - Per-currency Money Leak ceilings & minimum count (`3` small expenses/week)
   - Advice thresholds (`35%` Want share, `10%` savings share, `3` no-pipeline days, `[14, 7, 3]` streak milestones) and rule priority orders
   - Period advice catch-up caps (`8` weeks, `3` months, `1` year)
-  - Backup reminder interval (`30` days)
+  - Backup reminder interval (`7` days default, configurable in Settings to `7` / `14` / `30` days)
   - XP awards, 5-level thresholds (`Foundation` → `Architect`), and 6-badge thresholds
 - **[src/domain/scoring.ts](src/domain/scoring.ts)** (`SCORING_CONFIG`, also re-exported from `app-config.ts`):
   - Green day threshold (`75`), pillar maximums (`40 / 25 / 20 / 15`), mode weights (`Build 1.0`, `Practice 0.9`, `Study 0.5`), pipeline action points & cap (`20`), specificity weights, tech keyword dictionary, and outcome verb list.
@@ -238,7 +238,7 @@ All data in Nimbus stays strictly inside **this browser's IndexedDB for this exa
 
 ## Backup, Restore & Browser Storage Notice
 
-- **Export:** Open **Settings → Backup & local storage → Export JSON backup**. This downloads `nimbus-backup-YYYY-MM-DD.json` containing all tables (excluding dev-only demo records). Nimbus also shows a gentle reminder if you have not backed up in 30 days (or after your first 7 days).
+- **Export & Share:** Open **Settings → Backup & local storage → Export JSON backup** (or tap **Share backup** on phones supporting native file sharing). This creates `nimbus-backup-YYYY-MM-DD.json` containing all tables (excluding dev-only demo records). Nimbus shows a compact **"Last backup N days ago"** line on the Dashboard and a gentle reminder after `7` days by default (configurable in Settings to `7`, `14`, or `30` days).
 - **Import:** Click **Import JSON backup** in Settings. Nimbus validates the JSON structure and schema version, displays a preview of every table count, automatically downloads a safety backup of your current data first, and applies the restore inside a single atomic IndexedDB transaction (all or nothing).
 - **Persistent storage:** After onboarding, Nimbus calls `navigator.storage.persist()` to lower the risk of browser storage eviction, and displays the status under **Settings → Storage**. Clearing browser site data still deletes IndexedDB, so keep periodic JSON backups.
 
@@ -259,26 +259,31 @@ Nimbus is a client-side SPA built with Vite. Any static host must serve `dist/in
 4. Deploy. `public/_redirects` (SPA fallback) and `public/_headers` (security headers & CSP) are automatically copied into `dist/`.
 *(For Vercel, `vercel.json` at the repo root already configures the equivalent SPA rewrite and security headers.)*
 
-### AWS S3 + CloudFront
-1. Run `npm run build` and upload the contents of `dist/` to a **private S3 bucket** (block all public access).
-2. Create a CloudFront distribution pointing to the S3 bucket using **Origin Access Control (OAC)** and attach the generated S3 bucket policy.
-3. Set **Default root object** to `index.html`.
-4. Under **Error pages**, create two custom error responses so client-side routes work on refresh:
-   - HTTP `403` → Customize error response → Response page path `/index.html` → HTTP Response code `200`
-   - HTTP `404` → Customize error response → Response page path `/index.html` → HTTP Response code `200`
-5. Attach a CloudFront **Response Headers Policy** matching the headers in `public/_headers` (`X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, `Permissions-Policy`, and `Content-Security-Policy`).
+### AWS S3 + CloudFront (Terraform + GitHub OIDC — Recommended)
+Nimbus includes production Terraform infrastructure (`infra/bootstrap` for the remote-state S3 bucket and `infra/terraform` for the private S3 site bucket, CloudFront with Origin Access Control, CloudFront Function SPA rewrite, single-source CSP response headers policy, optional custom domain support, GitHub Actions OIDC deploy role, and `$5/month` AWS Budget alert) plus an automated GitHub Actions deploy workflow (`.github/workflows/deploy.yml`).
+
+- **Architecture, cost, security notes, caching, rollback, and custom domain guide:** see [infra/README.md](infra/README.md).
+- **Exact copy-paste setup & phone install steps:** follow [infra/RUNBOOK.md](infra/RUNBOOK.md) in order.
+- **No CloudFront invalidations needed:** `/assets/*` uses `Managed-CachingOptimized` (uploaded immutable without `--delete`), while `index.html`, `sw.js`, and `manifest.webmanifest` use `Managed-CachingDisabled` (`Cache-Control: no-cache`).
+- **Critical origin warning:** Never destroy the CloudFront distribution (`lifecycle { prevent_destroy = true }`). Without a custom domain, destroying and recreating it assigns a new `*.cloudfront.net` hostname and strands each device's local IndexedDB data on the old origin. Adding a custom domain later also creates a new origin — export a JSON backup from the old URL and import it once on the new URL.
+
+### Install on Your Phone (Offline PWA)
+Nimbus ships a Web App Manifest (`public/manifest.webmanifest`), PNG + maskable + Apple Touch icons, and a Workbox precaching Service Worker (`vite-plugin-pwa`, `registerType: 'prompt'`) that caches the built app shell for instant offline launches without ever force-reloading mid-entry:
+- **iPhone:** Open your permanent URL in **Safari** → tap **Share** → **Add to Home Screen**.
+- **Android:** Open your permanent URL in Chrome/Edge → tap the **browser menu** → **Install app**.
+- When a new version is deployed, Nimbus displays a calm **"A new version of Nimbus is ready. Reload"** toast (and releases open IndexedDB connections automatically on Dexie `versionchange`).
 
 ### Go-live checklist
-- **Build command:** `npm run build` (runs `tsc --noEmit && vite build`)
-- **Output directory:** `dist` (automatically includes `dist/_headers` and `dist/_redirects` copied from `public/`)
-- **Node version pinned:** Node.js `26.13.1` (pinned in `.nvmrc` and `package.json` `"engines"`, npm `11.20.0`). On **Cloudflare Pages**, set the `NODE_VERSION` environment variable to `26.13.1` (Pages → Settings → Environment variables) so the host builds with the exact tested version.
-- **Verify production headers after deploy:**
+- **Build command:** `npm run build` (runs `tsc --noEmit && vite build` with Workbox `generateSW`)
+- **Output directory:** `dist` (includes `dist/sw.js`, `dist/manifest.webmanifest`, `dist/icons/*`, `dist/_headers`, `dist/_redirects`)
+- **Node version pinned:** Node.js `26.13.1` (pinned in `.nvmrc` and `package.json` `"engines"`, npm `11.20.0`). On **Cloudflare Pages**, set the `NODE_VERSION` environment variable to `26.13.1`.
+- **Header parity check:** `npm run check:headers` verifies `public/_headers`, `vercel.json`, `infra/terraform/headers/csp.txt`, and `infra/terraform/cloudfront.tf` match cleanly.
+- **Verify production headers, caching & deep links after deploy:**
   ```bash
-  curl -I https://<your-permanent-domain>/
+  SITE_URL="https://<your-permanent-domain>" node scripts/verify-deploy.mjs
   ```
-  Confirm the response includes `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`, `Permissions-Policy`, and `Content-Security-Policy` (with `script-src 'self'` and `font-src 'self'`).
-- **Verify deep-link refresh:** Open `https://<your-permanent-domain>/history` directly (or hard-refresh on `/history`) and confirm HTTP `200` with the History view rendered rather than a host `404`. Open DevTools Console and confirm zero CSP violations or errors.
-- **Permanent URL = your data origin:** IndexedDB storage is isolated per browser profile and exact origin (scheme + host + port). Treat preview URLs (`localhost:4173`, `localhost:5173`, or temporary preview deployments) as disposable, start real tracking only on your permanent URL, and export a JSON backup weekly.
+  Or manually check with `curl -sI https://<your-permanent-domain>/`, `curl -sI https://<your-permanent-domain>/history` (must be HTTP `200`), and `curl -sI https://<your-permanent-domain>/assets/does-not-exist.js` (must be HTTP `404`, not HTML).
+- **Permanent URL = your data origin:** IndexedDB storage is isolated per browser profile and exact origin (scheme + host + port). Treat preview URLs (`localhost:4173`, `localhost:5173`) as disposable, start real tracking only on your permanent URL, and export/share a JSON backup every week.
 
 ### Releasing
 To cut a new release, bump `"version"` in `package.json` (and sync `package-lock.json`), add the release entry to [CHANGELOG.md](CHANGELOG.md), commit the changes on `main`, create an annotated git tag (`git tag -a vX.Y.Z -m "Nimbus vX.Y.Z"`), and push the branch and tag (`git push origin main --follow-tags`).

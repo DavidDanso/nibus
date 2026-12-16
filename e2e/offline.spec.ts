@@ -49,6 +49,45 @@ async function completeOnboarding(page: Page): Promise<void> {
 }
 
 test.describe('Offline-first PWA & zero-network logging', () => {
+  test('serves web app manifest and PWA PNG icons with correct content types', async ({
+    request,
+  }) => {
+    const manifestRes = await request.get('/manifest.webmanifest');
+    expect(manifestRes.status()).toBe(200);
+    expect(manifestRes.headers()['content-type'] ?? '').toMatch(/application\/manifest\+json/i);
+
+    const manifest = (await manifestRes.json()) as {
+      name: string;
+      short_name: string;
+      display: string;
+      start_url: string;
+      scope: string;
+      icons: Array<{ src: string; sizes: string; type: string; purpose?: string }>;
+    };
+    expect(manifest.name).toBe('Nimbus');
+    expect(manifest.short_name).toBe('Nimbus');
+    expect(manifest.display).toBe('standalone');
+    expect(manifest.start_url).toBe('/');
+    expect(manifest.scope).toBe('/');
+    expect(manifest.icons.some((i) => i.sizes === '192x192' && i.type === 'image/png')).toBe(true);
+    expect(manifest.icons.some((i) => i.sizes === '512x512' && i.purpose === 'maskable')).toBe(true);
+
+    for (const iconPath of [
+      '/icons/icon-192.png',
+      '/icons/icon-512.png',
+      '/icons/icon-512-maskable.png',
+      '/apple-touch-icon.png',
+    ]) {
+      const iconRes = await request.get(iconPath);
+      expect(iconRes.status(), `${iconPath} HTTP status`).toBe(200);
+      expect(iconRes.headers()['content-type'] ?? '', `${iconPath} content-type`).toMatch(
+        /^image\/png/i
+      );
+      const body = await iconRes.body();
+      expect(body.byteLength, `${iconPath} non-empty PNG`).toBeGreaterThan(200);
+    }
+  });
+
   test('activates Service Worker, works 100% offline across reloads, routes, Money & Career logging, and Command Palette', async ({
     page,
     context,
@@ -153,7 +192,14 @@ test.describe('Offline-first PWA & zero-network logging', () => {
     await expect(page.getByTestId('money-day-locked')).toBeVisible();
     await expect(page.getByText('25.00').first()).toBeVisible();
 
-    // 7. Come back online -> offline pill disappears cleanly
+    // 7. Confirm Dashboard backup status line and Settings phone-install card render offline
+    await page.goto('/');
+    await expect(page.getByTestId('dashboard-last-backup')).toBeVisible();
+    await page.goto('/settings');
+    await expect(page.getByTestId('install-phone-card')).toBeVisible();
+    await expect(page.getByTestId('backup-reminder-days-select')).toHaveValue('7');
+
+    // 8. Come back online -> offline pill disappears cleanly
     await context.setOffline(false);
     await expect(page.getByTestId('offline-indicator')).toHaveCount(0);
 

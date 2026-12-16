@@ -1,41 +1,47 @@
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import {
-  buildServiceWorkerSource,
-  selectPrecacheAssetUrls,
-} from './src/utils/sw-builder.ts';
+import { VitePWA } from 'vite-plugin-pwa';
 
 const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+  'X-Robots-Tag': 'noindex, nofollow',
   'Content-Security-Policy':
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
 };
 
-function nimbusOfflineServiceWorkerPlugin(): Plugin {
-  return {
-    name: 'nimbus-offline-sw',
-    apply: 'build',
-    generateBundle(_options, bundle) {
-      const emittedAssetPaths = Object.keys(bundle)
-        .filter((fileName) => fileName.startsWith('assets/'))
-        .map((fileName) => `/${fileName}`);
-      const precacheUrls = selectPrecacheAssetUrls(emittedAssetPaths);
-      const { source } = buildServiceWorkerSource(precacheUrls);
-      this.emitFile({
-        type: 'asset',
-        fileName: 'sw.js',
-        source,
-      });
-    },
-  };
-}
-
 export default defineConfig({
-  plugins: [react(), tailwindcss(), nimbusOfflineServiceWorkerPlugin()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    VitePWA({
+      strategies: 'generateSW',
+      registerType: 'prompt',
+      // Registered manually after first load on idle in src/utils/offline.ts
+      injectRegister: false,
+      // Use the committed public/manifest.webmanifest directly
+      manifest: false,
+      devOptions: {
+        enabled: false,
+      },
+      workbox: {
+        // Precache all built app chunks, CSS, HTML, icons, manifest, and modern Latin/Latin-ext woff2 fonts.
+        // Skip legacy .woff and unused non-Latin font subsets to keep phone PWA install lean and fast.
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,webmanifest}'],
+        globIgnores: ['**/assets/*-{cyrillic,cyrillic-ext,greek,vietnamese}-*'],
+        navigateFallback: '/index.html',
+        // Never rewrite requests that have a file extension (keeps missing assets true 404s)
+        navigateFallbackDenylist: [/\/[^/?]+\.[^/]+$/],
+        runtimeCaching: [],
+        cleanupOutdatedCaches: true,
+        skipWaiting: false,
+        clientsClaim: false,
+      },
+    }),
+  ],
   server: {
     port: 5173,
     strictPort: true,

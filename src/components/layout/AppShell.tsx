@@ -9,6 +9,7 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  RefreshCw,
   Search,
   Settings,
   Sun,
@@ -18,7 +19,7 @@ import {
 } from 'lucide-react';
 import { AmbientAurora } from './AmbientAurora';
 import { SidebarXpBar } from './SidebarXpBar';
-import { useOnlineStatus } from '../../utils/offline';
+import { useAppUpdateToast, useOnlineStatus } from '../../utils/offline';
 import { prefetchRoute } from '../../utils/prefetch';
 import type { AmbientTone } from '../../motion/motion-logic';
 import { useMotionLevel } from '../../motion/MotionProvider';
@@ -89,6 +90,7 @@ export function AppShell({
 }: AppShellProps) {
   const [collapsed, setCollapsed] = useState(false);
   const isOnline = useOnlineStatus();
+  const appUpdate = useAppUpdateToast();
   const location = useLocation();
   const navigate = useNavigate();
   const { level } = useMotionLevel();
@@ -451,6 +453,53 @@ export function AppShell({
         className="pointer-events-none fixed left-4 right-4 z-40 flex flex-col gap-2.5 bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] sm:left-auto sm:w-[min(420px,calc(100vw-2rem))] lg:bottom-auto lg:top-6 lg:right-6"
       >
         <AnimatePresence initial={false}>
+          {appUpdate.visible && (
+            <motion.div
+              key="app-update-toast"
+              role="status"
+              aria-live="polite"
+              data-testid="app-update-toast"
+              initial={level !== 'off' ? { opacity: 0, y: -6 } : false}
+              animate={{ opacity: 1, y: 0 }}
+              exit={level !== 'off' ? { opacity: 0, y: -6 } : undefined}
+              transition={{ duration: MOTION_DURATIONS.fast, ease: MOTION_EASINGS.out }}
+              className="pointer-events-auto flex items-center justify-between gap-3 rounded-[var(--radius-card)] border px-4 py-2.5 text-sm"
+              style={{
+                backgroundColor: 'var(--bg-elevated)',
+                borderColor: 'var(--accent-solid)',
+                color: 'var(--text-primary)',
+                boxShadow: 'var(--shadow-md)',
+              }}
+            >
+              <span className="flex min-w-0 flex-1 items-center gap-2 break-words">
+                <RefreshCw
+                  className="h-4 w-4 shrink-0"
+                  style={{ color: 'var(--accent-text)' }}
+                  aria-hidden="true"
+                />
+                <span>{appUpdate.message}</span>
+              </span>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={appUpdate.reload}
+                  disabled={appUpdate.reloading}
+                  className="btn-ink compact-target px-2.5 py-1 text-xs font-semibold shrink-0"
+                >
+                  {appUpdate.reloading ? 'Reloading…' : appUpdate.reloadLabel}
+                </button>
+                <button
+                  type="button"
+                  onClick={appUpdate.dismiss}
+                  className="compact-target text-xs font-medium underline underline-offset-2 shrink-0"
+                  style={{ color: 'var(--accent-text)' }}
+                >
+                  {appUpdate.dismissLabel}
+                </button>
+              </div>
+            </motion.div>
+          )}
+
           {milestoneBanner && (
             <motion.div
               key={`milestone-${milestoneBanner.title}`}

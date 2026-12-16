@@ -390,10 +390,14 @@ export function computeStarterWeekStatus(params: {
 }
 
 export function computeBackupReminder(
-  settings: Pick<Settings, 'createdAt' | 'lastBackupAt'>,
+  settings: Pick<Settings, 'createdAt' | 'lastBackupAt' | 'backupReminderDays'>,
   today: string
 ): BackupReminderStatus {
-  const reminderDays = APP_CONFIG.backupReminderDays;
+  const configured = settings.backupReminderDays;
+  const reminderDays =
+    typeof configured === 'number' && Number.isFinite(configured) && configured >= 1
+      ? Math.floor(configured)
+      : APP_CONFIG.backupReminderDays;
   const starterDays = APP_CONFIG.progression.starterWeekDays;
 
   if (settings.lastBackupAt) {
