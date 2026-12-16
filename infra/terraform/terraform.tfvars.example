@@ -1,0 +1,19 @@
+# Copy to terraform.tfvars (gitignored) and replace placeholder values before applying.
+# Never commit personal emails, real bucket names, or account IDs.
+
+aws_region       = "eu-west-1"
+site_bucket_name = "nimbus-site-yourname-eu-west-1"
+budget_email     = "you@example.com"
+
+# Defaults (uncomment only if overriding):
+# project_name              = "nimbus"
+# price_class               = "PriceClass_All"
+# monthly_budget_limit_usd  = 5
+# github_owner              = "DavidDanso"
+# github_repo               = "nimbus"
+# create_oidc_provider      = true   # Set false if your AWS account already has the GitHub OIDC provider
+# enable_cloudfront_logging = false
+
+# Optional custom domain (leave both null to use the default *.cloudfront.net hostname):
+# domain_name    = "nimbus.example.com"
+# hosted_zone_id = "Z0123456789ABCDEFGHIJ"

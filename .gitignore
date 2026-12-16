@@ -39,3 +39,19 @@ Thumbs.db
 test-results/
 playwright-report/
 e2e/screenshots/
+
+# Terraform local state, provider cache, and environment variable files
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+backend.hcl
+crash.log
+crash.*.log
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
