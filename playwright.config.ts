@@ -1,5 +1,11 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const externalBaseUrl = (
+  process.env.PLAYWRIGHT_BASE_URL ||
+  process.env.SITE_URL ||
+  ''
+).replace(/\/+$/, '');
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,
@@ -11,7 +17,7 @@ export default defineConfig({
   },
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
-    baseURL: 'http://localhost:4173',
+    baseURL: externalBaseUrl || 'http://localhost:4173',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
@@ -47,12 +53,16 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: 'npm run preview',
-    url: 'http://localhost:4173',
-    reuseExistingServer: !process.env.CI,
-    stdout: 'pipe',
-    stderr: 'pipe',
-    timeout: 30_000,
-  },
+  ...(externalBaseUrl
+    ? {}
+    : {
+        webServer: {
+          command: 'npm run preview',
+          url: 'http://localhost:4173',
+          reuseExistingServer: !process.env.CI,
+          stdout: 'pipe',
+          stderr: 'pipe',
+          timeout: 30_000,
+        },
+      }),
 });

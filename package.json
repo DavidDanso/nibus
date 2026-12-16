@@ -12,6 +12,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
+    "check:headers": "node scripts/check-headers-parity.mjs",
     "test:e2e": "playwright test --project=chromium",
     "test:e2e:all": "playwright test"
   },

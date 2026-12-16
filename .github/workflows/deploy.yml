@@ -1,0 +1,109 @@
+name: Deploy Nimbus to AWS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Optional git tag or commit SHA to deploy or roll back to (leave empty for current main)'
+        required: false
+        type: string
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      S3_BUCKET: ${{ vars.S3_BUCKET }}
+      SITE_URL: ${{ vars.SITE_URL }}
+
+    steps:
+      - name: Checkout target ref
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+
+      - name: Setup Node.js from .nvmrc
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run unit tests
+        run: npm test
+
+      - name: Verify security header & CSP parity
+        run: npm run check:headers
+
+      - name: Build production bundle
+        run: npm run build
+
+      - name: Configure AWS credentials via GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: nimbus-deploy-${{ github.run_id }}
+
+      # Upload order guarantees zero broken chunk references and zero CloudFront invalidations:
+      #  1. /assets/* uploaded first with immutable 1-year cache and WITHOUT --delete so open tabs
+      #     and previously cached PWA shells keep resolving old content-hashed chunks cleanly.
+      #  2. Root files (icons, manifest, service worker, etc.) uploaded with no-cache and explicit
+      #     MIME types for manifest.webmanifest and sw.js.
+      #  3. index.html uploaded LAST with Cache-Control: no-cache.
+      # No CloudFront invalidation is needed because the default cache behavior uses
+      # Managed-CachingDisabled, so CloudFront always fetches fresh root files from S3.
+      - name: Upload hashed /assets/* (immutable, no delete)
+        run: |
+          aws s3 sync dist/assets "s3://${S3_BUCKET}/assets" \
+            --cache-control "public, max-age=31536000, immutable"
+
+      - name: Upload root static files (no-cache, excluding assets/ and index.html)
+        run: |
+          aws s3 sync dist "s3://${S3_BUCKET}" \
+            --delete \
+            --exclude "assets/*" \
+            --exclude "index.html" \
+            --exclude "manifest.webmanifest" \
+            --exclude "sw.js" \
+            --cache-control "no-cache"
+
+          if [ -f dist/manifest.webmanifest ]; then
+            aws s3 cp dist/manifest.webmanifest "s3://${S3_BUCKET}/manifest.webmanifest" \
+              --content-type "application/manifest+json; charset=utf-8" \
+              --cache-control "no-cache"
+          fi
+
+          if [ -f dist/sw.js ]; then
+            aws s3 cp dist/sw.js "s3://${S3_BUCKET}/sw.js" \
+              --content-type "application/javascript; charset=utf-8" \
+              --cache-control "no-cache"
+          fi
+
+      - name: Upload index.html last (no-cache)
+        run: |
+          aws s3 cp dist/index.html "s3://${S3_BUCKET}/index.html" \
+            --content-type "text/html; charset=utf-8" \
+            --cache-control "no-cache"
+
+      - name: Verify live CloudFront headers, routing, and caching
+        run: node scripts/verify-deploy.mjs
+
+      - name: Install Playwright Chromium for live smoke test
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright baseline suite against live SITE_URL
+        env:
+          PLAYWRIGHT_BASE_URL: ${{ vars.SITE_URL }}
+        run: npx playwright test e2e/baseline.spec.ts --project=chromium
