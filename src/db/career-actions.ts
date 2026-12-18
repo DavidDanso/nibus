@@ -678,7 +678,7 @@ export async function reviseSealedCareerDayV2(params: {
     [db.goalDays, db.settings, db.openQuestions, db.reRates],
     async () => {
       const existing = await db.goalDays.get(params.date);
-      if (!existing || (existing.scoringVersion ?? 1) !== 2 || existing.result === 'rest') {
+      if (!existing || (existing.scoringVersion ?? 1) !== 2 || existing.result === 'rest' || existing.result === 'pendingQuiz') {
         throw new Error(CAREER_DAY_LOCKED_ERROR);
       }
       previousResult = existing.result;

@@ -8,7 +8,7 @@ import { SCORING_CONFIG } from '../domain/scoring';
 export const APP_CONFIG = {
   /** App & backup metadata. */
   appVersion: '1.6.0',
-  backupSchemaVersion: 3,
+  backupSchemaVersion: 4,
 
   /** Scale factor for integer minor-unit money arithmetic (cents / pesewas / kobo). */
   moneyMinorUnitFactor: 100,
@@ -126,6 +126,51 @@ export const APP_CONFIG = {
       'I am studying "{{topic}}" and I am stuck on this part: "{{unclear}}". Please explain it simply, give me one clear everyday analogy, and then ask me 5 short questions one at a time without revealing the answers until I respond.',
   },
 
+  /** AI Quiz (scoring v3) constants — zero magic numbers in domain, Lambda, or UI. */
+  aiQuiz: {
+    promptVersion: 'v1.0.0',
+    weights: {
+      self: 35,
+      quiz: 65,
+      denominator: 100,
+    },
+    greenThreshold: 75,
+    gateCapScore: 74,
+    unavailableCapScore: 74,
+    topicGateMinQuestions: 2,
+    topicGateMinPercent: 50,
+    topicBankedMinPercent: 70,
+    minCountedQuestionsOverall: 3,
+    maxQuestionsPerDay: 8,
+    maxTopicsQuizzed: 4,
+    minQuestionsPerQuizzedTopic: 2,
+    questionCountByMinutes: {
+      under45: 3,
+      under90: 4,
+      atLeast90: 5,
+    },
+    unquizzedTopicRatingCap: 3 as UnderstandingRating,
+    maxDisputesPerDay: 2,
+    maxGenerationAttemptsPerDay: 3,
+    maxHistoryStemsPerTopic: 40,
+    historyStemMaxChars: 160,
+    similarityThreshold: 0.6,
+    maxQuestionChars: 400,
+    maxModelAnswerChars: 900,
+    maxAnswerInputChars: 1500,
+    answerAutosaveDebounceMs: 400,
+    requestTimeoutMs: 40_000,
+    stillWorkingNoticeMs: 12_000,
+    retryJitterMinMs: 400,
+    retryJitterMaxMs: 1200,
+    dailyGenerateLimit: 8,
+    dailyGradeLimit: 10,
+    defaultBlockPaste: true,
+    overconfidentMinSelfRating: 4 as UnderstandingRating,
+    overconfidentMaxTopicPercent: 50,
+    strongCheckMinPercent: 85,
+  },
+
   /** Weekly Job-Hunt Target defaults (tracked independently from daily understanding grade). */
   weeklyTargets: {
     applications: 5,
@@ -197,10 +242,14 @@ export const APP_CONFIG = {
     careerDay: [
       'career_at_risk',
       'career_gate_held',
+      'career_ai_overconfident',
+      'career_ai_topic_weak',
+      'career_ai_check_unavailable',
       'career_two_reds',
       'career_first_red_after_streak',
       'career_hours_without_understanding',
       'career_high_hours_low_output',
+      'career_ai_strong_check',
       'career_green_streak_milestone',
       'career_pace_behind',
       'career_open_question_stuck',

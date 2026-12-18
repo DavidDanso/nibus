@@ -53,10 +53,14 @@ export type MoneyRuleId =
 export type CareerRuleId =
   | 'career_at_risk'
   | 'career_gate_held'
+  | 'career_ai_overconfident'
+  | 'career_ai_topic_weak'
+  | 'career_ai_check_unavailable'
   | 'career_two_reds'
   | 'career_first_red_after_streak'
   | 'career_hours_without_understanding'
   | 'career_high_hours_low_output'
+  | 'career_ai_strong_check'
   | 'career_open_question_stuck'
   | 'career_overconfident_calibration'
   | 'career_no_pipeline_3_days'
@@ -1537,6 +1541,141 @@ function careerPeriodSummaryV2Variants(
   ];
 }
 
+function careerAiOverconfidentVariants(
+  topic: string,
+  selfRating: number,
+  topicPercent: number,
+  finalScore: number
+): RenderedVariant[] {
+  return [
+    {
+      headline: 'Self-rating ran ahead of the AI check',
+      message: `You rated "${topic}" ${selfRating}/5, while the closed-book AI check landed at ${topicPercent}% (overall score ${finalScore}/100). Catching that gap now saves surprises in real interviews.`,
+      nextAction: `Re-read the missed rubric points for "${topic}" and explain the scenario out loud tomorrow without notes.`,
+      tone: 'caution',
+    },
+    {
+      headline: 'Calibration gap spotted on a high-rated topic',
+      message: `"${topic}" was rated ${selfRating}/5 before the check, yet the closed-book answers reached ${topicPercent}% for a ${finalScore}/100 day. Familiar concepts often feel solid until tested under pressure.`,
+      nextAction: `Pin "${topic}" as a focus topic tomorrow and walk through one outage scenario from scratch.`,
+      tone: 'caution',
+    },
+    {
+      headline: 'Closed-book recall trailed confidence',
+      message: `On "${topic}", a ${selfRating}/5 self-rating met a ${topicPercent}% AI check result (day score ${finalScore}/100). That contrast pinpoints exactly where active recall will pay off fastest.`,
+      nextAction: `Spend 25 minutes tomorrow rebuilding "${topic}" from a blank page and checking the open question.`,
+      tone: 'caution',
+    },
+    {
+      headline: 'Rating and quiz diverged on a core topic',
+      message: `You marked "${topic}" as ${selfRating}/5, while the AI check scored it at ${topicPercent}% (final grade ${finalScore}/100). Honest closed-book checks turn rough edges into durable knowledge.`,
+      nextAction: `Review the model answers for "${topic}" and test yourself on the weakest step tomorrow.`,
+      tone: 'caution',
+    },
+  ];
+}
+
+function careerAiTopicWeakVariants(
+  topic: string,
+  topicPercent: number,
+  quizPercent: number
+): RenderedVariant[] {
+  return [
+    {
+      headline: 'One topic needs another closed-book pass',
+      message: `"${topic}" finished at ${topicPercent}% on today’s AI check (overall check ${quizPercent}%), below the 50% topic floor. Focused review on that single topic will lift your next check quickly.`,
+      nextAction: `Open the new Open Question for "${topic}" tomorrow and practice the missed trade-offs.`,
+      tone: 'caution',
+    },
+    {
+      headline: 'Weak topic isolated by today’s check',
+      message: `The AI check surfaced "${topic}" at ${topicPercent}% against your ${quizPercent}% quiz average. Isolating one weak area early keeps your weekly study time well spent.`,
+      nextAction: `Dedicate your first 30-minute block tomorrow to "${topic}" before adding new material.`,
+      tone: 'caution',
+    },
+    {
+      headline: 'Target topic below 50% on AI check',
+      message: `"${topic}" scored ${topicPercent}% today while your overall AI check stood at ${quizPercent}%. Closing that specific gap removes the main drag on your score.`,
+      nextAction: `Trace a step-by-step scenario for "${topic}" tomorrow and compare it against today’s model answers.`,
+      tone: 'caution',
+    },
+    {
+      headline: 'Clear study target for tomorrow',
+      message: `Today’s AI check recorded ${topicPercent}% on "${topic}" (overall ${quizPercent}%). Knowing the exact topic that slipped gives tomorrow’s session a clear starting line.`,
+      nextAction: `Pin "${topic}" as tomorrow’s focus topic and revisit it until you can explain every rubric point cleanly.`,
+      tone: 'caution',
+    },
+  ];
+}
+
+function careerAiCheckUnavailableVariants(
+  selfGrade: number,
+  cappedScore: number,
+  isIncomplete: boolean
+): RenderedVariant[] {
+  const statusLabel = isIncomplete ? 'not completed before midnight' : 'unavailable';
+  return [
+    {
+      headline: isIncomplete ? 'AI check left incomplete before midnight' : 'AI check was unavailable today',
+      message: `Your self-assessment reached ${selfGrade}/100, and because the AI check was ${statusLabel}, today settled at the ${cappedScore}/100 cap. Your study entries remain saved and sealed.`,
+      nextAction: 'Check your AI quiz connection in Settings and complete tomorrow’s check right after wrap-up.',
+      tone: 'neutral',
+    },
+    {
+      headline: 'Day capped at 74 without an AI grade',
+      message: `With a ${selfGrade}/100 self grade and an AI check ${statusLabel}, the day finalized at ${cappedScore}/100. Every logged topic still counts in your learning history.`,
+      nextAction: 'Test the AI quiz connection in Settings before your next study session so tomorrow can reach green.',
+      tone: 'neutral',
+    },
+    {
+      headline: 'Fallback grade applied at midnight',
+      message: `Today’s ${selfGrade}/100 self-assessment was capped at ${cappedScore}/100 because the AI check was ${statusLabel}. Consistent logging still preserved your study trail.`,
+      nextAction: 'Start tomorrow’s AI check while online right after finishing your last topic.',
+      tone: 'neutral',
+    },
+    {
+      headline: 'Self grade recorded with fallback cap',
+      message: `Because the AI check was ${statusLabel}, your ${selfGrade}/100 self grade finalized at ${cappedScore}/100. Once connected, graded checks unlock full green days.`,
+      nextAction: 'Verify your connection status on the Settings page so your next session grades smoothly.',
+      tone: 'neutral',
+    },
+  ];
+}
+
+function careerAiStrongCheckVariants(
+  quizPercent: number,
+  selfGrade: number,
+  finalScore: number,
+  bankedCount: number
+): RenderedVariant[] {
+  return [
+    {
+      headline: 'Strong closed-book AI check',
+      message: `You scored ${quizPercent}% on the AI check alongside a ${selfGrade}/100 self grade for a ${finalScore}/100 day, banking ${bankedCount} ${bankedCount === 1 ? 'topic' : 'topics'}. Closed-book recall is holding under pressure.`,
+      nextAction: 'Keep testing tricky scenarios tomorrow and watch for your 3-day recall checks.',
+      tone: 'positive',
+    },
+    {
+      headline: 'High-accuracy quiz performance',
+      message: `Today’s AI check finished at ${quizPercent}% (self grade ${selfGrade}, final ${finalScore}/100) with ${bankedCount} ${bankedCount === 1 ? 'topic' : 'topics'} banked. That shows real operational understanding beyond notes.`,
+      nextAction: 'Carry this depth into tomorrow’s top focus topic or a hands-on architecture lab.',
+      tone: 'positive',
+    },
+    {
+      headline: 'Solid understanding verified without notes',
+      message: `A ${quizPercent}% AI check combined with your ${selfGrade}/100 self grade lifted today to ${finalScore}/100 and banked ${bankedCount} ${bankedCount === 1 ? 'topic' : 'topics'}. Your study method is working.`,
+      nextAction: 'Pick one open question or slightly harder scenario tomorrow to keep stretching your skills.',
+      tone: 'positive',
+    },
+    {
+      headline: 'Closed-book mastery confirmed',
+      message: `Your answers cleared ${quizPercent}% on the AI check (final grade ${finalScore}/100 from self grade ${selfGrade}), banking ${bankedCount} ${bankedCount === 1 ? 'topic' : 'topics'}. Consistent recall like this compounds fast.`,
+      nextAction: 'Use tomorrow’s session to connect these banked topics to a live build or deployment task.',
+      tone: 'positive',
+    },
+  ];
+}
+
 function computeCareerDayAdvice(
   input: CareerDayAdviceInput,
   options?: AdviceOptions
@@ -1562,7 +1701,7 @@ function computeCareerDayAdvice(
     );
   }
 
-  if (day.result !== 'rest') {
+  if (day.result !== 'rest' && day.result !== 'pendingQuiz') {
     const prevWorkDay = getPreviousWorkDay(allGoalDays, day.date, goal.id);
 
     // 2. Two reds in a row
@@ -1588,9 +1727,75 @@ function computeCareerDayAdvice(
       }
     }
 
-    const isV2 = (day.scoringVersion ?? 1) === 2;
+    const isV2OrV3 = (day.scoringVersion ?? 1) >= 2;
+    const isV3 = day.scoringVersion === 3;
 
-    if (isV2) {
+    if (isV3) {
+      const aiCfg = APP_CONFIG.aiQuiz;
+      if (day.aiStatus === 'unavailable' || day.aiStatus === 'incomplete') {
+        candidates.set(
+          'career_ai_check_unavailable',
+          careerAiCheckUnavailableVariants(
+            day.selfGrade ?? day.learningGrade ?? day.score,
+            day.score,
+            day.aiStatus === 'incomplete'
+          )
+        );
+      } else if (day.aiStatus === 'graded') {
+        const gradedTopics = (day.perTopic ?? []).filter(
+          (t) => t.topicPercent !== null && t.countedQuestions > 0
+        );
+        const overconfidentTopic = gradedTopics
+          .filter(
+            (t) =>
+              t.selfRating >= aiCfg.overconfidentMinSelfRating &&
+              (t.topicPercent ?? 100) < aiCfg.overconfidentMaxTopicPercent
+          )
+          .sort((a, b) => (a.topicPercent ?? 100) - (b.topicPercent ?? 100))[0];
+
+        if (overconfidentTopic && overconfidentTopic.topicPercent !== null) {
+          candidates.set(
+            'career_ai_overconfident',
+            careerAiOverconfidentVariants(
+              overconfidentTopic.topic,
+              overconfidentTopic.selfRating,
+              overconfidentTopic.topicPercent,
+              day.score
+            )
+          );
+        }
+
+        const weakAiTopic = gradedTopics
+          .filter((t) => (t.topicPercent ?? 100) < aiCfg.topicGateMinPercent)
+          .sort((a, b) => (a.topicPercent ?? 100) - (b.topicPercent ?? 100))[0];
+
+        if (weakAiTopic && weakAiTopic.topicPercent !== null) {
+          candidates.set(
+            'career_ai_topic_weak',
+            careerAiTopicWeakVariants(
+              weakAiTopic.topic,
+              weakAiTopic.topicPercent,
+              day.quizPercent ?? 0
+            )
+          );
+        }
+
+        if ((day.quizPercent ?? 0) >= aiCfg.strongCheckMinPercent) {
+          const bankedCount = gradedTopics.filter((t) => t.banked).length;
+          candidates.set(
+            'career_ai_strong_check',
+            careerAiStrongCheckVariants(
+              day.quizPercent ?? 85,
+              day.selfGrade ?? day.learningGrade ?? day.score,
+              day.score,
+              bankedCount
+            )
+          );
+        }
+      }
+    }
+
+    if (isV2OrV3) {
       // V2 rule: Understanding gate held today at 74
       if (day.gate?.held) {
         const triggerTopic =
@@ -1655,10 +1860,11 @@ function computeCareerDayAdvice(
         );
       }
 
-      // V2 rule: Overconfident calibration (avg gap >= 0.5 after re-checks)
-      if (input.reRates && input.reRates.length > 0) {
+      // V2/V3 rule: Overconfident calibration (avg gap >= 0.5 across quiz checks & re-rates)
+      if ((input.reRates && input.reRates.length > 0) || isV3) {
         const cal = computeCalibrationStats(
-          input.reRates.filter((r) => r.goalId === goal.id)
+          (input.reRates ?? []).filter((r) => r.goalId === goal.id),
+          mergedDays.filter((d) => d.goalId === goal.id)
         );
         if (cal.isOverconfident && cal.averageGap !== null) {
           candidates.set(
@@ -1759,7 +1965,7 @@ function computeCareerDayAdvice(
     }
 
     // Legacy V1 rule 7: Weakest pillar with specific fix from missedPoints (v1 days only)
-    if (!isV2 && day.breakdown.missedPoints.length > 0) {
+    if (!isV2OrV3 && day.breakdown.missedPoints.length > 0) {
       const weakest = findWeakestPillarForDay(day);
       const fixTip = day.breakdown.missedPoints[0];
       candidates.set(
@@ -1962,7 +2168,7 @@ function computeCareerPeriodAdvice(
   const goalDays = input.days.filter((d) => d.goalId === input.goal.id);
   const greens = goalDays.filter((d) => d.result === 'green').length;
   const reds = goalDays.filter((d) => d.result === 'red').length;
-  const scored = goalDays.filter((d) => d.result !== 'rest');
+  const scored = goalDays.filter((d) => d.result === 'green' || d.result === 'red');
   const avgScore =
     scored.length > 0
       ? Math.round(scored.reduce((sum, d) => sum + d.score, 0) / scored.length)
@@ -1975,7 +2181,7 @@ function computeCareerPeriodAdvice(
         ? 'career_month_summary'
         : 'career_year_summary';
 
-  const v2Days = scored.filter((d) => (d.scoringVersion ?? 1) === 2 && d.entries && d.entries.length > 0);
+  const v2Days = scored.filter((d) => (d.scoringVersion ?? 1) >= 2 && d.entries && d.entries.length > 0);
   if (v2Days.length > 0) {
     const gateHolds = v2Days.filter((d) => d.gate?.held).length;
     const allV2Entries = v2Days.flatMap((d) => d.entries ?? []);
@@ -2141,10 +2347,14 @@ export const ALL_ADVICE_RULE_IDS: readonly AdviceRuleId[] = [
   'money_year_summary',
   'career_at_risk',
   'career_gate_held',
+  'career_ai_overconfident',
+  'career_ai_topic_weak',
+  'career_ai_check_unavailable',
   'career_two_reds',
   'career_first_red_after_streak',
   'career_hours_without_understanding',
   'career_high_hours_low_output',
+  'career_ai_strong_check',
   'career_open_question_stuck',
   'career_overconfident_calibration',
   'career_no_pipeline_3_days',
@@ -2189,6 +2399,14 @@ export function getAllVariantsForRuleSample(ruleId: AdviceRuleId): readonly Rend
       return careerAtRiskVariants(12, 8, 'Dec 20, 2026');
     case 'career_gate_held':
       return careerGateHeldVariants(90, 'VPC Peering', 2);
+    case 'career_ai_overconfident':
+      return careerAiOverconfidentVariants('IAM Trust Policies', 5, 33, 56);
+    case 'career_ai_topic_weak':
+      return careerAiTopicWeakVariants('VPC Route Tables', 33, 61);
+    case 'career_ai_check_unavailable':
+      return careerAiCheckUnavailableVariants(88, 74, false);
+    case 'career_ai_strong_check':
+      return careerAiStrongCheckVariants(92, 85, 89, 2);
     case 'career_two_reds':
       return careerTwoRedsVariants(54, 48);
     case 'career_first_red_after_streak':

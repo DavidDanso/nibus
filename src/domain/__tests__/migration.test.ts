@@ -7,8 +7,8 @@ import {
   createDefaultSettings,
 } from '../../db/database';
 
-describe('db/database — Dexie schema v1 -> v4 upgrade without data loss', () => {
-  it('opens a database created at schema version 1 and upgrades cleanly to version 4 preserving legacy v1 days and adding v2 tables', async () => {
+describe('db/database — Dexie schema v1 -> v5 upgrade without data loss', () => {
+  it('opens a database created at schema version 1 and upgrades cleanly to version 5 preserving legacy v1 days and adding v2/v3 tables', async () => {
     const dbName = `nimbus_migration_${Date.now()}`;
 
     // 1. Create and populate a v1 database (before careerDrafts, budgets, and Understanding Log tables existed)
@@ -89,11 +89,11 @@ describe('db/database — Dexie schema v1 -> v4 upgrade without data loss', () =
     });
     v1Db.close();
 
-    // 2. Re-open the same IndexedDB with the current v4 NimbusDatabase class
+    // 2. Re-open the same IndexedDB with the current v5 NimbusDatabase class
     const v4Db = new NimbusDatabase(dbName);
     try {
       await v4Db.open();
-      expect(v4Db.verno).toBe(4);
+      expect(v4Db.verno).toBe(5);
 
       // All v1 records must survive intact, legacy goalDay keeps scoringVersion 1 + original score,
       // and the one-time schema v4 upgrade safety-net banner flag is set to true.
@@ -181,6 +181,32 @@ describe('db/database — Dexie schema v1 -> v4 upgrade without data loss', () =
         count: 2,
       });
       expect((await v4Db.pipelineLogs.get('pl-1'))?.count).toBe(2);
+
+      // New v5 tables (quizSessions, secrets) & default aiQuizBlockPaste must be operational
+      expect(upgradedSettings?.aiQuizBlockPaste).toBe(true);
+      await v4Db.quizSessions.put({
+        id: 'qs-1',
+        date: '2026-12-06',
+        goalId: 'legacy-goal',
+        status: 'ready',
+        startedAt: '2026-12-06T18:00:00Z',
+        deadlineAt: '2026-12-07T00:00:00Z',
+        updatedAt: '2026-12-06T18:01:00Z',
+        generationAttempts: 1,
+        questions: [],
+        answers: {},
+        grades: [],
+        topicSummaries: {},
+        disputes: [],
+      });
+      expect((await v4Db.quizSessions.get('qs-1'))?.status).toBe('ready');
+
+      await v4Db.secrets.put({
+        key: 'quiz_api_token',
+        value: 'test-token-value-12345678901234567890',
+        updatedAt: '2026-12-06T18:00:00Z',
+      });
+      expect((await v4Db.secrets.get('quiz_api_token'))?.key).toBe('quiz_api_token');
     } finally {
       await v4Db.delete();
     }

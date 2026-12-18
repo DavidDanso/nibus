@@ -20,6 +20,7 @@ export async function exportBackupPayload(
     openQuestions,
     reRates,
     pipelineLogs,
+    quizSessions,
   ] = await Promise.all([
     database.settings.toArray(),
     database.categories.toArray(),
@@ -32,8 +33,10 @@ export async function exportBackupPayload(
     database.openQuestions.toArray(),
     database.reRates.toArray(),
     database.pipelineLogs.toArray(),
+    database.quizSessions.toArray(),
   ]);
 
+  // Note: `database.secrets` is intentionally EXCLUDED from backup export.
   return buildBackupPayload({
     settings,
     categories,
@@ -46,6 +49,7 @@ export async function exportBackupPayload(
     openQuestions,
     reRates,
     pipelineLogs,
+    quizSessions,
   });
 }
 
@@ -170,8 +174,10 @@ export async function importBackupPayload(
       database.openQuestions,
       database.reRates,
       database.pipelineLogs,
+      database.quizSessions,
     ],
     async () => {
+      // Note: `database.secrets` is intentionally NOT included and NEVER cleared or overwritten on import.
       await Promise.all([
         database.settings.clear(),
         database.categories.clear(),
@@ -185,6 +191,7 @@ export async function importBackupPayload(
         database.openQuestions.clear(),
         database.reRates.clear(),
         database.pipelineLogs.clear(),
+        database.quizSessions.clear(),
       ]);
 
       hooks?.beforePut?.();
@@ -221,6 +228,9 @@ export async function importBackupPayload(
       }
       if (payload.tables.pipelineLogs && payload.tables.pipelineLogs.length > 0) {
         await database.pipelineLogs.bulkPut(payload.tables.pipelineLogs);
+      }
+      if (payload.tables.quizSessions && payload.tables.quizSessions.length > 0) {
+        await database.quizSessions.bulkPut(payload.tables.quizSessions);
       }
     }
   );

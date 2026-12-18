@@ -4,7 +4,7 @@ import type { CurrencyCode, MotionLevel } from '../domain/types';
 export type AmbientTone = 'emerald' | 'neutral' | 'amber';
 
 export interface AmbientToneInput {
-  todayCareerResult?: 'green' | 'red' | 'rest' | null;
+  todayCareerResult?: 'green' | 'red' | 'rest' | 'pendingQuiz' | null;
   todayMoneyNet?: number | null;
   todayMoneyHasEntries?: boolean;
   capRatio?: number | null;

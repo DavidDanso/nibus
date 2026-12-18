@@ -10,6 +10,7 @@ import { computeDayTotals } from './money';
 import { addMoney, subMoney } from './money-math';
 import { evaluateCareerDay } from './scoring';
 import { evaluateUnderstandingDay, normalizeTopicKey } from './scoring-v2';
+import { evaluateQuizDayV3 } from './quiz/scoring-v3';
 import type {
   CurrencyCode,
   ExpenseEntry,
@@ -21,6 +22,10 @@ import type {
   MoneyDay,
   OpenQuestion,
   PipelineLog,
+  QuizDisputeRecord,
+  QuizQuestion,
+  QuizQuestionGrade,
+  QuizSession,
   ReRateRecord,
 } from './types';
 
@@ -30,6 +35,7 @@ export interface DemoDataset {
   openQuestions: OpenQuestion[];
   reRates: ReRateRecord[];
   pipelineLogs: PipelineLog[];
+  quizSessions: QuizSession[];
 }
 
 const DEMO_DAYS_COUNT = 45;
@@ -68,6 +74,7 @@ export function generateDemoDataset(params: {
   let openQuestions: OpenQuestion[] = [];
   let reRates: ReRateRecord[] = [];
   const pipelineLogs: PipelineLog[] = [];
+  const quizSessions: QuizSession[] = [];
   const lastVariantByRule: Record<string, number> = {};
 
   let runningBalance = unit * 25;
@@ -664,6 +671,290 @@ export function generateDemoDataset(params: {
     );
     lastVariantByRule[careerAdvice.ruleId] = careerAdvice.variantIndex;
     careerDay.advice = careerAdvice;
+
+    // ---------- V3 AI QUIZ DEMO EXAMPLES (indices 36=pending, 37=unavailable, 38=disputed, 43=graded green) ----------
+    if (dayIndex === 36 || dayIndex === 37 || dayIndex === 38 || dayIndex === 43) {
+      const sessionId = `demo-quiz-${date}`;
+      const primaryEntry = v2Eval.entries[0];
+      const topicKey = primaryEntry?.topicKey ?? 'vpc route tables and nat';
+      const topicName = primaryEntry?.topic ?? 'VPC route tables and NAT';
+      const skillName = primaryEntry?.skillTag ?? 'AWS';
+
+      const makeDemoQuestions = (): QuizQuestion[] => [
+        {
+          id: `${sessionId}-q1`,
+          topicKey,
+          topic: topicName,
+          skillTag: skillName,
+          angle: 'failure_scenario',
+          type: 'scenario',
+          text: `In a production setup using ${topicName}, a private workload loses outbound connectivity after a route change. How would you isolate the root cause?`,
+          modelAnswer: `Check the subnet route table default route, verify the NAT gateway lives in a public subnet with an internet gateway route, and inspect NACL return traffic rules.`,
+          rubric: [
+            { point: 'Verify subnet route table 0.0.0.0/0 target', weight: 1 },
+            { point: 'Confirm NAT placement in public subnet with IGW', weight: 1 },
+            { point: 'Check stateless NACL ephemeral return ports', weight: 1 },
+          ],
+          commonMistake: 'Confusing security group statefulness with stateless NACL rules.',
+        },
+        {
+          id: `${sessionId}-q2`,
+          topicKey,
+          topic: topicName,
+          skillTag: skillName,
+          angle: 'cost_vs_performance',
+          type: 'tradeoff',
+          text: `When scaling ${topicName} across three Availability Zones, what cost versus resilience tradeoff should guide your design?`,
+          modelAnswer: `Deploying one gateway per AZ avoids cross-AZ data transfer fees and removes single-AZ blast radius, at the cost of higher fixed hourly charges.`,
+          rubric: [
+            { point: 'Identifies single-AZ failure blast radius', weight: 1 },
+            { point: 'Notes cross-AZ data transfer cost', weight: 1 },
+            { point: 'Balances hourly fixed cost against resilience', weight: 1 },
+          ],
+          commonMistake: 'Sharing one gateway across AZs without accounting for cross-AZ transfer costs.',
+        },
+        {
+          id: `${sessionId}-q3`,
+          topicKey,
+          topic: topicName,
+          skillTag: skillName,
+          angle: 'security_implication',
+          type: 'scenario',
+          text: `Why does ${topicName} reduce inbound exposure compared with assigning public IPs to backend instances, and what residual risk remains?`,
+          modelAnswer: `It blocks unsolicited inbound internet connections while permitting outbound calls, though compromised workloads can still exfiltrate data unless egress is filtered.`,
+          rubric: [
+            { point: 'Blocks unsolicited inbound connections', weight: 1 },
+            { point: 'Allows stateful outbound connectivity', weight: 1 },
+            { point: 'Recognizes outbound exfiltration risk', weight: 1 },
+          ],
+          commonMistake: 'Assuming private subnets automatically prevent data exfiltration.',
+        },
+        {
+          id: `${sessionId}-q4`,
+          topicKey,
+          topic: topicName,
+          skillTag: skillName,
+          angle: 'troubleshooting',
+          type: 'scenario',
+          text: `How can you tell from flow logs whether a timeout in ${topicName} is caused by a security group or a missing return route?`,
+          modelAnswer: `REJECT records point to security groups or NACLs, while ACCEPT outbound with no inbound response indicates asymmetric or missing return routing.`,
+          rubric: [
+            { point: 'Maps REJECT to SG or NACL', weight: 1 },
+            { point: 'Maps ACCEPT without return traffic to routing', weight: 1 },
+            { point: 'Checks both ingress and egress entries', weight: 1 },
+          ],
+          commonMistake: 'Looking only at outbound ACCEPT entries and missing the return path.',
+        },
+      ];
+
+      if (dayIndex === 36) {
+        // Pending AI check demo example
+        const demoQuestions = makeDemoQuestions();
+        const futureDeadline = `${addDays(today, 2)}T00:00:00.000Z`;
+        const pendingSession: QuizSession = {
+          id: sessionId,
+          date,
+          goalId: goal.id,
+          status: 'answering',
+          startedAt: `${date}T19:30:00.000Z`,
+          deadlineAt: futureDeadline,
+          updatedAt: `${date}T19:32:00.000Z`,
+          generationAttempts: 1,
+          model: 'gemini-3.6-flash',
+          promptVersion: APP_CONFIG.aiQuiz.promptVersion,
+          questions: demoQuestions,
+          answers: {
+            [demoQuestions[0].id]: {
+              questionId: demoQuestions[0].id,
+              answer: 'Check route table target and NAT gateway subnet association.',
+              dontKnow: false,
+              updatedAt: `${date}T19:32:00.000Z`,
+            },
+          },
+          grades: [],
+          topicSummaries: {},
+          disputes: [],
+          demo: true,
+        };
+        quizSessions.push(pendingSession);
+        careerDay.scoringVersion = 3;
+        careerDay.result = 'pendingQuiz';
+        careerDay.score = 0;
+        careerDay.finalScore = undefined;
+        careerDay.selfGrade = v2Eval.learningGrade;
+        careerDay.quizPercent = null;
+        careerDay.quizSessionId = sessionId;
+        careerDay.pendingDeadlineAt = futureDeadline;
+        careerDay.weights = { ...APP_CONFIG.aiQuiz.weights };
+        careerDay.model = 'gemini-3.6-flash';
+        careerDay.promptVersion = APP_CONFIG.aiQuiz.promptVersion;
+      } else if (dayIndex === 37) {
+        // Unavailable AI check fallback example (capped at 74)
+        const v3Unavailable = evaluateQuizDayV3({
+          entries,
+          dailyTargetHours: goal.dailyTargetHours,
+          guardMode: 'standard',
+          aiStatus: 'unavailable',
+          overallNote: 'AI check unavailable',
+          promptVersion: APP_CONFIG.aiQuiz.promptVersion,
+        });
+        const unavailableSession: QuizSession = {
+          id: sessionId,
+          date,
+          goalId: goal.id,
+          status: 'unavailable',
+          startedAt: `${date}T21:00:00.000Z`,
+          deadlineAt: `${addDays(date, 1)}T00:00:00.000Z`,
+          updatedAt: `${addDays(date, 1)}T00:00:05.000Z`,
+          generationAttempts: 2,
+          lastError: 'AI check unavailable',
+          model: null,
+          promptVersion: APP_CONFIG.aiQuiz.promptVersion,
+          questions: [],
+          answers: {},
+          grades: [],
+          topicSummaries: {},
+          overallNote: 'AI check unavailable',
+          disputes: [],
+          demo: true,
+        };
+        quizSessions.push(unavailableSession);
+        careerDay.scoringVersion = 3;
+        careerDay.selfGrade = v3Unavailable.selfGrade;
+        careerDay.quizPercent = null;
+        careerDay.perTopic = v3Unavailable.perTopic;
+        careerDay.score = v3Unavailable.finalScore;
+        careerDay.finalScore = v3Unavailable.finalScore;
+        careerDay.result = v3Unavailable.result;
+        careerDay.aiStatus = 'unavailable';
+        careerDay.aiNote = 'AI check unavailable';
+        careerDay.weights = v3Unavailable.weights;
+        careerDay.quizSessionId = sessionId;
+        careerDay.promptVersion = APP_CONFIG.aiQuiz.promptVersion;
+        careerDay.advice = adviceForDay(
+          {
+            feature: 'career',
+            day: careerDay,
+            goal,
+            allGoalDays: goalDays,
+            restTokensPerWeek,
+            openQuestions,
+            reRates,
+            pipelineLogs,
+          },
+          { lastVariantByRule }
+        );
+      } else {
+        // Graded v3 day (dayIndex 38 includes 1 disputed question; dayIndex 43 is clean high-scoring green)
+        const demoQuestions = makeDemoQuestions();
+        const isDisputedDay = dayIndex === 38;
+        const grades: QuizQuestionGrade[] = demoQuestions.map((q, idx) => ({
+          questionId: q.id,
+          topicKey: q.topicKey,
+          score: (isDisputedDay && idx === 3 ? 1 : idx === 2 ? 2 : 3) as 0 | 1 | 2 | 3,
+          keyPointsHit: q.rubric.slice(0, idx === 2 ? 2 : 3).map((r) => r.point),
+          keyPointsMissed: idx === 2 ? [q.rubric[2].point] : [],
+          misconception: null,
+          feedback:
+            idx === 2
+              ? 'Solid core explanation covering inbound isolation and stateful egress. Mention outbound exfiltration controls to complete the security model.'
+              : 'Clear, accurate reasoning across all key points.',
+          improveHint:
+            idx === 2
+              ? 'Include egress filtering or VPC endpoints when discussing private-subnet security.'
+              : 'Keep tying design choices back to blast radius and observability.',
+          disputeLikely: isDisputedDay && idx === 3,
+        }));
+        const disputes: QuizDisputeRecord[] = isDisputedDay
+          ? [
+              {
+                questionId: demoQuestions[3].id,
+                reason: 'Alternative flow-log interpretation valid per AWS docs',
+                disputedAt: `${date}T20:15:00.000Z`,
+              },
+            ]
+          : [];
+        const overallNote = `Strong closed-book check on ${topicName}. Review egress filtering tomorrow before your next lab.`;
+        const v3Eval = evaluateQuizDayV3({
+          entries,
+          dailyTargetHours: goal.dailyTargetHours,
+          guardMode: 'standard',
+          questions: demoQuestions,
+          grades,
+          disputes,
+          aiStatus: 'graded',
+          topicSummaries: {
+            [topicKey]: `Demonstrated solid operational command of ${topicName} across failure and tradeoff scenarios.`,
+          },
+          overallNote,
+          model: 'gemini-3.6-flash',
+          promptVersion: APP_CONFIG.aiQuiz.promptVersion,
+        });
+
+        const gradedSession: QuizSession = {
+          id: sessionId,
+          date,
+          goalId: goal.id,
+          status: 'done',
+          startedAt: `${date}T19:45:00.000Z`,
+          deadlineAt: `${addDays(date, 1)}T00:00:00.000Z`,
+          updatedAt: `${date}T20:10:00.000Z`,
+          submittedAt: `${date}T20:08:00.000Z`,
+          gradedAt: `${date}T20:10:00.000Z`,
+          generationAttempts: 1,
+          model: 'gemini-3.6-flash',
+          promptVersion: APP_CONFIG.aiQuiz.promptVersion,
+          questions: demoQuestions,
+          answers: Object.fromEntries(
+            demoQuestions.map((q) => [
+              q.id,
+              {
+                questionId: q.id,
+                answer: q.modelAnswer,
+                dontKnow: false,
+                updatedAt: `${date}T20:05:00.000Z`,
+              },
+            ])
+          ),
+          grades,
+          topicSummaries: {
+            [topicKey]: `Demonstrated solid operational command of ${topicName} across failure and tradeoff scenarios.`,
+          },
+          overallNote,
+          disputes,
+          demo: true,
+        };
+        quizSessions.push(gradedSession);
+        careerDay.scoringVersion = 3;
+        careerDay.selfGrade = v3Eval.selfGrade;
+        careerDay.quizPercent = v3Eval.quizPercent;
+        careerDay.perTopic = v3Eval.perTopic;
+        careerDay.score = v3Eval.finalScore;
+        careerDay.finalScore = v3Eval.finalScore;
+        careerDay.result = v3Eval.result;
+        careerDay.gate = v3Eval.gate;
+        careerDay.aiStatus = 'graded';
+        careerDay.aiNote = overallNote;
+        careerDay.weights = v3Eval.weights;
+        careerDay.model = 'gemini-3.6-flash';
+        careerDay.promptVersion = APP_CONFIG.aiQuiz.promptVersion;
+        careerDay.quizSessionId = sessionId;
+        careerDay.advice = adviceForDay(
+          {
+            feature: 'career',
+            day: careerDay,
+            goal,
+            allGoalDays: goalDays,
+            restTokensPerWeek,
+            openQuestions,
+            reRates,
+            pipelineLogs,
+          },
+          { lastVariantByRule }
+        );
+      }
+    }
+
     goalDays.push(careerDay);
   }
 
@@ -688,5 +979,5 @@ export function generateDemoDataset(params: {
     });
   }
 
-  return { moneyDays, goalDays, openQuestions, reRates, pipelineLogs };
+  return { moneyDays, goalDays, openQuestions, reRates, pipelineLogs, quizSessions };
 }

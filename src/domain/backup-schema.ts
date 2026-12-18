@@ -12,6 +12,7 @@ import type {
   OpenQuestion,
   PeriodAdvice,
   PipelineLog,
+  QuizSession,
   ReRateRecord,
   Settings,
 } from './types';
@@ -32,6 +33,7 @@ export interface NimbusBackupPayload {
     openQuestions?: OpenQuestion[];
     reRates?: ReRateRecord[];
     pipelineLogs?: PipelineLog[];
+    quizSessions?: QuizSession[];
   };
 }
 
@@ -49,6 +51,7 @@ export interface BackupPreview {
   openQuestionsCount: number;
   reRatesCount: number;
   pipelineLogsCount: number;
+  quizSessionsCount: number;
 }
 
 export type BackupValidationResult =
@@ -87,6 +90,7 @@ export function buildBackupPayload(params: {
   openQuestions?: OpenQuestion[];
   reRates?: ReRateRecord[];
   pipelineLogs?: PipelineLog[];
+  quizSessions?: QuizSession[];
   exportedAt?: string;
 }): NimbusBackupPayload {
   return {
@@ -105,6 +109,7 @@ export function buildBackupPayload(params: {
       openQuestions: (params.openQuestions ?? []).filter((q) => q.demo !== true),
       reRates: (params.reRates ?? []).filter((r) => r.demo !== true),
       pipelineLogs: (params.pipelineLogs ?? []).filter((p) => p.demo !== true),
+      quizSessions: (params.quizSessions ?? []).filter((s) => s.demo !== true),
     },
   };
 }
@@ -247,6 +252,24 @@ export function validateBackupJson(rawText: string): BackupValidationResult {
     return {
       ok: false,
       error: 'Backup settings record has an invalid v4UpgradeBackupBannerPending value.',
+    };
+  }
+  if (
+    firstSettings.aiQuizBlockPaste !== undefined &&
+    typeof firstSettings.aiQuizBlockPaste !== 'boolean'
+  ) {
+    return {
+      ok: false,
+      error: 'Backup settings record has an invalid aiQuizBlockPaste value.',
+    };
+  }
+  if (
+    firstSettings.aiQuizBannerDismissed !== undefined &&
+    typeof firstSettings.aiQuizBannerDismissed !== 'boolean'
+  ) {
+    return {
+      ok: false,
+      error: 'Backup settings record has an invalid aiQuizBannerDismissed value.',
     };
   }
 
@@ -417,6 +440,43 @@ export function validateBackupJson(rawText: string): BackupValidationResult {
     validatedPipelineLogs = tables.pipelineLogs as PipelineLog[];
   }
 
+  // Optional v3 AI Quiz sessions table (backward-compatible with schema v1..v3 backups; secrets are never backed up)
+  let validatedQuizSessions: QuizSession[] = [];
+  if (tables.quizSessions !== undefined) {
+    if (!Array.isArray(tables.quizSessions)) {
+      return { ok: false, error: 'Backup contains an invalid "quizSessions" table.' };
+    }
+    const validStatuses = new Set([
+      'idle',
+      'generating',
+      'ready',
+      'answering',
+      'submitting',
+      'grading',
+      'done',
+      'failed',
+      'unavailable',
+    ]);
+    for (const s of tables.quizSessions as unknown[]) {
+      if (
+        !isRecord(s) ||
+        typeof s.id !== 'string' ||
+        typeof s.date !== 'string' ||
+        !DATE_PATTERN.test(s.date) ||
+        typeof s.goalId !== 'string' ||
+        typeof s.status !== 'string' ||
+        !validStatuses.has(s.status) ||
+        !Array.isArray(s.questions) ||
+        !isRecord(s.answers) ||
+        !Array.isArray(s.grades) ||
+        !Array.isArray(s.disputes)
+      ) {
+        return { ok: false, error: 'Backup contains a corrupted QuizSession record.' };
+      }
+    }
+    validatedQuizSessions = tables.quizSessions as QuizSession[];
+  }
+
   const payload: NimbusBackupPayload = {
     schemaVersion,
     appVersion:
@@ -434,6 +494,7 @@ export function validateBackupJson(rawText: string): BackupValidationResult {
       openQuestions: validatedOpenQuestions,
       reRates: validatedReRates,
       pipelineLogs: validatedPipelineLogs,
+      quizSessions: validatedQuizSessions,
     },
   };
 
@@ -454,6 +515,7 @@ export function validateBackupJson(rawText: string): BackupValidationResult {
       openQuestionsCount: validatedOpenQuestions.length,
       reRatesCount: validatedReRates.length,
       pipelineLogsCount: validatedPipelineLogs.length,
+      quizSessionsCount: validatedQuizSessions.length,
     },
   };
 }

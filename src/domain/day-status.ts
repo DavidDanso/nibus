@@ -12,6 +12,7 @@ export type CareerDayStatus =
   | 'green'
   | 'red'
   | 'rest'
+  | 'pendingQuiz'
   | 'unlogged'
   | 'open'
   | 'upcoming'
@@ -218,6 +219,7 @@ export function dayStatus(
   const entry = goalDays.find((d) => d.goalId === goal.id && d.date === date);
   if (entry) {
     if (entry.result === 'rest') return 'rest';
+    if (entry.result === 'pendingQuiz') return 'pendingQuiz';
     return entry.score >= SCORING_CONFIG.greenThreshold ? 'green' : 'red';
   }
 
@@ -279,6 +281,15 @@ export function canLogCareerDay(
       isLateEntry: false,
       status,
       reason: 'No active career goal.',
+    };
+  }
+
+  if (status === 'pendingQuiz') {
+    return {
+      canLog: false,
+      isLateEntry: date < today,
+      status,
+      reason: 'AI check pending: resume the AI check to finalize today.',
     };
   }
 
@@ -376,12 +387,12 @@ export function buildVerdictAriaAnnouncement(score: number): string {
  * - Does NOT play on a plain edit that keeps the same green/red result.
  */
 export function shouldPlayVerdictAnimation(params: {
-  previousResult: 'green' | 'red' | 'rest' | null | undefined;
-  nextResult: 'green' | 'red' | 'rest' | null | undefined;
+  previousResult: 'green' | 'red' | 'rest' | 'pendingQuiz' | null | undefined;
+  nextResult: 'green' | 'red' | 'rest' | 'pendingQuiz' | null | undefined;
 }): boolean {
   const { previousResult, nextResult } = params;
-  if (!nextResult || nextResult === 'rest') return false;
-  if (!previousResult) return true;
+  if (!nextResult || nextResult === 'rest' || nextResult === 'pendingQuiz') return false;
+  if (!previousResult || previousResult === 'pendingQuiz') return true;
   return previousResult !== nextResult;
 }
 
@@ -413,8 +424,28 @@ function normalizeMissedPointToAction(rawTip: string, fallback: string): string 
  * and existing advice / missed-points guidance.
  */
 export function buildComebackPlan(day: GoalDay): ComebackPlan {
-  // V2 Understanding Log days derive the comeback plan from the weakest topic / open question (never 4 pillars)
-  if ((day.scoringVersion ?? 1) === 2 && day.entries && day.entries.length > 0) {
+  // V3 AI Quiz days derive the comeback plan from the weakest quizzed topic when available
+  if (day.scoringVersion === 3 && day.perTopic && day.perTopic.length > 0) {
+    const gradedTopics = day.perTopic.filter((t) => t.topicPercent !== null);
+    if (gradedTopics.length > 0) {
+      const weakestTopic = [...gradedTopics].sort(
+        (a, b) => (a.topicPercent ?? 100) - (b.topicPercent ?? 100)
+      )[0];
+      const nextAction =
+        day.advice?.nextAction?.trim() ||
+        `Revisit "${weakestTopic.topic}" (${weakestTopic.skillTag}) tomorrow focusing on the missed rubric points.`;
+      return {
+        pillarName: weakestTopic.skillTag,
+        pillarScore: weakestTopic.topicPercent ?? 0,
+        pillarMax: 100,
+        headline: `Next focus: ${weakestTopic.topic} (${weakestTopic.topicPercent ?? 0}% AI check)`,
+        nextAction,
+      };
+    }
+  }
+
+  // V2/V3 Understanding Log days derive the comeback plan from the weakest topic / open question (never 4 pillars)
+  if ((day.scoringVersion ?? 1) >= 2 && day.entries && day.entries.length > 0) {
     const lowest = [...day.entries].sort(
       (a, b) => a.effectiveRating - b.effectiveRating
     )[0];

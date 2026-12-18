@@ -30,7 +30,7 @@ const DEMO_GOAL: Goal = {
 describe('domain/demo-data — 45-day dev-only generator', () => {
   it('generates 45 tagged days ending yesterday covering all key Money and Career advice scenarios', () => {
     const today = '2026-12-05';
-    const { moneyDays, goalDays, openQuestions, reRates, pipelineLogs } = generateDemoDataset({
+    const { moneyDays, goalDays, openQuestions, reRates, pipelineLogs, quizSessions } = generateDemoDataset({
       today,
       currency: 'GHS',
       dailyCap: 150,
@@ -49,10 +49,16 @@ describe('domain/demo-data — 45-day dev-only generator', () => {
     expect(openQuestions.every((q) => q.demo === true)).toBe(true);
     expect(reRates.every((r) => r.demo === true)).toBe(true);
     expect(pipelineLogs.every((p) => p.demo === true)).toBe(true);
+    expect(quizSessions.every((s) => s.demo === true)).toBe(true);
+    expect(quizSessions.length).toBeGreaterThanOrEqual(4);
 
-    // Mixed v1 legacy + v2 Understanding Log records present
+    // Mixed v1 legacy + v2 Understanding Log + v3 AI Quiz records present
     expect(goalDays.some((d) => (d.scoringVersion ?? 1) === 1)).toBe(true);
     expect(goalDays.some((d) => d.scoringVersion === 2)).toBe(true);
+    expect(goalDays.some((d) => d.scoringVersion === 3 && d.aiStatus === 'graded')).toBe(true);
+    expect(goalDays.some((d) => d.scoringVersion === 3 && d.aiStatus === 'unavailable')).toBe(true);
+    expect(goalDays.some((d) => d.scoringVersion === 3 && d.result === 'pendingQuiz')).toBe(true);
+    expect(quizSessions.some((s) => s.disputes.length > 0)).toBe(true);
     expect(openQuestions.some((q) => q.status === 'resolved')).toBe(true);
     expect(openQuestions.some((q) => q.status === 'open')).toBe(true);
     expect(reRates.some((r) => r.status === 'done')).toBe(true);

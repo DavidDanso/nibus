@@ -192,6 +192,125 @@ export interface Settings {
   celebratedMilestones?: MilestoneMomentId[];
   /** One-time safety banner shown once after upgrading an existing DB to schema v4. */
   v4UpgradeBackupBannerPending?: boolean;
+  /** AI Quiz closed-book paste blocking (default true). */
+  aiQuizBlockPaste?: boolean;
+  /** Whether the one-time Dashboard "connect AI quiz" banner was dismissed. */
+  aiQuizBannerDismissed?: boolean;
+  /** Cached model name returned by /v1/health. */
+  aiQuizLastModel?: string | null;
+  /** Cached daily usage summary returned by /v1/health or quiz endpoints. */
+  aiQuizLastUsage?: QuizUsageSummary | null;
+}
+
+export type AiQuizStatus = 'graded' | 'unavailable' | 'incomplete';
+
+export type QuizSessionStatus =
+  | 'idle'
+  | 'generating'
+  | 'ready'
+  | 'answering'
+  | 'submitting'
+  | 'grading'
+  | 'done'
+  | 'failed'
+  | 'unavailable';
+
+export interface QuizUsageSummary {
+  date?: string;
+  generateUsed: number;
+  generateLimit: number;
+  gradeUsed: number;
+  gradeLimit: number;
+}
+
+export interface QuizRubricPoint {
+  point: string;
+  weight: number;
+}
+
+export interface QuizQuestion {
+  id: string;
+  topicKey: string;
+  topic: string;
+  skillTag: string;
+  angle: string;
+  type: string;
+  text: string;
+  modelAnswer: string;
+  rubric: QuizRubricPoint[];
+  commonMistake: string;
+}
+
+export interface QuizAnswerEntry {
+  questionId: string;
+  answer: string;
+  dontKnow: boolean;
+  updatedAt: string;
+}
+
+export interface QuizQuestionGrade {
+  questionId: string;
+  topicKey: string;
+  score: 0 | 1 | 2 | 3;
+  keyPointsHit: string[];
+  keyPointsMissed: string[];
+  misconception: string | null;
+  feedback: string;
+  improveHint: string;
+  disputeLikely?: boolean;
+  scoredLocally?: boolean;
+}
+
+export interface QuizDisputeRecord {
+  questionId: string;
+  reason?: string;
+  disputedAt: string;
+}
+
+export interface QuizTopicResult {
+  topicKey: string;
+  topic: string;
+  skillTag: string;
+  minutes: number;
+  selfRating: UnderstandingRating;
+  countedQuestions: number;
+  disputedQuestions: number;
+  scoreSum: number;
+  maxScore: number;
+  topicPercent: number | null;
+  banked: boolean;
+  heldByGate: boolean;
+  summary?: string;
+}
+
+export interface QuizSession {
+  id: string;
+  date: string; // YYYY-MM-DD
+  goalId: string;
+  status: QuizSessionStatus;
+  startedAt: string; // ISO timestamp
+  deadlineAt: string; // ISO timestamp of next local midnight after startedAt
+  updatedAt: string; // ISO timestamp
+  submittedAt?: string | null;
+  gradedAt?: string | null;
+  generationAttempts: number;
+  lastError?: string | null;
+  model?: string | null;
+  promptVersion?: string | null;
+  questions: QuizQuestion[];
+  answers: Record<string, QuizAnswerEntry>;
+  grades: QuizQuestionGrade[];
+  topicSummaries: Record<string, string>;
+  overallNote?: string | null;
+  disputes: QuizDisputeRecord[];
+  usage?: QuizUsageSummary | null;
+  demo?: boolean;
+}
+
+export interface SecretRecord {
+  key: string;
+  value: string;
+  updatedAt: string;
 }
 
 export interface Category {
@@ -302,26 +421,48 @@ export interface GoalDay {
   tomorrowTask: string;
   score: number;
   breakdown: ScoreBreakdown;
-  result: 'green' | 'red' | 'rest';
+  result: 'green' | 'red' | 'rest' | 'pendingQuiz';
   lateEntry: boolean;
   advice: AdviceNote | null;
   demo?: boolean;
-  /** 1 (or omitted) = legacy 4-pillar scoring; 2 = Understanding Log scoring. */
-  scoringVersion?: 1 | 2;
-  /** Understanding Log (v2) evaluated entries. */
+  /** 1 (or omitted) = legacy 4-pillar scoring; 2 = Understanding Log; 3 = AI Quiz blended scoring. */
+  scoringVersion?: 1 | 2 | 3;
+  /** Understanding Log (v2/v3) evaluated entries. */
   entries?: EvaluatedLearningEntry[];
-  /** Understanding Log (v2) uncapped floor learning grade (0-100). */
+  /** Understanding Log (v2/v3) uncapped floor learning grade (0-100). */
   learningGrade?: number;
-  /** Understanding Log (v2) final score after understanding gate (0-100). */
+  /** Understanding Log (v2/v3) final score after gates (0-100). */
   finalScore?: number;
-  /** Understanding Log (v2) total quality-weighted minutes. */
+  /** Understanding Log (v2/v3) total quality-weighted minutes. */
   qualityMinutes?: number;
-  /** Understanding Log (v2) gate status & reasons. */
+  /** Understanding Log (v2/v3) gate status & reasons. */
   gate?: UnderstandingGateResult;
   /** Optional 1-3 focus topics carried forward to tomorrow's Step 2 suggestions. */
   focusTopics?: FocusTopic[];
   /** Whether the day has been sealed after first save (downgrade-only revisions). */
   sealed?: boolean;
+  /** AI Quiz (v3) self-assessment grade L (0-100). */
+  selfGrade?: number;
+  /** AI Quiz (v3) overall quiz percentage Q (0-100) or null if unavailable/incomplete. */
+  quizPercent?: number | null;
+  /** AI Quiz (v3) per-topic quiz results. */
+  perTopic?: QuizTopicResult[];
+  /** AI Quiz (v3) completion/fallback status. */
+  aiStatus?: AiQuizStatus;
+  /** AI Quiz (v3) overall coach note or unavailable/incomplete fallback note. */
+  aiNote?: string | null;
+  /** AI Quiz (v3) scoring weights used for this day (e.g. { self: 35, quiz: 65 }). */
+  weights?: { self: number; quiz: number };
+  /** AI Quiz (v3) Gemini model id used. */
+  model?: string | null;
+  /** AI Quiz (v3) prompt version used. */
+  promptVersion?: string | null;
+  /** AI Quiz (v3) linked QuizSession id. */
+  quizSessionId?: string | null;
+  /** ISO timestamp of local midnight deadline for pendingQuiz finalization. */
+  pendingDeadlineAt?: string | null;
+  /** Topic keys that were not quizzed (capped at effective rating 3 in self grade). */
+  unquizzedTopicKeys?: string[];
 }
 
 export interface PeriodAdvice {

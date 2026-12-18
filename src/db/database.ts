@@ -13,7 +13,9 @@ import type {
   OpenQuestion,
   PeriodAdvice,
   PipelineLog,
+  QuizSession,
   ReRateRecord,
+  SecretRecord,
   Settings,
 } from '../domain/types';
 
@@ -73,6 +75,7 @@ export function createDefaultSettings(today: string = getLocalToday()): Settings
     lastAdviceVariantByRule: {},
     xpAwardedMoneyDates: [],
     xpAwardedCareerDates: [],
+    aiQuizBlockPaste: APP_CONFIG.aiQuiz.defaultBlockPaste,
   };
 }
 
@@ -89,6 +92,8 @@ export class NimbusDatabase extends Dexie {
   openQuestions!: EntityTable<OpenQuestion, 'id'>;
   reRates!: EntityTable<ReRateRecord, 'id'>;
   pipelineLogs!: EntityTable<PipelineLog, 'id'>;
+  quizSessions!: EntityTable<QuizSession, 'id'>;
+  secrets!: EntityTable<SecretRecord, 'key'>;
 
   constructor(name: string = 'nimbus_db') {
     super(name);
@@ -153,6 +158,34 @@ export class NimbusDatabase extends Dexie {
           .modify((settings: Settings) => {
             if (settings.v4UpgradeBackupBannerPending === undefined) {
               settings.v4UpgradeBackupBannerPending = true;
+            }
+          });
+      });
+    this.version(5)
+      .stores({
+        settings: '&id',
+        categories: '&id, isCustom',
+        moneyDays: '&date, closed',
+        goals: '&id, status',
+        goalDays: '&date, goalId, result',
+        periodAdvice: '&id, feature, type, periodKey',
+        badges: '&id',
+        careerDrafts: '&date',
+        budgets: '&id, period, periodKey',
+        openQuestions: '&id, goalId, skillTag, topicKey, status, createdDate',
+        reRates: '&id, goalId, topicKey, entryId, status, dueDate',
+        pipelineLogs: '&id, date, type',
+        quizSessions: '&id, date, goalId, status',
+        secrets: '&key',
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table('settings')
+          .where('id')
+          .equals('default')
+          .modify((settings: Settings) => {
+            if (settings.aiQuizBlockPaste === undefined) {
+              settings.aiQuizBlockPaste = APP_CONFIG.aiQuiz.defaultBlockPaste;
             }
           });
       });

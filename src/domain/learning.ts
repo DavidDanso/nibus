@@ -7,6 +7,7 @@ import {
   parseLocalDate,
 } from './dates';
 import { normalizeTopicKey } from './scoring-v2';
+import { sanitizeMissedPointsForOpenQuestion } from './quiz/validators';
 import type {
   EvaluatedLearningEntry,
   FocusTopic,
@@ -14,6 +15,10 @@ import type {
   OpenQuestion,
   PipelineActionType,
   PipelineLog,
+  QuizDisputeRecord,
+  QuizQuestion,
+  QuizQuestionGrade,
+  QuizTopicResult,
   ReRateAnswer,
   ReRateRecord,
   WeeklyTargets,
@@ -170,6 +175,135 @@ export function reconcileOpenQuestionsForDay(params: {
 }
 
 /**
+ * Reconciles Open Questions from AI Quiz (v3) grading results:
+ * - Any non-disputed question scored 0 or 1 (including "I don't know") creates or updates
+ *   an Open Question for that topic using the sanitized missed rubric points.
+ * - Topics that scored >= 70% (Banked) with no 0/1 questions resolve any open question for that topic.
+ */
+export function reconcileOpenQuestionsForQuizDay(params: {
+  goalId: string;
+  date: string;
+  entries: readonly EvaluatedLearningEntry[];
+  questions: readonly QuizQuestion[];
+  grades: readonly QuizQuestionGrade[];
+  disputes?: readonly QuizDisputeRecord[];
+  perTopic?: readonly QuizTopicResult[];
+  existingQuestions: readonly OpenQuestion[];
+  makeId?: () => string;
+  demo?: boolean;
+}): {
+  toUpsert: OpenQuestion[];
+  createdOrUpdated: OpenQuestion[];
+  resolved: OpenQuestion[];
+} {
+  const makeId = params.makeId ?? (() => crypto.randomUUID());
+  const disputedIds = new Set((params.disputes ?? []).map((d) => d.questionId));
+  const questionById = new Map(params.questions.map((q) => [q.id, q]));
+  const entryByTopicKey = new Map<string, EvaluatedLearningEntry>();
+  for (const e of params.entries) {
+    if (!entryByTopicKey.has(e.topicKey)) entryByTopicKey.set(e.topicKey, e);
+  }
+
+  const byId = new Map(params.existingQuestions.map((q) => [q.id, { ...q }]));
+  const openByTopicKey = new Map<string, OpenQuestion>();
+  for (const q of byId.values()) {
+    if (q.goalId === params.goalId && q.status === 'open') {
+      openByTopicKey.set(q.topicKey, q);
+    }
+  }
+
+  const missedByTopic = new Map<string, { topic: string; skillTag: string; points: string[]; sourceEntryId: string }>();
+  for (const g of params.grades) {
+    if (disputedIds.has(g.questionId)) continue;
+    if (g.score > 1) continue;
+    const q = questionById.get(g.questionId);
+    const topicKey = q?.topicKey || g.topicKey;
+    if (!topicKey) continue;
+    const entry = entryByTopicKey.get(topicKey);
+    const bucket = missedByTopic.get(topicKey) ?? {
+      topic: q?.topic ?? entry?.topic ?? topicKey,
+      skillTag: q?.skillTag ?? entry?.skillTag ?? 'General',
+      points: [],
+      sourceEntryId: entry?.id ?? g.questionId,
+    };
+    for (const mp of g.keyPointsMissed) {
+      if (mp.trim() && !bucket.points.includes(mp.trim())) {
+        bucket.points.push(mp.trim());
+      }
+    }
+    if (g.improveHint?.trim() && bucket.points.length === 0) {
+      bucket.points.push(g.improveHint.trim());
+    }
+    missedByTopic.set(topicKey, bucket);
+  }
+
+  const touchedIds = new Set<string>();
+  const createdOrUpdated: OpenQuestion[] = [];
+  const resolved: OpenQuestion[] = [];
+
+  for (const [topicKey, info] of missedByTopic.entries()) {
+    const sanitizedText = sanitizeMissedPointsForOpenQuestion(info.points, info.topic);
+    const existing = openByTopicKey.get(topicKey);
+    if (existing && existing.status === 'open') {
+      const updated: OpenQuestion = {
+        ...existing,
+        skillTag: info.skillTag,
+        topic: info.topic,
+        text: sanitizedText,
+        sourceEntryId: info.sourceEntryId,
+      };
+      byId.set(updated.id, updated);
+      openByTopicKey.set(topicKey, updated);
+      touchedIds.add(updated.id);
+      createdOrUpdated.push(updated);
+    } else {
+      const created: OpenQuestion = {
+        id: makeId(),
+        goalId: params.goalId,
+        skillTag: info.skillTag,
+        topic: info.topic,
+        topicKey,
+        text: sanitizedText,
+        createdDate: params.date,
+        status: 'open',
+        resolvedDate: null,
+        sourceEntryId: info.sourceEntryId,
+        ...(params.demo ? { demo: true } : {}),
+      };
+      byId.set(created.id, created);
+      openByTopicKey.set(topicKey, created);
+      touchedIds.add(created.id);
+      createdOrUpdated.push(created);
+    }
+  }
+
+  // Topics that passed >= 70% with no 0/1 questions resolve open questions
+  for (const t of params.perTopic ?? []) {
+    if (!t.banked || missedByTopic.has(t.topicKey)) continue;
+    const openQ = openByTopicKey.get(t.topicKey);
+    if (openQ && openQ.status === 'open') {
+      const closed: OpenQuestion = {
+        ...openQ,
+        status: 'resolved',
+        resolvedDate: params.date,
+      };
+      byId.set(closed.id, closed);
+      openByTopicKey.delete(t.topicKey);
+      touchedIds.add(closed.id);
+      resolved.push(closed);
+    }
+  }
+
+  return {
+    toUpsert: Array.from(touchedIds)
+      .map((id) => byId.get(id)!)
+      .filter(Boolean),
+    createdOrUpdated,
+    resolved,
+  };
+}
+
+/**
  * Selects the single concrete "Next move" for a v2 result screen:
  * prefers the first open question from today (or active open question), otherwise the lowest-rated entry today.
  */
@@ -265,6 +399,8 @@ export function scheduleReRatesForDay(params: {
   date: string;
   entries: readonly EvaluatedLearningEntry[];
   existingReRates: readonly ReRateRecord[];
+  /** For v3 AI Quiz days, only topics banked through the quiz (>= 70%) get scheduled. */
+  bankedTopicKeys?: ReadonlySet<string>;
   makeId?: () => string;
   demo?: boolean;
 }): {
@@ -290,12 +426,22 @@ export function scheduleReRatesForDay(params: {
     }
   }
 
-  // Schedule fresh 3-day and 10-day checks for every entry with effective rating 4 or 5
+  // Schedule fresh 3-day and 10-day checks for every banked entry:
+  // - v3 days: topics banked via AI quiz (topicPercent >= 70)
+  // - v2 days: entries with effective rating 4 or 5
+  const scheduledKeys = new Set<string>();
   for (const entry of params.entries) {
-    if (entry.effectiveRating < 4) continue;
     const topicKey = entry.topicKey || normalizeTopicKey(entry.topic);
     if (!topicKey) continue;
 
+    if (params.bankedTopicKeys) {
+      if (!params.bankedTopicKeys.has(topicKey) || scheduledKeys.has(topicKey)) continue;
+      scheduledKeys.add(topicKey);
+    } else if (entry.effectiveRating < 4) {
+      continue;
+    }
+
+    const originalRating: 4 | 5 = entry.effectiveRating >= 5 ? 5 : 4;
     for (const days of intervals) {
       toUpsert.push({
         id: makeId(),
@@ -304,7 +450,7 @@ export function scheduleReRatesForDay(params: {
         topic: entry.topic,
         topicKey,
         entryId: entry.id,
-        originalRating: entry.effectiveRating as 4 | 5,
+        originalRating,
         intervalDays: days,
         createdDate: params.date,
         dueDate: addDays(params.date, days),
@@ -385,55 +531,93 @@ export interface CalibrationStats {
 }
 
 /**
- * Derived calibration across the last 10 completed re-rate checks:
- * implied rating: yes = original, mostly = max(1, original - 1), no = max(1, original - 2).
- * gap = originalRating - impliedRating.
+ * Maps an AI quiz topic percent (0..100) to an implied 1..5 understanding rating
+ * for calibration against self-ratings.
+ */
+export function impliedRatingFromQuizPercent(percent: number): 1 | 2 | 3 | 4 | 5 {
+  if (percent >= 85) return 5;
+  if (percent >= 70) return 4;
+  if (percent >= 50) return 3;
+  if (percent >= 25) return 2;
+  return 1;
+}
+
+/**
+ * Derived calibration across the last 10 checks:
+ * - Uses AI Quiz (v3) per-topic quiz percent vs self-rating when v3 graded days exist.
+ * - Falls back to (or combines with) completed 3/10-day re-rate recall checks.
  */
 export function computeCalibrationStats(
-  reRates: readonly ReRateRecord[]
+  reRates: readonly ReRateRecord[],
+  goalDays?: readonly GoalDay[]
 ): CalibrationStats {
   const cfg = APP_CONFIG.understandingLog;
-  const completed = reRates
-    .filter((r) => r.status === 'done' && r.answer !== null)
-    .sort((a, b) => {
-      const da = a.doneDate ?? a.dueDate;
-      const db = b.doneDate ?? b.dueDate;
-      return da < db ? -1 : da > db ? 1 : 0;
-    })
-    .slice(-cfg.calibrationWindowSize);
+  const samples: Array<{ date: string; gap: number; source: 'quiz' | 'rerate' }> = [];
 
-  if (completed.length === 0) {
-    return {
-      checkedCount: 0,
-      averageGap: null,
-      isOverconfident: false,
-      summarySentence: 'Complete a few 3-day recall checks to measure how well your ratings hold up.',
-    };
+  if (goalDays && goalDays.length > 0) {
+    for (const day of goalDays) {
+      if (day.scoringVersion !== 3 || day.aiStatus !== 'graded' || !day.perTopic) continue;
+      for (const t of day.perTopic) {
+        if (t.topicPercent === null || t.countedQuestions <= 0) continue;
+        const implied = impliedRatingFromQuizPercent(t.topicPercent);
+        samples.push({
+          date: day.date,
+          gap: t.selfRating - implied,
+          source: 'quiz',
+        });
+      }
+    }
   }
 
-  let gapSum = 0;
-  for (const r of completed) {
+  for (const r of reRates) {
+    if (r.status !== 'done' || r.answer === null) continue;
     const implied =
       r.answer === 'yes'
         ? r.originalRating
         : r.answer === 'mostly'
           ? Math.max(1, r.originalRating - 1)
           : Math.max(1, r.originalRating - 2);
-    gapSum += r.originalRating - implied;
+    samples.push({
+      date: r.doneDate ?? r.dueDate,
+      gap: r.originalRating - implied,
+      source: 'rerate',
+    });
   }
 
-  const averageGap = Math.round((gapSum / completed.length) * 100) / 100;
+  const recent = samples
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+    .slice(-cfg.calibrationWindowSize);
+
+  if (recent.length === 0) {
+    return {
+      checkedCount: 0,
+      averageGap: null,
+      isOverconfident: false,
+      summarySentence: 'Complete a few AI checks or 3-day recall checks to measure how well your ratings hold up.',
+    };
+  }
+
+  const gapSum = recent.reduce((sum, item) => sum + item.gap, 0);
+  const averageGap = Math.round((gapSum / recent.length) * 100) / 100;
   const isOverconfident = averageGap >= cfg.calibrationOverconfidentThreshold;
+  const hasQuiz = recent.some((s) => s.source === 'quiz');
+  const checkNoun = hasQuiz
+    ? recent.length === 1
+      ? 'check'
+      : 'checks'
+    : recent.length === 1
+      ? 'recall check'
+      : 'recall checks';
 
   const summarySentence =
-    averageGap === 0
-      ? `Across your last ${completed.length} recall ${completed.length === 1 ? 'check' : 'checks'}, your self-ratings matched recall cleanly.`
+    averageGap <= 0
+      ? `Across your last ${recent.length} ${checkNoun}, your self-ratings matched performance cleanly.`
       : isOverconfident
-        ? `Across your last ${completed.length} checks, your ratings averaged ${averageGap.toFixed(1)} points above recall — try testing from memory before picking 4 or 5.`
-        : `Across your last ${completed.length} checks, your average calibration gap is ${averageGap.toFixed(1)} points, which stays well calibrated.`;
+        ? `Across your last ${recent.length} ${checkNoun}, your ratings averaged ${averageGap.toFixed(1)} points above tested performance — try checking from memory before picking 4 or 5.`
+        : `Across your last ${recent.length} ${checkNoun}, your average calibration gap is ${averageGap.toFixed(1)} points, which stays well calibrated.`;
 
   return {
-    checkedCount: completed.length,
+    checkedCount: recent.length,
     averageGap,
     isOverconfident,
     summarySentence,
@@ -472,10 +656,35 @@ export function computeBankedTopics(
   >();
 
   const sortedDays = [...goalDays]
-    .filter((d) => d.goalId === goalId && d.scoringVersion === 2 && d.entries)
+    .filter((d) => d.goalId === goalId && (d.scoringVersion ?? 1) >= 2 && d.entries && d.result !== 'pendingQuiz')
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 
   for (const day of sortedDays) {
+    if (day.scoringVersion === 3) {
+      // For v3 days, Banked requires topicPercent >= 70% (replaces rating 4 or 5)
+      if (day.aiStatus === 'graded' && day.perTopic) {
+        const entryByKey = new Map((day.entries ?? []).map((e) => [e.topicKey, e]));
+        for (const t of day.perTopic) {
+          const key = t.topicKey || normalizeTopicKey(t.topic);
+          if (!key) continue;
+          if (t.banked && t.topicPercent !== null) {
+            const matchedEntry = entryByKey.get(key);
+            byTopic.set(key, {
+              topicKey: key,
+              topic: t.topic,
+              skillTag: t.skillTag,
+              effectiveRating: t.topicPercent >= 85 ? 5 : 4,
+              lastBankedDate: day.date,
+              entryId: matchedEntry?.id ?? `v3-${day.date}-${key}`,
+            });
+          } else if (t.topicPercent !== null && t.topicPercent < APP_CONFIG.aiQuiz.topicGateMinPercent) {
+            byTopic.delete(key);
+          }
+        }
+      }
+      continue;
+    }
+
     for (const entry of day.entries ?? []) {
       const key = entry.topicKey || normalizeTopicKey(entry.topic);
       if (!key) continue;
@@ -600,9 +809,9 @@ export function computeWeeklyPipelineProgress(params: {
     }
   }
 
-  // 2. Also count legacy v1 GoalDay.pipelineActions (scoringVersion !== 2) so past weeks stay consistent
+  // 2. Also count legacy v1 GoalDay.pipelineActions (scoringVersion === 1) so past weeks stay consistent
   for (const day of params.goalDays) {
-    if ((day.scoringVersion ?? 1) === 2) continue;
+    if ((day.scoringVersion ?? 1) >= 2) continue;
     if (day.date < weekStart || day.date > weekEnd) continue;
     const pa = day.pipelineActions;
     if (!pa) continue;

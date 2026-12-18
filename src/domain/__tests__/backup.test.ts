@@ -330,4 +330,89 @@ describe('db/backup & domain/backup-schema — round-trip, validation & transact
       await v2DstDb.delete();
     }
   });
+
+  it('round-trips v3 quizSessions & v3 GoalDay fields while strictly excluding secrets from export and preserving secrets on import', async () => {
+    const srcDb = new NimbusDatabase(`nimbus_test_v3_src_${Date.now()}`);
+    const dstDb = new NimbusDatabase(`nimbus_test_v3_dst_${Date.now()}`);
+
+    try {
+      await srcDb.settings.put({
+        ...createDefaultSettings('2026-12-01'),
+        onboardingCompleted: true,
+        aiQuizBlockPaste: false,
+      });
+      await srcDb.categories.bulkPut(DEFAULT_CATEGORIES);
+      await srcDb.secrets.put({
+        key: 'quiz_api_token',
+        value: 'SOURCE_SECRET_TOKEN_SHOULD_NOT_EXPORT_12345',
+        updatedAt: '2026-12-05T10:00:00Z',
+      });
+      await srcDb.quizSessions.bulkPut([
+        {
+          id: 'qs-real',
+          date: '2026-12-05',
+          goalId: 'g-v3',
+          status: 'done',
+          startedAt: '2026-12-05T19:00:00Z',
+          deadlineAt: '2026-12-06T00:00:00Z',
+          updatedAt: '2026-12-05T19:15:00Z',
+          generationAttempts: 1,
+          model: 'gemini-3.6-flash',
+          promptVersion: 'v1.0.0',
+          questions: [],
+          answers: {},
+          grades: [],
+          topicSummaries: {},
+          disputes: [],
+        },
+        {
+          id: 'qs-demo',
+          date: '2026-12-04',
+          goalId: 'g-v3',
+          status: 'done',
+          startedAt: '2026-12-04T19:00:00Z',
+          deadlineAt: '2026-12-05T00:00:00Z',
+          updatedAt: '2026-12-04T19:15:00Z',
+          generationAttempts: 1,
+          questions: [],
+          answers: {},
+          grades: [],
+          topicSummaries: {},
+          disputes: [],
+          demo: true,
+        },
+      ]);
+
+      // Put a local secret in dstDb BEFORE import — it must survive import untouched
+      await dstDb.secrets.put({
+        key: 'quiz_api_token',
+        value: 'LOCAL_DEVICE_SECRET_MUST_SURVIVE_IMPORT_999',
+        updatedAt: '2026-12-05T11:00:00Z',
+      });
+
+      const exported = await exportBackupPayload(srcDb);
+      const serialized = JSON.stringify(exported);
+      expect(serialized).not.toContain('SOURCE_SECRET_TOKEN');
+      expect((exported.tables as Record<string, unknown>).secrets).toBeUndefined();
+      expect(exported.tables.quizSessions).toHaveLength(1);
+      expect(exported.tables.quizSessions?.[0].id).toBe('qs-real');
+
+      const validated = validateBackupJson(serialized);
+      expect(validated.ok).toBe(true);
+      if (!validated.ok) return;
+      expect(validated.preview.quizSessionsCount).toBe(1);
+
+      await importBackupPayload(validated.payload, dstDb);
+      expect((await dstDb.quizSessions.get('qs-real'))?.model).toBe('gemini-3.6-flash');
+      expect(await dstDb.quizSessions.get('qs-demo')).toBeUndefined();
+      expect((await dstDb.settings.get('default'))?.aiQuizBlockPaste).toBe(false);
+      // Local device secret is preserved untouched!
+      expect((await dstDb.secrets.get('quiz_api_token'))?.value).toBe(
+        'LOCAL_DEVICE_SECRET_MUST_SURVIVE_IMPORT_999'
+      );
+    } finally {
+      await srcDb.delete();
+      await dstDb.delete();
+    }
+  });
 });

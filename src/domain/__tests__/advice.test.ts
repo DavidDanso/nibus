@@ -127,9 +127,9 @@ function makeGoalDay(
   };
 }
 
-describe('domain/advice — exhaustive content quality across all 30 rules & variants', () => {
+describe('domain/advice — exhaustive content quality across all 34 rules & variants', () => {
   it('has >= 4 genuinely distinct variants per rule with real numbers, concrete nextAction, no emoji, no exclamation marks, and zero banned shaming words', () => {
-    expect(ALL_ADVICE_RULE_IDS).toHaveLength(30);
+    expect(ALL_ADVICE_RULE_IDS).toHaveLength(34);
 
     for (const ruleId of ALL_ADVICE_RULE_IDS) {
       const variants = getAllVariantsForRuleSample(ruleId);
@@ -892,5 +892,155 @@ describe('domain/advice — variant rotation, priority selection, idempotency & 
     expect(mixedWeek.ruleId).toBe('career_week_summary');
     expect(mixedWeek.message).toContain('/5');
     expect(mixedWeek.message).toContain('AWS');
+  });
+
+  it('triggers all 4 AI Quiz (v3) advice rules in priority order', () => {
+    const onTrackGoal: Goal = {
+      ...SAMPLE_GOAL,
+      startDate: '2026-12-01',
+      deadline: '2026-12-20',
+      greensNeeded: 6,
+    };
+    const prior = [
+      makeGoalDay('2026-12-02', 'green', { goalId: onTrackGoal.id }),
+      makeGoalDay('2026-12-03', 'green', { goalId: onTrackGoal.id }),
+    ];
+
+    const v3Base = (overrides: Partial<GoalDay> = {}): GoalDay => ({
+      ...makeGoalDay('2026-12-05', 'red', { goalId: onTrackGoal.id }),
+      scoringVersion: 3,
+      selfGrade: 88,
+      learningGrade: 88,
+      quizPercent: 72,
+      finalScore: 77,
+      score: 77,
+      aiStatus: 'graded',
+      gate: { held: false, reasons: [], triggeringTopics: [] },
+      entries: [
+        {
+          id: 'e1',
+          skillTag: 'AWS',
+          topic: 'VPC Routing',
+          topicKey: 'vpc routing',
+          rating: 4,
+          effectiveRating: 4,
+          downgradeReason: null,
+          countedSharePercent: 90,
+          minutes: 120,
+          qualityMinutes: 108,
+        },
+      ],
+      ...overrides,
+    });
+
+    // 1. career_ai_overconfident (self rating 4/5 + topicPercent < 50)
+    const overconfident = adviceForDay({
+      feature: 'career',
+      day: v3Base({
+        result: 'red',
+        score: 58,
+        finalScore: 58,
+        quizPercent: 42,
+        perTopic: [
+          {
+            topicKey: 'vpc routing',
+            topic: 'VPC Routing',
+            skillTag: 'AWS',
+            minutes: 120,
+            selfRating: 5,
+            countedQuestions: 3,
+            disputedQuestions: 0,
+            scoreSum: 3,
+            maxScore: 9,
+            topicPercent: 33,
+            banked: false,
+            heldByGate: false,
+          },
+        ],
+      }),
+      goal: onTrackGoal,
+      allGoalDays: prior,
+      restTokensPerWeek: 1,
+    });
+    expect(overconfident.ruleId).toBe('career_ai_overconfident');
+
+    // 2. career_ai_topic_weak (self rating <= 3 + topicPercent < 50)
+    const weakTopic = adviceForDay({
+      feature: 'career',
+      day: v3Base({
+        result: 'red',
+        score: 60,
+        finalScore: 60,
+        quizPercent: 44,
+        perTopic: [
+          {
+            topicKey: 'vpc routing',
+            topic: 'VPC Routing',
+            skillTag: 'AWS',
+            minutes: 120,
+            selfRating: 3,
+            countedQuestions: 3,
+            disputedQuestions: 0,
+            scoreSum: 4,
+            maxScore: 9,
+            topicPercent: 44,
+            banked: false,
+            heldByGate: false,
+          },
+        ],
+      }),
+      goal: onTrackGoal,
+      allGoalDays: prior,
+      restTokensPerWeek: 1,
+    });
+    expect(weakTopic.ruleId).toBe('career_ai_topic_weak');
+
+    // 3. career_ai_check_unavailable
+    const unavailable = adviceForDay({
+      feature: 'career',
+      day: v3Base({
+        result: 'red',
+        score: 74,
+        finalScore: 74,
+        quizPercent: null,
+        aiStatus: 'unavailable',
+        aiNote: 'AI check unavailable',
+      }),
+      goal: onTrackGoal,
+      allGoalDays: prior,
+      restTokensPerWeek: 1,
+    });
+    expect(unavailable.ruleId).toBe('career_ai_check_unavailable');
+
+    // 4. career_ai_strong_check (quizPercent >= 85)
+    const strong = adviceForDay({
+      feature: 'career',
+      day: v3Base({
+        result: 'green',
+        score: 91,
+        finalScore: 91,
+        quizPercent: 93,
+        perTopic: [
+          {
+            topicKey: 'vpc routing',
+            topic: 'VPC Routing',
+            skillTag: 'AWS',
+            minutes: 120,
+            selfRating: 4,
+            countedQuestions: 4,
+            disputedQuestions: 0,
+            scoreSum: 11,
+            maxScore: 12,
+            topicPercent: 91,
+            banked: true,
+            heldByGate: false,
+          },
+        ],
+      }),
+      goal: onTrackGoal,
+      allGoalDays: prior,
+      restTokensPerWeek: 1,
+    });
+    expect(strong.ruleId).toBe('career_ai_strong_check');
   });
 });

@@ -386,6 +386,7 @@ export function mapCareerHeatmapStatus(
   }
   if (day.result === 'green') return 'emerald';
   if (day.result === 'red') return 'crimson';
+  if (day.result === 'pendingQuiz') return 'open';
   return 'rest';
 }
 
@@ -416,6 +417,9 @@ export function buildCareerCellAriaLabel(
 ): string {
   const dateLabel = formatDateWithYear(date);
   const status = mapCareerHeatmapStatus(day, options ? { date, ...options } : undefined);
+  if (day?.result === 'pendingQuiz') {
+    return `${dateLabel}, AI check pending`;
+  }
   if (status === 'open') {
     return `${dateLabel}, open`;
   }
@@ -524,7 +528,7 @@ export function computeCareerPeriodSummary(params: {
       ).length
     : datesInPeriod.filter((d) => d <= today && !loggedDates.has(d)).length;
 
-  const scored = periodDays.filter((d) => d.result !== 'rest');
+  const scored = periodDays.filter((d) => d.result === 'green' || d.result === 'red');
   const averageScore =
     scored.length > 0
       ? Math.round(scored.reduce((s, d) => s + d.score, 0) / scored.length)
@@ -592,7 +596,7 @@ export function computeCareerPeriodSummary(params: {
   let totalMinutes = 0;
 
   for (const d of periodDays) {
-    if ((d.scoringVersion ?? 1) === 2 && d.entries && d.entries.length > 0) {
+    if ((d.scoringVersion ?? 1) >= 2 && d.entries && d.entries.length > 0) {
       for (const entry of d.entries) {
         if (entry.minutes <= 0) continue;
         totalMinutes += entry.minutes;
@@ -733,7 +737,7 @@ export function buildCareerDailyScoreChartData(
     return {
       date,
       label: formatShortDate(date),
-      score: day && day.result !== 'rest' ? day.score : null,
+      score: day && (day.result === 'green' || day.result === 'red') ? day.score : null,
       status,
     };
   });

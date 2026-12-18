@@ -44,6 +44,7 @@ export async function loadDemoData(
       db.openQuestions,
       db.reRates,
       db.pipelineLogs,
+      db.quizSessions,
     ],
     async () => {
       const earliestDemoDate = dataset.goalDays[0]?.date;
@@ -81,6 +82,9 @@ export async function loadDemoData(
       if (dataset.pipelineLogs.length > 0) {
         await db.pipelineLogs.bulkPut(dataset.pipelineLogs);
       }
+      if (dataset.quizSessions.length > 0) {
+        await db.quizSessions.bulkPut(dataset.quizSessions);
+      }
     }
   );
 
@@ -116,6 +120,7 @@ export async function removeDemoData(today: string = getLocalToday()): Promise<{
       db.openQuestions,
       db.reRates,
       db.pipelineLogs,
+      db.quizSessions,
     ],
     async () => {
       const demoMoney = await db.moneyDays.filter((d) => d.demo === true).toArray();
@@ -143,6 +148,11 @@ export async function removeDemoData(today: string = getLocalToday()): Promise<{
       const demoPipelines = await db.pipelineLogs.filter((p) => p.demo === true).toArray();
       if (demoPipelines.length > 0) {
         await db.pipelineLogs.bulkDelete(demoPipelines.map((p) => p.id));
+      }
+
+      const demoQuizSessions = await db.quizSessions.filter((s) => s.demo === true).toArray();
+      if (demoQuizSessions.length > 0) {
+        await db.quizSessions.bulkDelete(demoQuizSessions.map((s) => s.id));
       }
 
       const settings = await db.settings.get('default');

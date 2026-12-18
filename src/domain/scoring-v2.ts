@@ -355,7 +355,7 @@ export function computeSkillMastery(
 
   const matchingRatings: Array<{ date: string; effectiveRating: UnderstandingRating }> = [];
   const sortedDays = [...goalDays]
-    .filter((d) => d.scoringVersion === 2 && d.entries && d.entries.length > 0)
+    .filter((d) => (d.scoringVersion ?? 1) >= 2 && d.entries && d.entries.length > 0)
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 
   for (const day of sortedDays) {

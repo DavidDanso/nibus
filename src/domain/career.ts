@@ -43,7 +43,7 @@ export type {
 
 export interface JourneyDayMarker {
   date: string;
-  status: 'green' | 'red' | 'rest' | 'unlogged' | 'open';
+  status: 'green' | 'red' | 'rest' | 'pendingQuiz' | 'unlogged' | 'open';
   score: number | null;
 }
 
@@ -292,10 +292,16 @@ export function computeJourneyProgress(
   const cutoffTime = options?.cutoffTime;
 
   const greensCount = goalDays.filter(
-    (d) => d.result !== 'rest' && d.score >= SCORING_CONFIG.greenThreshold
+    (d) =>
+      d.result !== 'rest' &&
+      d.result !== 'pendingQuiz' &&
+      d.score >= SCORING_CONFIG.greenThreshold
   ).length;
   const redsCount = goalDays.filter(
-    (d) => d.result !== 'rest' && d.score < SCORING_CONFIG.greenThreshold
+    (d) =>
+      d.result !== 'rest' &&
+      d.result !== 'pendingQuiz' &&
+      d.score < SCORING_CONFIG.greenThreshold
   ).length;
   const restCount = goalDays.filter((d) => d.result === 'rest').length;
 
@@ -308,7 +314,8 @@ export function computeJourneyProgress(
     wasGoalCreatedAfterStartDayCutoff(goal, cutoffTime) && !byDate.has(goal.startDate);
   const rawDaysToDeadline = diffDays(today, goal.deadline);
   const daysLeft = Math.max(0, rawDaysToDeadline);
-  const todayLogged = byDate.has(today);
+  const todayEntry = byDate.get(today);
+  const todayLogged = Boolean(todayEntry && todayEntry.result !== 'pendingQuiz');
   const todayOutside = today === goal.startDate && startDayOutside;
   const remainingLoggableDays =
     rawDaysToDeadline >= 0 ? rawDaysToDeadline + (todayLogged || todayOutside ? 0 : 1) : 0;
