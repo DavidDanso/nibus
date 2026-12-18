@@ -256,9 +256,9 @@ Every Career day with study topics uses a closed-book **AI check** inside the sa
                       │ SSM GetParameter (WithDecryption)     │ HTTPS REST (x-goog-api-key header)
                       ▼                                       ▼
           AWS SSM Parameter Store                     Google Gemini API (Paid Tier)
-           • /nimbus/quiz/gemini-api-key               • Primary:  gemini-3.5-flash-lite
-           • /nimbus/quiz/token-hash                   • Fallback: gemini-3.1-flash-lite
-           (Terraform lifecycle ignore_changes)          (verified Dec 2026; auto-fallback on 404/503/timeout)
+           • /nimbus/quiz/gemini-api-key               • Primary:  gemini-3-flash-preview (low thinking)
+           • /nimbus/quiz/token-hash                   • Fallback: gemini-3.5-flash-lite
+           (Terraform lifecycle ignore_changes)          (verified Dec 2026; auto-fallback on 404/429/503/timeout)
 ```
 
 ### Scoring v3 & Question Allocation
@@ -278,7 +278,7 @@ Every Career day with study topics uses a closed-book **AI check** inside the sa
 
 ### Cost Expectations
 - **AWS Lambda (`arm64`, 256 MB), Function URL, DynamoDB on-demand, SSM Standard SecureStrings, CloudWatch Logs (14d):** **\$0.00 / month** for personal daily usage (well within AWS Free Tier limits).
-- **Gemini API (paid tier, `gemini-3.5-flash-lite` / `gemini-3.1-flash-lite`, docs & live catalog verified December 2026):** ~2 small JSON calls per study day (~60 calls/month) costs **a few cents per month**. Setting a low monthly spend alert in Google Cloud Billing is recommended alongside the Lambda's daily call cap.
+- **Gemini API (paid tier, `gemini-3-flash-preview` / `gemini-3.5-flash-lite`, docs & live catalog verified December 2026):** ~2 small JSON calls per study day (~60 calls/month) costs **a few cents per month**. Setting a low monthly spend alert in Google Cloud Billing is recommended alongside the Lambda's daily call cap.
 
 ### Rotating the Device Token & Gemini API Key
 - **Rotate the Gemini API key:**

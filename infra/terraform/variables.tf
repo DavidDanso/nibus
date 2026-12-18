@@ -146,15 +146,15 @@ variable "quiz_dev_origins" {
 }
 
 variable "quiz_gemini_model" {
-  description = "Primary stable Gemini Flash model ID used by the AI Quiz Lambda proxy."
+  description = "Primary Gemini Flash model ID used by the AI Quiz Lambda proxy."
   type        = string
-  default     = "gemini-3.5-flash-lite"
+  default     = "gemini-3-flash-preview"
 }
 
 variable "quiz_gemini_fallback_model" {
-  description = "Fallback Gemini model ID used automatically if the primary model returns 404 or model-unavailable."
+  description = "Fallback Gemini model ID used automatically if the primary model returns 404, 429, 503, or times out."
   type        = string
-  default     = "gemini-3.1-flash-lite"
+  default     = "gemini-3.5-flash-lite"
 }
 
 variable "quiz_daily_generate_limit" {

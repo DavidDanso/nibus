@@ -11,7 +11,7 @@ export class GeminiApiError extends Error {
 }
 
 function isModelUnavailableResponse(status, bodyText) {
-  if (status === 404 || status === 503) return true;
+  if (status === 404 || status === 503 || status === 429) return true;
   if (status === 400) {
     const lower = String(bodyText ?? '').toLowerCase();
     return (
@@ -58,13 +58,23 @@ export async function callGeminiJson({
     const hasNextModel = mIdx < modelsToTry.length - 1;
 
     // Retry once on invalid JSON or non-STOP finish reason
-    const perModelTimeoutMs = hasNextModel ? Math.min(timeoutMs, 20_000) : timeoutMs;
+    const perModelTimeoutMs = hasNextModel ? Math.min(timeoutMs, 15_000) : timeoutMs;
+    const supportsLowThinking =
+      !activeModel.includes('lite') &&
+      (activeModel.startsWith('gemini-3') || activeModel.startsWith('gemini-4'));
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), perModelTimeoutMs);
 
       try {
         const url = `${apiBase.replace(/\/+$/, '')}/${encodeURIComponent(activeModel)}:generateContent`;
+        const generationConfig = {
+          temperature,
+          maxOutputTokens,
+          responseMimeType: 'application/json',
+          responseJsonSchema,
+          ...(supportsLowThinking ? { thinkingConfig: { thinkingLevel: 'LOW' } } : {}),
+        };
         const res = await fetchFn(url, {
           method: 'POST',
           headers: {
@@ -73,12 +83,7 @@ export async function callGeminiJson({
           },
           body: JSON.stringify({
             contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature,
-              maxOutputTokens,
-              responseMimeType: 'application/json',
-              responseJsonSchema,
-            },
+            generationConfig,
           }),
           signal: controller.signal,
         });
