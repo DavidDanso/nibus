@@ -55,10 +55,6 @@ resource "aws_dynamodb_table" "quiz_usage" {
     attribute_name = "ttl"
     enabled        = true
   }
-
-  server_side_encryption {
-    enabled = true
-  }
 }
 
 # trivy:ignore:AVD-AWS-0017 Log group uses AWS-managed encryption to avoid $1/month KMS CMK charges; logs emit only redacted route/status/latency metadata.
@@ -147,7 +143,7 @@ resource "aws_lambda_function" "quiz_proxy" {
   handler                        = "index.handler"
   memory_size                    = 256
   timeout                        = 45
-  reserved_concurrent_executions = 2
+  reserved_concurrent_executions = var.quiz_reserved_concurrency
   filename                       = local.quiz_lambda_zip_path
   source_code_hash               = filebase64sha256(local.quiz_lambda_zip_path)
 

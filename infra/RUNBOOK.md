@@ -1,6 +1,6 @@
-# Nimbus AWS Deployment Runbook
+# Nimbus AWS Deployment & AI Quiz Runbook
 
-Follow these steps **in order** from your local machine. Terraform was validated statically, **nothing has been applied to AWS**, and **nothing has been pushed to GitHub**.
+Operational runbook for deploying Nimbus static hosting and managing the AI Quiz Gemini Lambda proxy on AWS (`eu-west-1`).
 
 ---
 
@@ -110,20 +110,50 @@ git remote -v
 
 ## Step 5 — Set GitHub Actions Repository Variables
 
-Verify `gh` is logged in, then paste and run the four `gh variable set` commands printed by `terraform output -raw gh_set_variables_commands`:
+Verify `gh` is logged in, then run the five `gh variable set` commands printed by `terraform output -raw gh_set_variables_commands`:
 
 ```bash
 gh auth status
 
-# Paste the exact four commands from `terraform output -raw gh_set_variables_commands`:
+# Paste the exact five commands from `terraform output -raw gh_set_variables_commands`:
 gh variable set AWS_ROLE_ARN --repo "DavidDanso/nimbus" --body "<deploy_role_arn>"
 gh variable set AWS_REGION   --repo "DavidDanso/nimbus" --body "<aws_region>"
 gh variable set S3_BUCKET    --repo "DavidDanso/nimbus" --body "<bucket_name>"
 gh variable set SITE_URL     --repo "DavidDanso/nimbus" --body "<site_url>"
+gh variable set QUIZ_API_URL --repo "DavidDanso/nimbus" --body "<quiz_api_url>"
 
-# Verify all four variables are stored
+# Verify all five variables are stored
 gh variable list --repo "DavidDanso/nimbus"
 ```
+
+---
+
+## Step 5b — Configure AI Quiz Secrets & Connect Devices
+
+Never place the Gemini API key or device token in git or `terraform.tfvars`.
+
+1. **Store or rotate the Gemini API key in AWS SSM** (hidden prompt, runs live selftest automatically):
+   ```bash
+   node scripts/set-gemini-key.mjs
+   ```
+2. **Generate or rotate the device Bearer token** (stores only SHA-256 hash in SSM, writes raw token to gitignored `.quiz-token` mode `600`, copies to macOS clipboard for `90s`, prints QR code):
+   ```bash
+   node scripts/quiz-token.mjs rotate
+   ```
+3. **Connect your phone:**
+   - **Installed iPhone Home Screen app (recommended):** Open the installed Nimbus app → **Settings → AI quiz → Paste token** (paste from Universal Clipboard) → tap **Connect** → tap **Test connection**. *(Required because standalone iOS Home Screen apps have isolated IndexedDB storage separate from Safari.)*
+   - **Safari / desktop browser:** Scan the printed QR code (`https://<site>/#connect=<token>`). Nimbus saves the token in `db.secrets`, strips `#connect=` from the URL immediately, and verifies `/v1/health`.
+4. **Run live end-to-end verification:**
+   ```bash
+   # Unauthenticated 401 + CORS preflight + authenticated /v1/health + tiny live generation & grading round
+   node scripts/verify-quiz.mjs --selftest
+   ```
+   *(CI runs `node scripts/verify-quiz.mjs` without `.quiz-token`, verifying only unauthenticated `401` and CORS preflight.)*
+5. **Inspect redacted Lambda logs or daily DynamoDB usage counters (if troubleshooting):**
+   ```bash
+   aws logs tail /aws/lambda/nimbus-quiz-proxy --since 30m --region eu-west-1
+   aws dynamodb scan --table-name nimbus-quiz-usage --region eu-west-1
+   ```
 
 ---
 

@@ -99,8 +99,8 @@ function buildHandler(overrides = {}) {
     secretProvider,
     usageStore,
     allowedOrigins: [ALLOWED_ORIGIN],
-    geminiModel: 'gemini-3.6-flash',
-    geminiFallbackModel: 'gemini-3.5-flash-lite',
+    geminiModel: 'gemini-3.5-flash-lite',
+    geminiFallbackModel: 'gemini-3.1-flash-lite',
     dailyGenerateLimit: 8,
     dailyGradeLimit: 10,
     geminiApiBase: STUB_BASE_URL,
@@ -334,7 +334,7 @@ describe('infra/lambda/quiz — auth, limits, validation, similarity repair, fal
     const hitUrls = [];
     stubBehavior = (_req, res, info) => {
       hitUrls.push(info.url);
-      if (info.url.includes('gemini-3.6-flash')) {
+      if (info.url.includes('gemini-3.5-flash-lite')) {
         res.writeHead(404, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ error: { message: 'Model not found' } }));
         return;
@@ -384,7 +384,7 @@ describe('infra/lambda/quiz — auth, limits, validation, similarity repair, fal
 
     assert.equal(res.statusCode, 200);
     const body = JSON.parse(res.body);
-    assert.equal(body.model, 'gemini-3.5-flash-lite');
+    assert.equal(body.model, 'gemini-3.1-flash-lite');
     assert.equal(hitUrls.length, 2);
   });
 

@@ -3,7 +3,7 @@
 Nimbus is a local-first, desktop-first web application combining two focused daily systems:
 
 1. **Money Tracker** — Log expenses and income in ~5 seconds during the day, reconcile with an evening Wallet Check (cash + mobile money), separate Savings from loss, detect repeated small spending leaks, and review clear profit/loss across Day, Week, Month, and Year views.
-2. **Career Goal Tracker (Understanding Log v2)** — Set a target role (e.g., Cloud Engineer), deadline, and core skill tags. Log each studied topic via blind Step Cards and rate true understanding on a `1–5` dial (`75+` = emerald day, `<75` or gate-held at `74` = crimson day), with Open Questions, 3-day and 10-day recall checks, separate Weekly Job-Hunt Targets, a segmented Journey Bar, rest tokens, pace projections, and calm, data-backed Coach Notes.
+2. **Career Goal Tracker (Understanding Log v2 + AI Quiz v3)** — Set a target role (e.g., Cloud Engineer), deadline, and core skill tags. Log each studied topic via blind Step Cards, rate true understanding on a `1–5` dial, and complete a closed-book **AI check** (powered by Gemini via a private AWS Lambda proxy) blending `35%` self-grade + `65%` quiz score (`75+` = emerald day, `<75` or gate-held at `74` = crimson day), with Open Questions, 3-day and 10-day recall checks, separate Weekly Job-Hunt Targets, a segmented Journey Bar, rest tokens, pace projections, and calm, data-backed Coach Notes.
 
 ---
 
@@ -230,9 +230,91 @@ Key bundled & UI dependencies:
 
 ---
 
+## AI Quiz (Scoring v3)
+
+Every Career day with study topics uses a closed-book **AI check** inside the same Understanding Log dialog (steps 1–4 remain unchanged; wrap-up advances to `"Continue to AI check"`). Rest days and empty days have no quiz.
+
+### Architecture
+
+```text
+  Nimbus PWA (CloudFront HTTPS origin)
+    ├─ IndexedDB: goalDays (v3 fields), quizSessions, secrets (device token, never exported)
+    ├─ Service Worker: NetworkOnly for quiz API origin (never cached or intercepted)
+    └─ fetch() with Authorization: Bearer <token>, cache: no-store, referrerPolicy: no-referrer
+              │
+              │  HTTPS + Function URL CORS (strictly locked to CloudFront site origin)
+              ▼
+  ┌────────────────────────────────────────────────────────────────────────────┐
+  │ AWS Lambda Function URL  (nimbus-quiz-proxy, Node.js 24, arm64, 256 MB)    │
+  │  ├─ Constant-time SHA-256 token check against SSM SecureString (60s cache) │
+  │  ├─ 24 KB body cap, control-char guard, strict JSON schema validation      │
+  │  ├─ DynamoDB atomic UTC daily caps (8 generate / 10 grade per day + TTL)   │
+  │  ├─ Jaccard stem-similarity duplicate filter + up to 2 repair rounds       │
+  │  ├─ Empty / "I don't know" answers scored 0 locally (skips Gemini if all)  │
+  │  └─ Strict redacted logs (route, status, latency, counts, requestId only)  │
+  └───────────────────┬───────────────────────────────────────┬────────────────┘
+                      │ SSM GetParameter (WithDecryption)     │ HTTPS REST (x-goog-api-key header)
+                      ▼                                       ▼
+          AWS SSM Parameter Store                     Google Gemini API (Paid Tier)
+           • /nimbus/quiz/gemini-api-key               • Primary:  gemini-3.5-flash-lite
+           • /nimbus/quiz/token-hash                   • Fallback: gemini-3.1-flash-lite
+           (Terraform lifecycle ignore_changes)          (verified Dec 2026; auto-fallback on 404/503/timeout)
+```
+
+### Scoring v3 & Question Allocation
+- **Question allocation (`src/domain/quiz/allocate.ts`):** Entries with the same normalized `topicKey` are merged by minutes: `<45m = 3`, `45–89m = 4`, `90+m = 5`, capped at **`8` questions/day** across at most **`4` topics** (priority: open-question/focus topics → lowest self-rating → most minutes; minimum `2` per quizzed topic; unquizzed topics cap at effective rating `3`).
+- **Blend formula (`src/domain/quiz/scoring-v3.ts`, integer floor math):**
+  - `L` = existing v2 self-based `learningGrade`
+  - `Q = floor(100 × sum(non-disputed question scores) / (3 × counted questions))`
+  - `finalScore = floor((35 × L + 65 × Q) / 100)` (`75+` = emerald, `<75` = crimson)
+- **Gates, Banked topics & Disputes:** Existing v2 gates still apply, plus any quizzed topic with `>= 2` counted questions scoring `< 50%` holds the day at `74`. Fewer than `3` counted questions overall falls back to `unavailable` (capped at `74`). Topics are **Banked** (and scheduled for 3/10-day re-rates) at `>= 70%` topic quiz percent. You can dispute up to `2` questions per day (excluded immediately and score recomputed). Questions scored `0` or `1` (or `"I don't know"`) create/update an Open Question. Older v1 and v2 days are never recomputed.
+- **Closed-book paste guard:** Paste, drop, and cut-and-paste into answer boxes are blocked by default (`aiQuizBlockPaste: true`, toggleable in **Settings → AI quiz**); typing and dictation always work.
+
+### Security Model
+- **Zero secrets in repo or Terraform state:** Terraform provisions `/nimbus/quiz/gemini-api-key` and `/nimbus/quiz/token-hash` as `SecureString` parameters with placeholder values and `lifecycle { ignore_changes = [value] }`. Real values are written solely via AWS CLI scripts.
+- **Hashed device token:** `scripts/quiz-token.mjs rotate` generates a random 32-byte base64url token, stores only its SHA-256 hex digest in SSM, and writes the raw token to gitignored `.quiz-token` (`chmod 600`). Lambda verifies incoming Bearer tokens with `crypto.timingSafeEqual` and caches SSM parameters for `60s`.
+- **Origin & CSP lockdown:** CORS is configured **only** on the Lambda Function URL (allowed origins = the CloudFront site origin plus optional local dev origins) and Lambda additionally rejects any request with a disallowed `Origin` header (`403`). CloudFront's CSP (`infra/terraform/headers/csp.txt`) expands `__QUIZ_ORIGIN__` strictly to that exact Function URL origin inside `connect-src`.
+- **Daily caps & log redaction:** DynamoDB enforces atomic per-UTC-day counters (`8` generation calls, `10` grading calls) with automatic TTL expiry. CloudWatch logs retain 14 days and **never** emit prompts, answers, tokens, or API keys.
+
+### Cost Expectations
+- **AWS Lambda (`arm64`, 256 MB), Function URL, DynamoDB on-demand, SSM Standard SecureStrings, CloudWatch Logs (14d):** **\$0.00 / month** for personal daily usage (well within AWS Free Tier limits).
+- **Gemini API (paid tier, `gemini-3.5-flash-lite` / `gemini-3.1-flash-lite`, docs & live catalog verified December 2026):** ~2 small JSON calls per study day (~60 calls/month) costs **a few cents per month**. Setting a low monthly spend alert in Google Cloud Billing is recommended alongside the Lambda's daily call cap.
+
+### Rotating the Device Token & Gemini API Key
+- **Rotate the Gemini API key:**
+  ```bash
+  node scripts/set-gemini-key.mjs
+  ```
+  Reads `GEMINI_API_KEY` from the environment or a hidden terminal prompt, updates `/nimbus/quiz/gemini-api-key` in SSM without printing it, and runs `scripts/verify-quiz.mjs --selftest`. Takes effect within `60s`.
+- **Rotate the device token & connect devices:**
+  ```bash
+  node scripts/quiz-token.mjs rotate
+  ```
+  Writes the new SHA-256 hash to SSM, updates gitignored `.quiz-token` (`mode 600`), copies the raw token to the macOS clipboard (auto-cleared after `90s`), and prints a terminal QR code for `https://<site>/#connect=<token>`.
+  - **Installed iPhone Home Screen app:** iOS standalone PWAs have separate IndexedDB storage from Safari. Open the installed Nimbus app → **Settings → AI quiz → Paste token** (using Universal Clipboard from your Mac).
+  - **Safari / desktop browser:** Scan the QR code (Nimbus reads `#connect=<token>` once on startup, validates it, saves it in `db.secrets`, strips the URL hash immediately with `history.replaceState`, verifies `/v1/health`, and shows `"AI quiz connected"`).
+
+### Privacy
+- **What leaves your device:** Only when you run an AI quiz do your studied topic names, skill tags, minutes, `"what is unclear"` line, recent question stems, and quiz answers travel over HTTPS through your private AWS Lambda proxy to the **Google Gemini API (paid tier)**.
+- **What stays local:** All Money data, wallets, budgets, history, and your device token (`db.secrets`) stay strictly inside your browser's IndexedDB. **Nothing is stored server-side** in AWS except anonymous UTC daily integer call counters (`generateCount`, `gradeCount`) in DynamoDB. `db.secrets` is excluded from JSON backup exports and never overwritten on import.
+
+### Pending Days & Midnight Fallback
+- Pressing `"Continue to AI check"` seals the self-assessment immediately and saves the day as `pendingQuiz` (neither green nor red, grade hidden) with a deadline at the **next local midnight after the quiz started**.
+- If you tap `"Do this later"`, go offline, or hit an error, a **Resume AI check** card stays visible on Dashboard and Career until that deadline (with manual retry and automatic retry on offline → online transition).
+- Once local midnight passes (or on next app open for an earlier day), the idempotent pure finalizer (`src/domain/quiz/finalize-pending.ts`) converts expired `pendingQuiz` days to a final day scored at `min(v2Grade, 74)` with `aiStatus: 'unavailable'` (`"AI check unavailable"`) or `'incomplete'` (`"AI check not completed"`).
+
+### Troubleshooting
+- **"AI quiz not connected" warning on wrap-up:** Open **Settings → AI quiz**, paste your token (from `node scripts/quiz-token.mjs rotate`), and press **Test connection**.
+- **`401 Unauthorized`:** Your device holds an older token than SSM `/nimbus/quiz/token-hash`. Run `node scripts/quiz-token.mjs rotate` and reconnect the device (wait up to `60s` for the Lambda SSM cache to refresh if just rotated).
+- **`429 Daily limit reached`:** You hit today's UTC call cap (`8` generate / `10` grade). The counter resets automatically at `00:00 UTC` (visible under **Settings → AI quiz**).
+- **`502` or `504` temporary failure:** The client retries once with jitter; if Gemini still fails, tap **Retry** (reuses the 3-attempt daily budget) or **Do this later**. Run `node scripts/verify-quiz.mjs --selftest` locally to inspect live health without exposing secrets.
+- **Installed iPhone app doesn't pick up QR scan:** Scanning opens Safari, which has separate storage from the Home Screen app. Paste the token directly into **Settings → AI quiz → Paste token** inside the installed app.
+
+---
+
 ## Data and Privacy
 
-All data in Nimbus stays strictly inside **this browser's IndexedDB for this exact origin** (for example, `http://localhost:5173` and a deployed HTTPS domain are completely separate storage buckets). Nothing is transmitted to any server, there is no backend, no analytics, and no user account. Because data is stored locally per browser and origin, moving to another URL, browser, or device requires exporting a JSON backup and importing it at the new destination. To keep historical totals consistent without exchange-rate conversion, your **initial currency choice is locked for 60 days** after onboarding (and for 30 days after any subsequent change).
+All Money data, Career history, and device secrets (`db.secrets`) stay strictly inside **this browser's IndexedDB for this exact origin** (for example, `http://localhost:5173` and a deployed HTTPS domain are completely separate storage buckets). There are no user accounts, no analytics, and no database storing your personal records on any server. The only optional network calls Nimbus makes are to your own AWS Lambda AI Quiz proxy when you run a daily Career AI check (see **AI Quiz → Privacy** above). Because data is stored locally per browser and origin, moving to another URL, browser, or device requires exporting a JSON backup and importing it at the new destination. To keep historical totals consistent without exchange-rate conversion, your **initial currency choice is locked for 60 days** after onboarding (and for 30 days after any subsequent change).
 
 ---
 

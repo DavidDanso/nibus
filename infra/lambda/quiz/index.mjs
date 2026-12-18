@@ -42,8 +42,8 @@ export const handler = createQuizHandler({
   secretProvider,
   usageStore,
   allowedOrigins,
-  geminiModel: process.env.GEMINI_MODEL || 'gemini-3.6-flash',
-  geminiFallbackModel: process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite',
+  geminiModel: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
+  geminiFallbackModel: process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.1-flash-lite',
   dailyGenerateLimit: Number(process.env.DAILY_GENERATE_LIMIT || 8),
   dailyGradeLimit: Number(process.env.DAILY_GRADE_LIMIT || 10),
 });

@@ -760,7 +760,7 @@ export function generateDemoDataset(params: {
           deadlineAt: futureDeadline,
           updatedAt: `${date}T19:32:00.000Z`,
           generationAttempts: 1,
-          model: 'gemini-3.6-flash',
+          model: 'gemini-3.5-flash-lite',
           promptVersion: APP_CONFIG.aiQuiz.promptVersion,
           questions: demoQuestions,
           answers: {
@@ -786,7 +786,7 @@ export function generateDemoDataset(params: {
         careerDay.quizSessionId = sessionId;
         careerDay.pendingDeadlineAt = futureDeadline;
         careerDay.weights = { ...APP_CONFIG.aiQuiz.weights };
-        careerDay.model = 'gemini-3.6-flash';
+        careerDay.model = 'gemini-3.5-flash-lite';
         careerDay.promptVersion = APP_CONFIG.aiQuiz.promptVersion;
       } else if (dayIndex === 37) {
         // Unavailable AI check fallback example (capped at 74)
@@ -887,7 +887,7 @@ export function generateDemoDataset(params: {
             [topicKey]: `Demonstrated solid operational command of ${topicName} across failure and tradeoff scenarios.`,
           },
           overallNote,
-          model: 'gemini-3.6-flash',
+          model: 'gemini-3.5-flash-lite',
           promptVersion: APP_CONFIG.aiQuiz.promptVersion,
         });
 
@@ -902,7 +902,7 @@ export function generateDemoDataset(params: {
           submittedAt: `${date}T20:08:00.000Z`,
           gradedAt: `${date}T20:10:00.000Z`,
           generationAttempts: 1,
-          model: 'gemini-3.6-flash',
+          model: 'gemini-3.5-flash-lite',
           promptVersion: APP_CONFIG.aiQuiz.promptVersion,
           questions: demoQuestions,
           answers: Object.fromEntries(
@@ -936,7 +936,7 @@ export function generateDemoDataset(params: {
         careerDay.aiStatus = 'graded';
         careerDay.aiNote = overallNote;
         careerDay.weights = v3Eval.weights;
-        careerDay.model = 'gemini-3.6-flash';
+        careerDay.model = 'gemini-3.5-flash-lite';
         careerDay.promptVersion = APP_CONFIG.aiQuiz.promptVersion;
         careerDay.quizSessionId = sessionId;
         careerDay.advice = adviceForDay(

@@ -11,8 +11,8 @@ export class GeminiApiError extends Error {
 }
 
 function isModelUnavailableResponse(status, bodyText) {
-  if (status === 404) return true;
-  if (status === 400 || status === 503) {
+  if (status === 404 || status === 503) return true;
+  if (status === 400) {
     const lower = String(bodyText ?? '').toLowerCase();
     return (
       lower.includes('model') &&
@@ -58,9 +58,10 @@ export async function callGeminiJson({
     const hasNextModel = mIdx < modelsToTry.length - 1;
 
     // Retry once on invalid JSON or non-STOP finish reason
+    const perModelTimeoutMs = hasNextModel ? Math.min(timeoutMs, 20_000) : timeoutMs;
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      const timer = setTimeout(() => controller.abort(), perModelTimeoutMs);
 
       try {
         const url = `${apiBase.replace(/\/+$/, '')}/${encodeURIComponent(activeModel)}:generateContent`;
@@ -165,6 +166,14 @@ export async function callGeminiJson({
         return { data: parsed, model: activeModel };
       } catch (err) {
         if (err && err.name === 'AbortError') {
+          if (hasNextModel) {
+            lastError = new GeminiApiError(`Model ${activeModel} timed out.`, {
+              statusCode: 504,
+              code: 'UPSTREAM_TIMEOUT',
+              retryable: true,
+            });
+            break; // switch to fallbackModel
+          }
           throw new GeminiApiError('Gemini request timed out.', {
             statusCode: 504,
             code: 'UPSTREAM_TIMEOUT',

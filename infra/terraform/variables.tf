@@ -142,13 +142,13 @@ variable "quiz_dev_origins" {
 variable "quiz_gemini_model" {
   description = "Primary stable Gemini Flash model ID used by the AI Quiz Lambda proxy."
   type        = string
-  default     = "gemini-3.6-flash"
+  default     = "gemini-3.5-flash-lite"
 }
 
 variable "quiz_gemini_fallback_model" {
   description = "Fallback Gemini model ID used automatically if the primary model returns 404 or model-unavailable."
   type        = string
-  default     = "gemini-3.5-flash-lite"
+  default     = "gemini-3.1-flash-lite"
 }
 
 variable "quiz_daily_generate_limit" {
@@ -170,5 +170,16 @@ variable "quiz_daily_grade_limit" {
   validation {
     condition     = var.quiz_daily_grade_limit >= 1 && var.quiz_daily_grade_limit <= 50
     error_message = "quiz_daily_grade_limit must be between 1 and 50."
+  }
+}
+
+variable "quiz_reserved_concurrency" {
+  description = "Reserved concurrent executions for the AI Quiz Lambda proxy (default 2; set to -1 on newer AWS accounts whose regional quota is 10)."
+  type        = number
+  default     = 2
+
+  validation {
+    condition     = var.quiz_reserved_concurrency == -1 || (var.quiz_reserved_concurrency >= 1 && var.quiz_reserved_concurrency <= 20)
+    error_message = "quiz_reserved_concurrency must be -1 (unreserved) or between 1 and 20."
   }
 }

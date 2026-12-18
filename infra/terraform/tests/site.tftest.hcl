@@ -5,9 +5,12 @@ mock_provider "aws" {
 }
 
 variables {
-  site_bucket_name = "nimbus-site-test-eu-west-1"
-  budget_email     = "alerts@example.com"
-  quiz_site_origin = "https://d111111abcdef8.cloudfront.net"
+  site_bucket_name           = "nimbus-site-test-eu-west-1"
+  budget_email               = "alerts@example.com"
+  create_oidc_provider       = true
+  existing_oidc_provider_arn = null
+  quiz_site_origin           = "https://d111111abcdef8.cloudfront.net"
+  quiz_reserved_concurrency  = 2
 }
 
 run "default_plan_security_and_architecture" {

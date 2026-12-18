@@ -7,7 +7,7 @@ import { SCORING_CONFIG } from '../domain/scoring';
  */
 export const APP_CONFIG = {
   /** App & backup metadata. */
-  appVersion: '1.6.0',
+  appVersion: '1.7.0',
   backupSchemaVersion: 4,
 
   /** Scale factor for integer minor-unit money arithmetic (cents / pesewas / kobo). */
