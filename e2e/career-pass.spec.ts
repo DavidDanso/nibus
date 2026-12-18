@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { fillAndSaveUnderstandingLog } from './helpers/career-v2';
+import { installMockQuizApi } from './helpers/quiz-mock';
 
 interface Telemetry {
   consoleErrors: string[];
@@ -81,6 +82,7 @@ test.describe('Career Feature Pass — cutoff timer, unlogged UI & verdict momen
     await page.setViewportSize({ width: 1280, height: 860 });
 
     await completeOnboarding(page);
+    await installMockQuizApi(page, { seedToken: true });
 
     // At 20:59, Dashboard shows today as Open
     await expect(page.getByTestId('today-career-status')).toHaveAttribute('data-status', 'open');
@@ -173,6 +175,7 @@ test.describe('Career Feature Pass — cutoff timer, unlogged UI & verdict momen
     await page.clock.install({ time: new Date(2026, 11, 1, 14, 0, 0) });
     await page.setViewportSize({ width: 1280, height: 860 });
     await completeOnboarding(page);
+    const mock = await installMockQuizApi(page, { seedToken: true });
 
     await page.clock.setSystemTime(new Date(2026, 11, 5, 14, 0, 0));
     await page.reload();
@@ -223,6 +226,7 @@ test.describe('Career Feature Pass — cutoff timer, unlogged UI & verdict momen
     await expect(page.getByRole('button', { name: /Log this day/i })).toHaveCount(0);
 
     // Advance to the next day (Dec 6) and save a RED (<75) day for today
+    mock.setScoreRule(() => 1);
     await page.clock.setSystemTime(new Date(2026, 11, 6, 14, 0, 0));
     await page.goto('/career');
     await expect(page.getByTestId('career-unlogged-state')).toBeVisible();
@@ -322,6 +326,7 @@ test.describe('Career Feature Pass — cutoff timer, unlogged UI & verdict momen
     await page.setViewportSize({ width: 1280, height: 820 });
     await page.emulateMedia({ colorScheme: 'dark' });
     await completeOnboarding(page);
+    await installMockQuizApi(page, { seedToken: true });
 
     // Log Dec 1 as green so visual shows 1 green + 3 missed red (just like user's setup!)
     await page.keyboard.press('l');

@@ -19,12 +19,19 @@ import { StatusChip } from '../components/ui/StatusChip';
 import { CoachNoteCard } from '../components/advice/CoachNoteCard';
 import { JourneyBar } from '../components/career/JourneyBar';
 import { LearningPanel } from '../components/career/LearningPanel';
+import { PendingQuizCard } from '../components/career/PendingQuizCard';
 import { ScoreRevealMeter } from '../components/career/ScoreRevealMeter';
 import { SealedRevisionModal } from '../components/career/SealedRevisionModal';
 import { WeeklyJobHuntCard } from '../components/career/WeeklyJobHuntCard';
 import { GoalAtRiskCard } from '../components/career/GoalAtRiskCard';
 import { GoalCompleteModal } from '../components/career/GoalCompleteModal';
+import { isQuizApiConfigured } from '../api/quiz-client';
 import { db } from '../db/database';
+import {
+  QUIZ_TOKEN_SECRET_KEY,
+  disputeQuizQuestion,
+  quizSessionIdForDate,
+} from '../db/quiz-actions';
 import { APP_CONFIG } from '../config/app-config';
 import {
   CUTOFF_COPY,
@@ -82,6 +89,8 @@ export function CareerPage({
       allReRates,
       allPipelineLogs,
       careerPeriodAdvices,
+      allQuizSessions,
+      quizTokenSecret,
     ] = await Promise.all([
       db.settings.get('default'),
       db.goals.toArray(),
@@ -90,6 +99,8 @@ export function CareerPage({
       db.reRates.toArray(),
       db.pipelineLogs.toArray(),
       db.periodAdvice.where('feature').equals('career').toArray(),
+      db.quizSessions.toArray(),
+      db.secrets.get(QUIZ_TOKEN_SECRET_KEY),
     ]);
     return {
       settings,
@@ -99,6 +110,8 @@ export function CareerPage({
       allReRates,
       allPipelineLogs,
       careerPeriodAdvices,
+      allQuizSessions,
+      quizTokenSecret,
     };
   }, []);
 
@@ -109,6 +122,8 @@ export function CareerPage({
   const allReRates = careerData?.allReRates;
   const allPipelineLogs = careerData?.allPipelineLogs;
   const careerPeriodAdvices = careerData?.careerPeriodAdvices;
+  const allQuizSessions = careerData?.allQuizSessions;
+  const isQuizConnected = Boolean(careerData?.quizTokenSecret?.value?.trim()) && isQuizApiConfigured();
   const [periodTab, setPeriodTab] = useState<'week' | 'month' | 'year'>('week');
   const [sealedRevisionOpen, setSealedRevisionOpen] = useState(false);
 
@@ -159,6 +174,32 @@ export function CareerPage({
     [allGoalDays, today, currentGoal?.id]
   );
 
+  const selectedQuizSession = useMemo(
+    () =>
+      (allQuizSessions ?? []).find(
+        (s) => s.id === quizSessionIdForDate(selectedDate) || s.date === selectedDate
+      ) ?? null,
+    [allQuizSessions, selectedDate]
+  );
+
+  const activePendingDay = useMemo(
+    () =>
+      (allGoalDays ?? []).find(
+        (d) => d.goalId === currentGoal?.id && d.result === 'pendingQuiz' && !d.demo
+      ) ?? null,
+    [allGoalDays, currentGoal?.id]
+  );
+
+  const activePendingSession = useMemo(
+    () =>
+      activePendingDay
+        ? (allQuizSessions ?? []).find(
+            (s) => s.id === quizSessionIdForDate(activePendingDay.date) || s.date === activePendingDay.date
+          ) ?? null
+        : null,
+    [allQuizSessions, activePendingDay]
+  );
+
   const yesterdayTask = useMemo(
     () => getYesterdayCommittedTask(allGoalDays ?? [], selectedDate),
     [allGoalDays, selectedDate]
@@ -169,13 +210,13 @@ export function CareerPage({
       return { avgScore: 0, totalDaysLogged: 0, totalHours: 0 };
     }
     const forGoal = allGoalDays.filter((d) => d.goalId === currentGoal.id);
-    const scored = forGoal.filter((d) => d.result !== 'rest');
+    const scored = forGoal.filter((d) => d.result !== 'rest' && d.result !== 'pendingQuiz');
     const avgScore =
       scored.length === 0
         ? 0
         : Math.round(scored.reduce((sum, d) => sum + d.score, 0) / scored.length);
     const totalMinutes = forGoal.reduce((sum, d) => {
-      if ((d.scoringVersion ?? 1) === 2 && d.entries) {
+      if ((d.scoringVersion ?? 1) >= 2 && d.entries) {
         return sum + d.entries.reduce((m, e) => m + e.minutes, 0);
       }
       return sum + d.activities.reduce((m, a) => m + a.minutes, 0);
@@ -194,6 +235,7 @@ export function CareerPage({
         (d) =>
           d.goalId === currentGoal.id &&
           d.result !== 'rest' &&
+          d.result !== 'pendingQuiz' &&
           d.date < selectedDate
       )
       .sort((a, b) => (a.date < b.date ? 1 : -1));
@@ -243,6 +285,26 @@ export function CareerPage({
     ];
     await db.goalDays.update(selectedDay.date, { focusTopics: updatedFocus });
     onToast(`Pinned "${topic}" as a focus topic for tomorrow.`);
+  };
+
+  const handleDisputeQuestion = async (questionId: string) => {
+    if (!selectedDay || !selectedQuizSession || !currentGoal) return;
+    try {
+      const res = await disputeQuizQuestion({
+        date: selectedDay.date,
+        sessionId: selectedQuizSession.id,
+        questionId,
+        goal: currentGoal,
+      });
+      if (res.justCompletedGoal) {
+        onOpenCompletionModal();
+      }
+      onToast(
+        `Question excluded. Updated score: ${res.goalDay.score}/100.`
+      );
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Could not dispute question.');
+    }
   };
 
   if (!currentGoal || !progress) {
@@ -332,16 +394,24 @@ export function CareerPage({
             </button>
           ) : selectedDay ? (
             <div className="flex flex-wrap items-center gap-2">
-              <StatusChip variant="neutral" data-testid="career-day-locked" className="py-1.5 px-3">
-                <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                {(selectedDay.scoringVersion ?? 1) === 2 && selectedDay.sealed
-                  ? 'Sealed after save'
-                  : selectedDate === today
-                    ? 'Today closed & locked'
-                    : 'Day closed & locked'}
-              </StatusChip>
-              {(selectedDay.scoringVersion ?? 1) === 2 &&
+              {selectedDay.result === 'pendingQuiz' ? (
+                <StatusChip variant="amber" data-testid="career-day-pending" className="py-1.5 px-3">
+                  <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                  AI check pending
+                </StatusChip>
+              ) : (
+                <StatusChip variant="neutral" data-testid="career-day-locked" className="py-1.5 px-3">
+                  <Lock className="h-3.5 w-3.5" aria-hidden="true" />
+                  {(selectedDay.scoringVersion ?? 1) >= 2 && selectedDay.sealed
+                    ? 'Sealed after save'
+                    : selectedDate === today
+                      ? 'Today closed & locked'
+                      : 'Day closed & locked'}
+                </StatusChip>
+              )}
+              {(selectedDay.scoringVersion ?? 1) >= 2 &&
                 selectedDay.result !== 'rest' &&
+                selectedDay.result !== 'pendingQuiz' &&
                 (selectedDay.entries?.length ?? 0) > 0 &&
                 canEditCareerDate(selectedDay.date, today) && (
                   <button
@@ -473,31 +543,59 @@ export function CareerPage({
         </div>
       </div>
 
+      {/* Resume AI Check card when a pending day exists on another date */}
+      {activePendingDay && activePendingDay.date !== selectedDate && (
+        <PendingQuizCard
+          day={activePendingDay}
+          session={activePendingSession}
+          connected={isQuizConnected}
+          onResume={() => {
+            setSelectedDate(activePendingDay.date);
+            onOpenLog(activePendingDay.date);
+          }}
+        />
+      )}
+
       {/* Selected Day Result & Breakdown */}
       {selectedDay ? (
         <div className="space-y-5">
-          <ScoreRevealMeter
-            key={`${selectedDay.date}-${lastSavedDay?.timestamp ?? 'static'}`}
-            day={selectedDay}
-            animate={shouldAnimateReveal}
-            previousDayScore={previousDayScore}
-            openQuestions={goalOpenQuestions}
-            onPinFocusTopic={handlePinFocusTopic}
-            xpAwarded={
-              lastSavedDay && lastSavedDay.date === selectedDay.date
-                ? lastSavedDay.xpAwarded
-                : selectedDay.result === 'green'
-                  ? APP_CONFIG.progression.xpAwards.careerDayLogged +
-                    APP_CONFIG.progression.xpAwards.careerGreenBonus
-                  : APP_CONFIG.progression.xpAwards.careerDayLogged
-            }
-          />
+          {selectedDay.result === 'pendingQuiz' ? (
+            <PendingQuizCard
+              day={selectedDay}
+              session={selectedQuizSession}
+              connected={isQuizConnected}
+              onResume={() => onOpenLog(selectedDay.date)}
+            />
+          ) : (
+            <ScoreRevealMeter
+              key={`${selectedDay.date}-${lastSavedDay?.timestamp ?? 'static'}`}
+              day={selectedDay}
+              animate={shouldAnimateReveal}
+              previousDayScore={previousDayScore}
+              openQuestions={goalOpenQuestions}
+              quizSession={selectedQuizSession}
+              onPinFocusTopic={handlePinFocusTopic}
+              onDisputeQuestion={
+                selectedDay.scoringVersion === 3 && selectedQuizSession
+                  ? handleDisputeQuestion
+                  : undefined
+              }
+              xpAwarded={
+                lastSavedDay && lastSavedDay.date === selectedDay.date
+                  ? lastSavedDay.xpAwarded
+                  : selectedDay.result === 'green'
+                    ? APP_CONFIG.progression.xpAwards.careerDayLogged +
+                      APP_CONFIG.progression.xpAwards.careerGreenBonus
+                    : APP_CONFIG.progression.xpAwards.careerDayLogged
+              }
+            />
+          )}
 
-          {selectedDay.advice && (
+          {selectedDay.advice && selectedDay.result !== 'pendingQuiz' && (
             <CoachNoteCard note={selectedDay.advice} label="Day coach note" />
           )}
 
-          {selectedDay.result !== 'rest' && (selectedDay.scoringVersion ?? 1) === 2 && (
+          {selectedDay.result !== 'rest' && (selectedDay.scoringVersion ?? 1) >= 2 && (
             (selectedDay.tomorrowTask || (selectedDay.focusTopics?.length ?? 0) > 0 || selectedDay.lateEntry) && (
               <Card className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
@@ -523,7 +621,7 @@ export function CareerPage({
             )
           )}
 
-          {selectedDay.result !== 'rest' && (selectedDay.scoringVersion ?? 1) !== 2 && (
+          {selectedDay.result !== 'rest' && (selectedDay.scoringVersion ?? 1) < 2 && (
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
               <Card className="space-y-3">
                 <div className="flex items-center justify-between">
@@ -876,7 +974,10 @@ export function CareerPage({
         }}
       />
 
-      {selectedDay && (selectedDay.scoringVersion ?? 1) === 2 && selectedDay.result !== 'rest' && (
+      {selectedDay &&
+        (selectedDay.scoringVersion ?? 1) >= 2 &&
+        selectedDay.result !== 'rest' &&
+        selectedDay.result !== 'pendingQuiz' && (
         <SealedRevisionModal
           open={sealedRevisionOpen}
           day={selectedDay}

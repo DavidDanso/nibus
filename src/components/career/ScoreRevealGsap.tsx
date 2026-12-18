@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { Card } from '../ui/Card';
 import { StatusChip } from '../ui/StatusChip';
+import { QuizBreakdownSection } from './QuizBreakdownSection';
 import { APP_CONFIG } from '../../config/app-config';
 import {
   VERDICT_COPY,
@@ -22,7 +23,7 @@ import {
 import { selectNextMove } from '../../domain/learning';
 import { SCORING_CONFIG } from '../../domain/scoring';
 import { normalizeTopicKey } from '../../domain/scoring-v2';
-import type { GoalDay, OpenQuestion } from '../../domain/types';
+import type { GoalDay, OpenQuestion, QuizSession } from '../../domain/types';
 import { useMotionLevel } from '../../motion/MotionProvider';
 import { useMatchedGsap } from '../../motion/gsap-setup';
 import { MOTION_DURATIONS, MOTION_EASINGS, MOTION_LIMITS } from '../../motion/tokens';
@@ -33,7 +34,9 @@ export interface ScoreRevealGsapProps {
   previousDayScore?: number | null;
   xpAwarded?: number;
   openQuestions?: OpenQuestion[];
+  quizSession?: QuizSession | null;
   onPinFocusTopic?: (topic: string, skillTag?: string) => void;
+  onDisputeQuestion?: (questionId: string) => Promise<void> | void;
 }
 
 const RADIUS = 62;
@@ -101,20 +104,28 @@ export function ScoreRevealGsap({
   previousDayScore = null,
   xpAwarded = 0,
   openQuestions = [],
+  quizSession = null,
   onPinFocusTopic,
+  onDisputeQuestion,
 }: ScoreRevealGsapProps) {
   const { level } = useMotionLevel();
   const scopeRef = useRef<HTMLDivElement>(null);
   const xpChipRef = useRef<HTMLDivElement>(null);
   const timelineRef = useRef<gsap.core.Timeline | null>(null);
 
-  const isV2 = (day.scoringVersion ?? 1) === 2;
+  const isV3 = day.scoringVersion === 3;
+  const isV2 = (day.scoringVersion ?? 1) >= 2;
   const gateHeld = Boolean(isV2 && day.gate?.held);
   const v2Entries = day.entries ?? [];
-  const bankedToday = useMemo(
-    () => v2Entries.filter((e) => e.effectiveRating >= 4),
-    [v2Entries]
-  );
+  const bankedToday = useMemo(() => {
+    if (isV3) {
+      const bankedKeys = new Set(
+        (day.perTopic ?? []).filter((t) => t.banked).map((t) => t.topicKey)
+      );
+      return v2Entries.filter((e) => bankedKeys.has(e.topicKey));
+    }
+    return v2Entries.filter((e) => e.effectiveRating >= 4);
+  }, [isV3, day.perTopic, v2Entries]);
   const dayOpenQuestions = useMemo(() => {
     const active = openQuestions.filter((q) => q.status === 'open');
     const createdToday = active.filter((q) => q.createdDate === day.date);
@@ -601,7 +612,7 @@ export function ScoreRevealGsap({
       data-testid="verdict-card"
       data-verdict-tier={tier}
       data-gate-held={gateHeld ? 'true' : 'false'}
-      data-scoring-version={isV2 ? '2' : '1'}
+      data-scoring-version={isV3 ? '3' : isV2 ? '2' : '1'}
       data-verdict-animated={shouldPlay ? 'true' : 'false'}
       aria-label={`Career day verdict: ${ariaAnnouncement}`}
       className="relative rounded-[var(--radius-card)]"
@@ -893,9 +904,13 @@ export function ScoreRevealGsap({
               {stampLabel}
             </h2>
             <p className="text-xs leading-relaxed" style={{ color: 'var(--text-secondary)' }}>
-              {gateHeld && !isGreen
-                ? `Your learning grade reached ${day.learningGrade ?? day.score}, held at ${APP_CONFIG.understandingLog.gateCapScore} until weak topics are resolved.`
-                : verdictCopy.subtitle}
+              {isV3 && day.quizPercent !== null && day.quizPercent !== undefined
+                ? `Self grade ${day.selfGrade ?? day.learningGrade ?? day.score}, AI check ${day.quizPercent}% (${day.weights?.self ?? APP_CONFIG.aiQuiz.weights.self}% / ${day.weights?.quiz ?? APP_CONFIG.aiQuiz.weights.quiz}%).`
+                : isV3 && (day.aiStatus === 'unavailable' || day.aiStatus === 'incomplete')
+                  ? `${day.aiNote || 'AI check unavailable'} — capped at ${APP_CONFIG.aiQuiz.unavailableCapScore}.`
+                  : gateHeld && !isGreen
+                    ? `Your learning grade reached ${day.learningGrade ?? day.score}, held at ${APP_CONFIG.understandingLog.gateCapScore} until weak topics are resolved.`
+                    : verdictCopy.subtitle}
             </p>
           </div>
         </div>
@@ -961,9 +976,17 @@ export function ScoreRevealGsap({
           </div>
         )}
 
-        {/* ==================== V2 UNDERSTANDING LOG BREAKDOWN ==================== */}
+        {/* ==================== V2 / V3 UNDERSTANDING LOG BREAKDOWN ==================== */}
         {isV2 ? (
           <div className="space-y-4 pt-1">
+            {isV3 && (
+              <QuizBreakdownSection
+                day={day}
+                quizSession={quizSession}
+                onDisputeQuestion={onDisputeQuestion}
+              />
+            )}
+
             {/* Per-Entry Table */}
             <div
               data-testid="v2-entry-table"
@@ -1079,7 +1102,7 @@ export function ScoreRevealGsap({
                     Banked today ({bankedToday.length})
                   </span>
                   <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                    Effective 4–5
+                    {isV3 ? `AI check ≥ ${APP_CONFIG.aiQuiz.topicBankedMinPercent}%` : 'Effective 4–5'}
                   </span>
                 </div>
                 {bankedToday.length > 0 ? (
@@ -1088,14 +1111,18 @@ export function ScoreRevealGsap({
                       <li key={entry.id} className="flex items-center justify-between gap-2">
                         <span className="font-medium truncate">{entry.topic}</span>
                         <span className="font-mono-num shrink-0 text-[11px]" style={{ color: 'var(--emerald-text)' }}>
-                          {entry.effectiveRating}/5 · re-check in 3d
+                          {isV3
+                            ? `${day.perTopic?.find((t) => t.topicKey === entry.topicKey)?.topicPercent ?? 70}% · re-check in 3d`
+                            : `${entry.effectiveRating}/5 · re-check in 3d`}
                         </span>
                       </li>
                     ))}
                   </ul>
                 ) : (
                   <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                    No topics reached effective rating 4 or 5 today.
+                    {isV3
+                      ? `No topics reached ${APP_CONFIG.aiQuiz.topicBankedMinPercent}% on the AI check today.`
+                      : 'No topics reached effective rating 4 or 5 today.'}
                   </p>
                 )}
               </div>

@@ -65,8 +65,12 @@ export function LearningPanel({
   );
 
   const calibration = useMemo(
-    () => computeCalibrationStats(reRates.filter((r) => r.goalId === goalId)),
-    [reRates, goalId]
+    () =>
+      computeCalibrationStats(
+        reRates.filter((r) => r.goalId === goalId),
+        goalDays.filter((d) => d.goalId === goalId)
+      ),
+    [reRates, goalDays, goalId]
   );
 
   const handleCopyUnstuck = async (q: OpenQuestion) => {

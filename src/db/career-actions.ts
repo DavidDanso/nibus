@@ -10,6 +10,7 @@ import {
   scheduleReRatesForDay,
 } from '../domain/learning';
 import { evaluateCareerDay } from '../domain/scoring';
+import { evaluateQuizDayV3 } from '../domain/quiz/scoring-v3';
 import {
   evaluateUnderstandingDay,
   normalizeTopicKey,
@@ -675,10 +676,16 @@ export async function reviseSealedCareerDayV2(params: {
 
   await db.transaction(
     'rw',
-    [db.goalDays, db.settings, db.openQuestions, db.reRates],
+    [db.goalDays, db.quizSessions, db.settings, db.openQuestions, db.reRates],
     async () => {
       const existing = await db.goalDays.get(params.date);
-      if (!existing || (existing.scoringVersion ?? 1) !== 2 || existing.result === 'rest' || existing.result === 'pendingQuiz') {
+      const version = existing?.scoringVersion ?? 1;
+      if (
+        !existing ||
+        (version !== 2 && version !== 3) ||
+        existing.result === 'rest' ||
+        existing.result === 'pendingQuiz'
+      ) {
         throw new Error(CAREER_DAY_LOCKED_ERROR);
       }
       previousResult = existing.result;
@@ -690,6 +697,44 @@ export async function reviseSealedCareerDayV2(params: {
 
       const settings = await db.settings.get('default');
       const guardMode = settings?.guardMode ?? APP_CONFIG.understandingLog.defaultGuardMode;
+
+      if (version === 3) {
+        const session = await db.quizSessions.get(`quiz-${params.date}`);
+        const v3Eval = evaluateQuizDayV3({
+          entries: params.nextEntries,
+          dailyTargetHours: params.goal.dailyTargetHours,
+          guardMode,
+          unquizzedTopicKeys: existing.unquizzedTopicKeys,
+          questions: session?.questions ?? [],
+          grades: session?.grades ?? [],
+          disputes: session?.disputes ?? [],
+          aiStatus: existing.aiStatus === 'incomplete' || existing.aiStatus === 'unavailable'
+            ? existing.aiStatus
+            : 'graded',
+          topicSummaries: session?.topicSummaries,
+          overallNote: existing.aiNote ?? session?.overallNote,
+          model: existing.model ?? session?.model,
+          promptVersion: existing.promptVersion ?? session?.promptVersion,
+        });
+
+        updatedDay = {
+          ...existing,
+          score: v3Eval.finalScore,
+          finalScore: v3Eval.finalScore,
+          learningGrade: v3Eval.selfGrade,
+          selfGrade: v3Eval.selfGrade,
+          quizPercent: v3Eval.quizPercent,
+          perTopic: v3Eval.perTopic,
+          qualityMinutes: v3Eval.qualityMinutes,
+          entries: v3Eval.entries,
+          gate: v3Eval.gate,
+          result: v3Eval.result,
+          sealed: true,
+        };
+        await db.goalDays.put(updatedDay);
+        return;
+      }
+
       const evaluation = evaluateUnderstandingDay({
         entries: params.nextEntries,
         dailyTargetHours: params.goal.dailyTargetHours,

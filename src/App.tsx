@@ -20,6 +20,10 @@ import { db, ensureDatabaseSeeded } from './db/database';
 import { syncEndedPeriodAdvice } from './db/advice-actions';
 import { downloadNimbusBackup } from './db/backup';
 import { syncProgression, type ProgressionSyncResult } from './db/progression-actions';
+import {
+  consumeConnectHashOnStartup,
+  finalizeAllExpiredPendingDays,
+} from './db/quiz-actions';
 import { APP_CONFIG } from './config/app-config';
 import { formatDateWithYear } from './domain/dates';
 import { CUTOFF_COPY, dayStatus, type CareerDayStatus } from './domain/day-status';
@@ -254,6 +258,29 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
     scheduleIdleAppWarmup();
   }, [isOnboarded]);
 
+  // Consume #connect=<token> URL hash on startup and hashchange, store token in db.secrets, strip hash, verify /v1/health
+  useEffect(() => {
+    const handleConnectHash = () => {
+      void consumeConnectHashOnStartup().then((res) => {
+        if (!res.handled) return;
+        if (res.connected && res.toastMessage) {
+          setStatusBanner(res.toastMessage);
+        } else if (res.error) {
+          setStatusBanner(res.error);
+        }
+      });
+    };
+    handleConnectHash();
+    window.addEventListener('hashchange', handleConnectHash);
+    return () => window.removeEventListener('hashchange', handleConnectHash);
+  }, []);
+
+  // Finalize any expired pendingQuiz days on app open and on local midnight rollover (idempotent)
+  useEffect(() => {
+    if (!isOnboarded) return;
+    void finalizeAllExpiredPendingDays(now);
+  }, [isOnboarded, today]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Sync ended-period advice and progression once per local calendar day during idle time
   useEffect(() => {
     if (!isOnboarded || lastSyncedTodayRef.current === today) return;
@@ -419,7 +446,7 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
       }
       const target = date ?? today;
       if (target === today && todaySnapshot !== undefined) {
-        if (todaySnapshot.gDay) {
+        if (todaySnapshot.gDay && todaySnapshot.gDay.result !== 'pendingQuiz') {
           showToast("Today's career day is closed and locked.");
           return;
         }
@@ -428,7 +455,7 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
         return;
       }
       void db.goalDays.get(target).then((day) => {
-        if (day) {
+        if (day && day.result !== 'pendingQuiz') {
           showToast(
             `${target === today ? "Today's" : formatDateWithYear(target)} career day is closed and locked.`
           );
@@ -632,6 +659,14 @@ function NimbusAppContent({ settings }: NimbusAppContentProps) {
             goal={activeGoal}
             onClose={() => setCareerLogState((s) => ({ ...s, open: false }))}
             onSaved={({ goalDay, justCompletedGoal, progression }) => {
+              if (goalDay.result === 'pendingQuiz') {
+                if (location.pathname !== '/history') {
+                  goToRoute('/career');
+                }
+                playSubtleSound(soundEnabled, 'save');
+                showToast(`Saved ${goalDay.date} · AI check pending until midnight.`);
+                return;
+              }
               const xpAwarded =
                 goalDay.result === 'rest'
                   ? 0

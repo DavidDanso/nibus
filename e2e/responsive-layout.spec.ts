@@ -1,4 +1,6 @@
 import { test, expect, type Locator, type Page } from '@playwright/test';
+import { completeOpenQuizStage } from './helpers/career-v2';
+import { installMockQuizApi } from './helpers/quiz-mock';
 
 interface ViewportSpec {
   width: number;
@@ -499,6 +501,7 @@ test.describe('Responsive Layout Matrix & Dialog Geometry (v1.5.1)', () => {
 
     await page.setViewportSize({ width: 1280, height: 800 });
     await completeOnboarding(page);
+    await installMockQuizApi(page, { seedToken: true });
 
     const checkViewports: readonly ViewportSpec[] = isChromium
       ? [
@@ -592,7 +595,7 @@ test.describe('Responsive Layout Matrix & Dialog Geometry (v1.5.1)', () => {
     await ul.getByTestId('custom-time-input').fill('240');
     await ul.getByTestId('finish-entry').click();
     await ul.getByTestId('save-understanding-day').click();
-    await expect(ul).toBeHidden();
+    await completeOpenQuizStage(ul);
 
     // Skip score reveal if running, then verify Sealed Revision modal at 390x844 and 1280x800
     const skipBtn = page.getByTestId('skip-score-reveal');
@@ -685,7 +688,7 @@ test.describe('Responsive Layout Matrix & Dialog Geometry (v1.5.1)', () => {
     await ul2.getByTestId('custom-time-input').fill('240');
     await ul2.getByTestId('finish-entry').click();
     await ul2.getByTestId('save-understanding-day').click();
-    await expect(ul2).toBeHidden();
+    await completeOpenQuizStage(ul2);
 
     // Goal Completion modal should open automatically (2/2 greens!)
     const goalModal = page.locator('dialog[open]');

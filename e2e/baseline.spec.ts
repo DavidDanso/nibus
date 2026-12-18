@@ -245,7 +245,7 @@ test.describe('Nimbus Stage A Baseline E2E (production preview + CSP)', () => {
       },
     ]);
     await expect(page).toHaveURL(/\/career$/);
-    await expect(page.getByText(/Saved .*\/100/i)).toBeVisible();
+    await expect(page.getByText(/Saved .*AI check pending|Saved .*\/100/i)).toBeVisible();
 
     // 4. Ctrl+K opens the command palette (capture light & dark at 1280px in Chromium)
     await page.keyboard.press('Control+k');
@@ -279,11 +279,13 @@ test.describe('Nimbus Stage A Baseline E2E (production preview + CSP)', () => {
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     }
 
-    // 5. Refresh keeps persisted data in IndexedDB, sidebar is sticky, and closed days are locked
+    // 5. Refresh keeps persisted data in IndexedDB, sidebar is sticky, and sealed days stay protected
     await page.reload();
     await expect(page).toHaveURL(/\/career$/);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    await expect(page.getByTestId('career-day-locked')).toBeVisible();
+    await expect(
+      page.getByTestId('career-day-pending').or(page.getByTestId('career-day-locked'))
+    ).toBeVisible();
 
     // Verify desktop sidebar is sticky and stays pinned at top on scroll
     const sidebar = page.getByTestId('desktop-sidebar');
@@ -294,10 +296,13 @@ test.describe('Nimbus Stage A Baseline E2E (production preview + CSP)', () => {
     );
     expect(sidebarTopAfterScroll).toBe(0);
 
-    // Pressing L on an already-closed career day does not open the modal and shows locked toast
+    // Pressing L on a sealed pending day opens straight to the AI check stage (cannot edit steps 1-4)
     await page.keyboard.press('l');
-    await expect(page.locator('dialog[open]')).toHaveCount(0);
-    await expect(page.getByText(/career day is closed and locked/i)).toBeVisible();
+    const reopenedDialog = page.locator('dialog[open]');
+    await expect(reopenedDialog).toBeVisible();
+    await expect(reopenedDialog.getByTestId('quiz-stage-panel')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(reopenedDialog).toBeHidden();
 
     // Visiting /money shows closed & locked state with no delete buttons, and E/C stay blocked
     await page.goto('/money');

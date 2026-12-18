@@ -23,12 +23,15 @@ import { PageSkeleton } from '../components/ui/Skeleton';
 import { useMotionLevel } from '../motion/MotionProvider';
 import { MOTION_DURATIONS, MOTION_EASINGS, MOTION_LIMITS } from '../motion/tokens';
 import { JourneyProgressRing } from '../components/career/JourneyProgressRing';
+import { PendingQuizCard } from '../components/career/PendingQuizCard';
 import { ReRateDueCard } from '../components/dashboard/ReRateDueCard';
 import { StarterWeekChecklist } from '../components/dashboard/StarterWeekChecklist';
+import { isQuizApiConfigured } from '../api/quiz-client';
 import { APP_CONFIG } from '../config/app-config';
 import { downloadNimbusBackup } from '../db/backup';
 import { setOrUpdateBudget } from '../db/budget-actions';
 import { db } from '../db/database';
+import { QUIZ_TOKEN_SECRET_KEY, quizSessionIdForDate } from '../db/quiz-actions';
 import { CURRENCY_MAP, formatMoney } from '../domain/currencies';
 import {
   formatDateWithYear,
@@ -121,6 +124,8 @@ export function DashboardPage({
       openQuestions,
       reRates,
       pipelineLogs,
+      quizSessions,
+      quizTokenSecret,
     ] = await Promise.all([
       db.settings.get('default'),
       db.goals.toArray(),
@@ -131,6 +136,8 @@ export function DashboardPage({
       db.openQuestions.toArray(),
       db.reRates.toArray(),
       db.pipelineLogs.toArray(),
+      db.quizSessions.toArray(),
+      db.secrets.get(QUIZ_TOKEN_SECRET_KEY),
     ]);
     return {
       settings,
@@ -142,6 +149,8 @@ export function DashboardPage({
       openQuestions,
       reRates,
       pipelineLogs,
+      quizSessions,
+      quizTokenSecret,
     };
   }, [today]);
 
@@ -160,6 +169,8 @@ export function DashboardPage({
       openQuestions,
       reRates,
       pipelineLogs,
+      quizSessions,
+      quizTokenSecret,
     } = dashboardData;
 
     const activeGoal =
@@ -241,6 +252,19 @@ export function DashboardPage({
       weeklyTargets: settings.weeklyTargets,
     });
 
+    const activePendingDay = activeGoal
+      ? allGoalDays.find(
+          (d) => d.goalId === activeGoal.id && d.result === 'pendingQuiz' && !d.demo
+        ) ?? null
+      : null;
+    const activePendingSession = activePendingDay
+      ? quizSessions.find(
+          (s) => s.id === quizSessionIdForDate(activePendingDay.date) || s.date === activePendingDay.date
+        ) ?? null
+      : null;
+    const isQuizConnected =
+      Boolean(quizTokenSecret?.value?.trim()) && isQuizApiConfigured();
+
     return {
       settings,
       activeGoal,
@@ -263,6 +287,9 @@ export function DashboardPage({
       activeOpenQuestionsCount,
       dueReRates,
       weeklyJobHunt,
+      activePendingDay,
+      activePendingSession,
+      isQuizConnected,
     };
   }, [dashboardData, last7, today, now, cutoffTime, weekRange]);
 
@@ -292,6 +319,9 @@ export function DashboardPage({
     activeOpenQuestionsCount,
     dueReRates,
     weeklyJobHunt,
+    activePendingDay,
+    activePendingSession,
+    isQuizConnected,
   } = derived;
 
   const todayTotals = todayMoney ? computeDayTotals(todayMoney) : null;
@@ -343,6 +373,12 @@ export function DashboardPage({
   const showTodayReminder = (!todayMoney?.closed || !todayCareer) && !showWelcomeBack;
 
   const showUpgradeBackupBanner = shouldShowV4UpgradeBackupBanner(settings);
+  const showAiQuizConnectBanner =
+    !isQuizConnected && !settings.aiQuizBannerDismissed && !showUpgradeBackupBanner;
+
+  const handleDismissAiQuizBanner = async () => {
+    await db.settings.update('default', { aiQuizBannerDismissed: true });
+  };
 
   const handleQuickBackup = async () => {
     await downloadNimbusBackup(today);
@@ -524,6 +560,63 @@ export function DashboardPage({
             Export backup
           </button>
         </div>
+      )}
+
+      {/* One-time dismissible AI Quiz setup banner when not connected */}
+      {showAiQuizConnectBanner && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="ai-quiz-connect-banner"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-[var(--radius-card)] border px-4 py-3 text-xs"
+          style={{
+            backgroundColor: 'var(--bg-surface)',
+            borderColor: 'var(--border-strong)',
+          }}
+        >
+          <div className="min-w-0">
+            <span className="font-semibold" style={{ color: 'var(--text-primary)' }}>
+              AI quiz is not connected yet.
+            </span>{' '}
+            <span style={{ color: 'var(--text-secondary)' }}>
+              Study days stay pending and cannot turn green until you connect your token in Settings.
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Link
+              to="/settings"
+              className="btn-ink btn-tactile inline-flex min-h-[36px] items-center gap-1.5 px-3 py-1.5 text-xs font-semibold"
+            >
+              Connect AI quiz
+            </Link>
+            <button
+              type="button"
+              data-testid="dismiss-ai-quiz-banner"
+              onClick={() => void handleDismissAiQuizBanner()}
+              aria-label="Dismiss AI quiz connect banner"
+              className="btn-tactile inline-flex min-h-[36px] items-center gap-1 rounded-[var(--radius-control)] border px-2.5 py-1.5 text-xs font-medium"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                borderColor: 'var(--border-subtle)',
+                color: 'var(--text-secondary)',
+              }}
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Resume AI Check card until midnight when a pendingQuiz day exists */}
+      {activePendingDay && (
+        <PendingQuizCard
+          compact
+          day={activePendingDay}
+          session={activePendingSession}
+          connected={isQuizConnected}
+          onResume={() => onLogCareer(activePendingDay.date)}
+        />
       )}
 
       {/* Starter Week Checklist (first 7 days; auto-hides when complete) */}
@@ -1032,15 +1125,19 @@ export function DashboardPage({
                 variant={
                   todayCareer?.result === 'green'
                     ? 'emerald'
-                    : todayCareer?.result === 'red' || todayCareerStatus === 'unlogged'
-                      ? 'rose'
-                      : 'neutral'
+                    : todayCareer?.result === 'pendingQuiz'
+                      ? 'amber'
+                      : todayCareer?.result === 'red' || todayCareerStatus === 'unlogged'
+                        ? 'rose'
+                        : 'neutral'
                 }
               >
                 {todayCareer
                   ? todayCareer.result === 'rest'
                     ? 'Red · 0'
-                    : `${todayCareer.result === 'green' ? 'Emerald' : 'Crimson'} · ${todayCareer.score}`
+                    : todayCareer.result === 'pendingQuiz'
+                      ? 'AI check pending'
+                      : `${todayCareer.result === 'green' ? 'Emerald' : 'Crimson'} · ${todayCareer.score}`
                   : todayCareerStatus === 'open'
                     ? CUTOFF_COPY.openLabel
                     : CUTOFF_COPY.notLoggedLabel}
@@ -1051,7 +1148,7 @@ export function DashboardPage({
               <div className="flex items-center justify-between gap-4">
                 <div className="space-y-1.5 min-w-0">
                   <div className="text-sm font-semibold truncate">{activeGoal.jobTitle}</div>
-                  {todayCareer && todayCareer.result !== 'rest' ? (
+                  {todayCareer && todayCareer.result !== 'rest' && todayCareer.result !== 'pendingQuiz' ? (
                     <div className="flex items-baseline gap-1.5">
                       <span
                         className="text-2xl font-bold"

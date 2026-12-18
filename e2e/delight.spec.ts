@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { fillAndSaveUnderstandingLog } from './helpers/career-v2';
+import { installMockQuizApi } from './helpers/quiz-mock';
 
 interface Telemetry {
   consoleErrors: string[];
@@ -118,6 +119,7 @@ test.describe('Nimbus Stage C Delight Pass E2E', () => {
     const telemetry = await attachTelemetryAndCls(page);
     await page.setViewportSize({ width: 1280, height: 860 });
     await completeOnboarding(page);
+    await installMockQuizApi(page, { seedToken: true });
 
     // 1. Theme toggle works in both directions from the sidebar button (auto-waiting for View Transition)
     await page.getByTestId('sidebar-theme-toggle').click();
@@ -256,6 +258,7 @@ test.describe('Nimbus Stage C Delight Pass E2E', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.setViewportSize({ width: 1280, height: 860 });
     await completeOnboarding(page);
+    await installMockQuizApi(page, { seedToken: true });
 
     // Effective motion level must resolve to off automatically
     await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
@@ -301,6 +304,7 @@ test.describe('Nimbus Stage C Delight Pass E2E', () => {
     const telemetry = await attachTelemetryAndCls(page);
     await page.setViewportSize({ width: 1280, height: 820 });
     await completeOnboarding(page);
+    await installMockQuizApi(page, { seedToken: true });
 
     // Log a Money expense and a Career day so we have rich live data on History
     await page.keyboard.press('e');

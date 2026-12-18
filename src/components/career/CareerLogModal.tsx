@@ -28,7 +28,9 @@ import {
 import { Dialog } from '../ui/Dialog';
 import { Skeleton } from '../ui/Skeleton';
 import { StatusChip } from '../ui/StatusChip';
+import { QuizStagePanel } from './QuizStagePanel';
 import { SkillIconBadge } from './SkillIconBadge';
+import { isQuizApiConfigured } from '../../api/quiz-client';
 import { APP_CONFIG } from '../../config/app-config';
 import { db } from '../../db/database';
 import {
@@ -36,10 +38,15 @@ import {
   clearCareerDraft,
   logZeroDayRed,
   rememberCareerDefaults,
-  saveCareerDayV2,
   saveCareerDraft,
 } from '../../db/career-actions';
+import {
+  QUIZ_TOKEN_SECRET_KEY,
+  quizSessionIdForDate,
+  startPendingQuizDay,
+} from '../../db/quiz-actions';
 import type { ProgressionSyncResult } from '../../db/progression-actions';
+import { useOnlineStatus } from '../../utils/offline';
 import {
   canEditCareerDate,
   getYesterdayCommittedTask,
@@ -64,6 +71,7 @@ import type {
   GoalDay,
   LearningEntry,
   PipelineActionType,
+  QuizSession,
   UnderstandingRating,
 } from '../../domain/types';
 import { useClock } from '../../hooks/useToday';
@@ -84,7 +92,7 @@ interface CareerLogModalProps {
   }) => void;
 }
 
-type ModalStep = 'skill' | 'topic' | 'rating' | 'time' | 'wrapup';
+type ModalStep = 'skill' | 'topic' | 'rating' | 'time' | 'wrapup' | 'quiz';
 
 interface ActiveEntryDraft {
   id: string;
@@ -100,7 +108,7 @@ interface ActiveEntryDraft {
   openQuestionId?: string;
 }
 
-const STEP_LIST: Array<{ id: Exclude<ModalStep, 'wrapup'>; label: string; shortLabel: string }> = [
+const STEP_LIST: Array<{ id: Exclude<ModalStep, 'wrapup' | 'quiz'>; label: string; shortLabel: string }> = [
   { id: 'skill', label: 'Skill', shortLabel: '1. Skill' },
   { id: 'topic', label: 'Topic', shortLabel: '2. Topic' },
   { id: 'rating', label: 'Understanding', shortLabel: '3. Rating' },
@@ -267,6 +275,11 @@ export function CareerLogModal({
     () => db.openQuestions.where('goalId').equals(goal.id).toArray(),
     [goal.id]
   );
+  const quizTokenSecret = useLiveQuery(() => db.secrets.get(QUIZ_TOKEN_SECRET_KEY));
+  const settingsRecord = useLiveQuery(() => db.settings.get('default'));
+  const isOnline = useOnlineStatus();
+  const isQuizConnected = Boolean(quizTokenSecret?.value?.trim()) && isQuizApiConfigured();
+  const blockPaste = settingsRecord?.aiQuizBlockPaste ?? APP_CONFIG.aiQuiz.defaultBlockPaste;
 
   const minDate = addDays(today, -APP_CONFIG.lateEntryWindows.careerDays);
   const [selectedDate, setSelectedDate] = useState(initialDate);
@@ -283,11 +296,14 @@ export function CareerLogModal({
     () => (allGoalDays ?? []).find((d) => d.date === selectedDate),
     [allGoalDays, selectedDate]
   );
+  const isPendingQuizDay = existingSelectedGoalDay?.result === 'pendingQuiz';
   const isSelectedDatePast = selectedDate < today;
-  const isSelectedDateLocked = Boolean(existingSelectedGoalDay) || isSelectedDatePast;
+  const isSelectedDateLocked =
+    (Boolean(existingSelectedGoalDay) && !isPendingQuizDay) || isSelectedDatePast;
 
   const [hydrated, setHydrated] = useState(false);
   const [draftStatus, setDraftStatus] = useState<'none' | 'restored' | 'saved'>('none');
+  const [activeQuizSession, setActiveQuizSession] = useState<QuizSession | null>(null);
 
   const [step, setStep] = useState<ModalStep>('skill');
   const [slideDir, setSlideDir] = useState<1 | -1>(1);
@@ -355,9 +371,11 @@ export function CareerLogModal({
     setHydrated(false);
 
     const load = async () => {
-      const [draft, currentSettings] = await Promise.all([
+      const [draft, currentSettings, existingDay, existingSession] = await Promise.all([
         db.careerDrafts.get(selectedDate),
         db.settings.get('default'),
+        db.goalDays.get(selectedDate),
+        db.quizSessions.get(quizSessionIdForDate(selectedDate)),
       ]);
       if (cancelled) return;
 
@@ -369,6 +387,39 @@ export function CareerLogModal({
           : currentTags[0] ?? '';
 
       setLastUsedSkill(defaultSkill);
+
+      if (existingDay && existingDay.result === 'pendingQuiz') {
+        const restoredSession: QuizSession = existingSession ?? {
+          id: quizSessionIdForDate(selectedDate),
+          date: selectedDate,
+          goalId: existingDay.goalId,
+          status: 'idle',
+          questions: [],
+          answers: {},
+          grades: [],
+          topicSummaries: {},
+          overallNote: null,
+          disputes: [],
+          generationAttempts: 0,
+          lastError: null,
+          model: existingDay.model ?? null,
+          promptVersion: existingDay.promptVersion ?? APP_CONFIG.aiQuiz.promptVersion,
+          usage: null,
+          startedAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          submittedAt: null,
+          gradedAt: null,
+          deadlineAt: existingDay.pendingDeadlineAt ?? new Date().toISOString(),
+        };
+        setEntries(existingDay.entries ?? []);
+        setActiveQuizSession(restoredSession);
+        setStep('quiz');
+        setDraftStatus('none');
+        setHydrated(true);
+        return;
+      }
+
+      setActiveQuizSession(null);
 
       if (draft && draft.goalId === goal.id && (draft.entries || draft.currentStep)) {
         const restoredEntries = draft.entries ?? [];
@@ -422,7 +473,7 @@ export function CareerLogModal({
 
   // Autosave draft to IndexedDB (blind: no score stored)
   useEffect(() => {
-    if (!open || !hydrated || isSelectedDateLocked) return;
+    if (!open || !hydrated || isSelectedDateLocked || step === 'quiz') return;
 
     const hasAnyContent =
       entries.length > 0 ||
@@ -674,7 +725,8 @@ export function CareerLogModal({
       topic: 'Step 2 of 4: What did you learn?',
       rating: 'Step 3 of 4: Rate your understanding',
       time: 'Step 4 of 4: How long did you spend?',
-      wrapup: 'Wrap-up: review entries and save day',
+      wrapup: 'Wrap-up: review entries and continue to AI check',
+      quiz: 'AI check: closed-book verification',
     };
     setAnnouncement(labelMap[next]);
   }, []);
@@ -986,7 +1038,7 @@ export function CareerLogModal({
 
     setSaving(true);
     try {
-      const res = await saveCareerDayV2({
+      const res = await startPendingQuizDay({
         date: selectedDate,
         goal,
         entries,
@@ -994,8 +1046,18 @@ export function CareerLogModal({
         focusTopics,
         jobHuntCounts,
       });
-      onSaved(res);
-      onClose();
+
+      if (isQuizConnected && isOnline) {
+        setActiveQuizSession(res.session);
+        setDraftStatus('none');
+        goToStep('quiz', 1);
+      } else {
+        onSaved({
+          goalDay: res.goalDay,
+          justCompletedGoal: false,
+        });
+        onClose();
+      }
     } catch (err) {
       setStepError(
         err instanceof Error && err.message
@@ -1080,8 +1142,9 @@ export function CareerLogModal({
               min={minDate}
               max={today}
               value={selectedDate}
+              disabled={step === 'quiz'}
               onChange={(e) => setSelectedDate(e.target.value)}
-              className="font-mono-num rounded-[var(--radius-control)] border px-2.5 py-1.5 text-xs"
+              className="font-mono-num rounded-[var(--radius-control)] border px-2.5 py-1.5 text-xs disabled:opacity-60"
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 borderColor: 'var(--border-strong)',
@@ -1091,7 +1154,7 @@ export function CareerLogModal({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {draftStatus !== 'none' && (
+            {draftStatus !== 'none' && step !== 'quiz' && (
               <span
                 className="inline-flex items-center gap-1 text-xs"
                 style={{ color: 'var(--text-muted)' }}
@@ -1104,7 +1167,7 @@ export function CareerLogModal({
                 {draftStatus === 'restored' ? 'Draft restored' : 'Draft saved'}
               </span>
             )}
-            {(entries.length > 0 || activeEntry.topic.trim()) && (
+            {step !== 'quiz' && (entries.length > 0 || activeEntry.topic.trim()) && (
               <button
                 type="button"
                 onClick={handleDiscardDraft}
@@ -1149,6 +1212,19 @@ export function CareerLogModal({
               </p>
             </div>
           </div>
+        ) : step === 'quiz' && activeQuizSession ? (
+          <QuizStagePanel
+            session={activeQuizSession}
+            goal={goal}
+            blockPaste={blockPaste}
+            onDoLater={() => {
+              onClose();
+            }}
+            onGraded={(result) => {
+              onSaved(result);
+              onClose();
+            }}
+          />
         ) : (
           /* Responsive Container-Queried Body: 232px Rail (desktop) / Horizontal Stepper (tablet) / Slim Bar (phone) */
           <div className="ul-body px-4 pt-3 pb-0 sm:px-6 sm:pt-4">
@@ -1925,7 +2001,26 @@ export function CareerLogModal({
                           {activeEntry.topic.trim().length}/{APP_CONFIG.understandingLog.topicMaxChars}
                         </span>
                       </div>
-                      {stepError && (
+                      {entries.length > 0 && (!isQuizConnected || !isOnline) && (
+                      <div
+                        data-testid="wrapup-quiz-warning"
+                        className="flex items-start gap-2 rounded-[var(--radius-control)] border px-3 py-2.5 text-xs"
+                        style={{
+                          backgroundColor: 'var(--amber-soft)',
+                          borderColor: 'color-mix(in srgb, var(--amber-solid) 35%, transparent)',
+                          color: 'var(--amber-text)',
+                        }}
+                      >
+                        <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                        <span>
+                          {!isOnline
+                            ? 'You are offline — today cannot turn green without the AI check. Saving now keeps today pending until you reconnect before midnight.'
+                            : 'AI quiz is not connected — today cannot turn green without the AI check. Saving now keeps today pending until you connect in Settings before midnight.'}
+                        </span>
+                      </div>
+                    )}
+
+                    {stepError && (
                         <p
                           id={topicErrId}
                           role="alert"
@@ -2261,6 +2356,25 @@ export function CareerLogModal({
                       </div>
                     )}
 
+                    {entries.length > 0 && (!isQuizConnected || !isOnline) && (
+                      <div
+                        data-testid="wrapup-quiz-warning"
+                        className="flex items-start gap-2 rounded-[var(--radius-control)] border px-3 py-2.5 text-xs"
+                        style={{
+                          backgroundColor: 'var(--amber-soft)',
+                          borderColor: 'color-mix(in srgb, var(--amber-solid) 35%, transparent)',
+                          color: 'var(--amber-text)',
+                        }}
+                      >
+                        <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                        <span>
+                          {!isOnline
+                            ? 'You are offline — today cannot turn green without the AI check. Saving now keeps today pending until you reconnect before midnight.'
+                            : 'AI quiz is not connected — today cannot turn green without the AI check. Saving now keeps today pending until you connect in Settings before midnight.'}
+                        </span>
+                      </div>
+                    )}
+
                     {stepError && (
                       <p
                         id={unclearErrId}
@@ -2367,7 +2481,26 @@ export function CareerLogModal({
                           borderColor: stepError ? 'var(--crimson-solid)' : 'var(--border-strong)',
                         }}
                       />
-                      {stepError && (
+                      {entries.length > 0 && (!isQuizConnected || !isOnline) && (
+                      <div
+                        data-testid="wrapup-quiz-warning"
+                        className="flex items-start gap-2 rounded-[var(--radius-control)] border px-3 py-2.5 text-xs"
+                        style={{
+                          backgroundColor: 'var(--amber-soft)',
+                          borderColor: 'color-mix(in srgb, var(--amber-solid) 35%, transparent)',
+                          color: 'var(--amber-text)',
+                        }}
+                      >
+                        <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                        <span>
+                          {!isOnline
+                            ? 'You are offline — today cannot turn green without the AI check. Saving now keeps today pending until you reconnect before midnight.'
+                            : 'AI quiz is not connected — today cannot turn green without the AI check. Saving now keeps today pending until you connect in Settings before midnight.'}
+                        </span>
+                      </div>
+                    )}
+
+                    {stepError && (
                         <p
                           id={timeErrId}
                           role="alert"
@@ -2760,6 +2893,25 @@ export function CareerLogModal({
                       </div>
                     )}
 
+                    {entries.length > 0 && (!isQuizConnected || !isOnline) && (
+                      <div
+                        data-testid="wrapup-quiz-warning"
+                        className="flex items-start gap-2 rounded-[var(--radius-control)] border px-3 py-2.5 text-xs"
+                        style={{
+                          backgroundColor: 'var(--amber-soft)',
+                          borderColor: 'color-mix(in srgb, var(--amber-solid) 35%, transparent)',
+                          color: 'var(--amber-text)',
+                        }}
+                      >
+                        <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                        <span>
+                          {!isOnline
+                            ? 'You are offline — today cannot turn green without the AI check. Saving now keeps today pending until you reconnect before midnight.'
+                            : 'AI quiz is not connected — today cannot turn green without the AI check. Saving now keeps today pending until you connect in Settings before midnight.'}
+                        </span>
+                      </div>
+                    )}
+
                     {stepError && (
                       <p
                         role="alert"
@@ -2916,7 +3068,11 @@ export function CareerLogModal({
                         data-testid="save-understanding-day"
                         className="btn-ink btn-primary-sheen btn-tactile inline-flex min-h-[44px] items-center justify-center gap-2 px-5 py-2 text-sm font-semibold disabled:opacity-50"
                       >
-                        {saving ? 'Saving…' : 'Save day'}
+                        {saving
+                          ? 'Saving…'
+                          : isQuizConnected && isOnline
+                            ? 'Continue to AI check'
+                            : 'Save as pending'}
                       </button>
                     </div>
                   )}

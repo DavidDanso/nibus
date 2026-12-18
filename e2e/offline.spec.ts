@@ -179,15 +179,11 @@ test.describe('Offline-first PWA & zero-network logging', () => {
       },
     ]);
     await expect(careerDialog).toBeHidden();
-    const skipReveal = page.getByTestId('skip-score-reveal');
-    if (await skipReveal.isVisible().catch(() => false)) {
-      await skipReveal.click().catch(() => {});
-    }
-    await expect(page.getByTestId('verdict-card')).toBeVisible();
+    await expect(page.getByTestId('pending-quiz-card')).toBeVisible();
 
     // 6. Reload both /career and /money while STILL offline -> all logged data persists
     await page.reload();
-    await expect(page.getByTestId('verdict-card')).toBeVisible();
+    await expect(page.getByTestId('pending-quiz-card')).toBeVisible();
     await page.goto('/money');
     await expect(page.getByTestId('money-day-locked')).toBeVisible();
     await expect(page.getByText('25.00').first()).toBeVisible();

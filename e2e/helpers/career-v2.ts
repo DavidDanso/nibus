@@ -11,9 +11,10 @@ export interface LogV2EntryInput {
 }
 
 /**
- * Walks through the Understanding Log Step Cards modal to save one or more entries.
+ * Walks through Steps 1–4 of the Understanding Log modal up to Step 5 (Wrap-up),
+ * stopping right before clicking the primary save/continue button.
  */
-export async function fillAndSaveUnderstandingLog(
+export async function fillUnderstandingEntriesToWrapup(
   page: Page,
   dialog: Locator,
   entries: LogV2EntryInput[]
@@ -60,9 +61,56 @@ export async function fillAndSaveUnderstandingLog(
     }
   }
 
-  // Step 5: Wrap-up & Save day
   await expect(dialog.getByTestId('step-5-wrapup')).toBeVisible();
-  await dialog.getByTestId('save-understanding-day').click();
+  void page;
+}
+
+/**
+ * Completes the in-dialog AI Quiz stage if it is open (connected mock API flow).
+ */
+export async function completeOpenQuizStage(
+  dialog: Locator,
+  answerText = 'Checked route and policy boundaries, isolated blast radius, and verified with metrics.'
+): Promise<void> {
+  await expect(dialog.getByTestId('quiz-question-stage')).toBeVisible();
+  const counterEl = dialog.getByTestId('quiz-question-counter');
+  const firstText = (await counterEl.textContent()) ?? '';
+  const match = /Question\s+(\d+)\s+of\s+(\d+)/i.exec(firstText);
+  const startQ = match ? Number(match[1]) : 1;
+  const totalQ = match ? Number(match[2]) : 1;
+
+  for (let q = startQ; q <= totalQ; q += 1) {
+    await expect(counterEl).toHaveText(`Question ${q} of ${totalQ}`);
+    await dialog.getByTestId('quiz-answer-textarea').fill(answerText);
+    if (q === totalQ) {
+      await dialog.getByTestId('quiz-submit-btn').click();
+    } else {
+      await dialog.getByTestId('quiz-next-btn').click();
+    }
+  }
   await expect(dialog).toBeHidden();
+}
+
+/**
+ * Walks through the Understanding Log Step Cards modal to save one or more entries.
+ * If the AI Quiz is connected, automatically completes the in-modal quiz stage as well.
+ */
+export async function fillAndSaveUnderstandingLog(
+  page: Page,
+  dialog: Locator,
+  entries: LogV2EntryInput[]
+): Promise<void> {
+  await fillUnderstandingEntriesToWrapup(page, dialog, entries);
+
+  // Step 5: Wrap-up & Save/Continue to AI check
+  const saveBtn = dialog.getByTestId('save-understanding-day');
+  const label = (await saveBtn.textContent()) ?? '';
+  await saveBtn.click();
+
+  if (/Continue to AI check/i.test(label)) {
+    await completeOpenQuizStage(dialog);
+  } else {
+    await expect(dialog).toBeHidden();
+  }
   void page;
 }

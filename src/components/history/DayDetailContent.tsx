@@ -10,6 +10,7 @@ import {
   Target,
 } from 'lucide-react';
 import { CoachNoteCard } from '../advice/CoachNoteCard';
+import { QuizBreakdownSection } from '../career/QuizBreakdownSection';
 import { CategoryIcon } from '../money/CategoryIcon';
 import { EmptyStateIllustration } from '../ui/EmptyStateIllustration';
 import { StatusChip } from '../ui/StatusChip';
@@ -35,6 +36,7 @@ import type {
   GoalDay,
   MoneyDay,
   OpenQuestion,
+  QuizSession,
 } from '../../domain/types';
 
 interface DayDetailContentProps {
@@ -46,6 +48,7 @@ interface DayDetailContentProps {
   firstUsedDate?: string | null;
   moneyDay?: MoneyDay;
   goalDay?: GoalDay;
+  quizSession?: QuizSession | null;
   openQuestions?: readonly OpenQuestion[];
   dayBudget?: BudgetRecord;
   weekBudget?: BudgetRecord;
@@ -67,6 +70,7 @@ export function DayDetailContent({
   firstUsedDate,
   moneyDay,
   goalDay,
+  quizSession = null,
   openQuestions = [],
   dayBudget,
   weekBudget,
@@ -416,25 +420,29 @@ export function DayDetailContent({
         <div className="flex flex-wrap items-center gap-2">
           <StatusChip
             variant={
-              status === 'emerald'
-                ? 'emerald'
-                : status === 'crimson'
-                  ? 'rose'
-                  : status === 'rest'
-                    ? 'brand'
-                    : 'neutral'
+              goalDay?.result === 'pendingQuiz'
+                ? 'amber'
+                : status === 'emerald'
+                  ? 'emerald'
+                  : status === 'crimson'
+                    ? 'rose'
+                    : status === 'rest'
+                      ? 'brand'
+                      : 'neutral'
             }
             className="capitalize"
           >
-            {status === 'open'
-              ? CUTOFF_COPY.openLabel
-              : isMissedPastRed
-                ? 'Missed · Red'
-                : status === 'unlogged'
-                  ? CUTOFF_COPY.notLoggedLabel
-                  : status === 'rest'
-                    ? 'Rest day'
-                    : `${status} · ${goalDay?.score ?? 0}/100`}
+            {goalDay?.result === 'pendingQuiz'
+              ? 'AI check pending'
+              : status === 'open'
+                ? CUTOFF_COPY.openLabel
+                : isMissedPastRed
+                  ? 'Missed · Red'
+                  : status === 'unlogged'
+                    ? CUTOFF_COPY.notLoggedLabel
+                    : status === 'rest'
+                      ? 'Rest day'
+                      : `${status} · ${goalDay?.score ?? 0}/100`}
           </StatusChip>
           {dayGoal && (
             <StatusChip variant="neutral">{dayGoal.jobTitle}</StatusChip>
@@ -528,9 +536,35 @@ export function DayDetailContent({
             >
               Rest token used on this day — neither green nor red, and streak preserved.
             </div>
-          ) : (goalDay.scoringVersion ?? 1) === 2 ? (
-            <div className="space-y-3" data-testid="history-v2-detail">
-              {/* V2 Gate Banner if held */}
+          ) : goalDay.result === 'pendingQuiz' ? (
+            <div
+              data-testid="history-pending-detail"
+              className="rounded-lg border p-3.5 text-xs space-y-2"
+              style={{
+                backgroundColor: 'var(--amber-soft)',
+                borderColor: 'color-mix(in srgb, var(--amber-solid) 40%, var(--border-subtle))',
+              }}
+            >
+              <div className="font-semibold" style={{ color: 'var(--amber-text)' }}>
+                AI check pending
+              </div>
+              <p style={{ color: 'var(--text-primary)' }}>
+                Self-assessment is sealed ({goalDay.entries?.length ?? 0} topics). Grade remains hidden until the AI check finishes or local midnight passes.
+              </p>
+            </div>
+          ) : (goalDay.scoringVersion ?? 1) >= 2 ? (
+            <div
+              className="space-y-3"
+              data-testid={goalDay.scoringVersion === 3 ? 'history-v3-detail' : 'history-v2-detail'}
+            >
+              {goalDay.scoringVersion === 3 && (
+                <QuizBreakdownSection
+                  day={goalDay}
+                  quizSession={quizSession}
+                  compact
+                />
+              )}
+              {/* V2/V3 Gate Banner if held */}
               {goalDay.gate?.held && (
                 <div
                   className="rounded-lg border p-3 text-xs space-y-1"

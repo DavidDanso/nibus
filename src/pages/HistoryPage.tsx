@@ -150,6 +150,7 @@ export function HistoryPage({
       goalDays,
       allBudgets,
       savedPeriodAdvice,
+      quizSessions,
     ] = await Promise.all([
       db.settings.get('default'),
       db.categories.toArray(),
@@ -161,6 +162,7 @@ export function HistoryPage({
       period === 'day'
         ? Promise.resolve(undefined)
         : queryPeriodAdviceById(feature, period, periodRange.periodKey),
+      db.quizSessions.toArray(),
     ]);
     return {
       settings,
@@ -171,6 +173,7 @@ export function HistoryPage({
       goalDays,
       allBudgets,
       savedPeriodAdvice,
+      quizSessions,
     };
   }, [fetchRange.start, fetchRange.end, feature, period, periodRange.periodKey]);
 
@@ -198,6 +201,10 @@ export function HistoryPage({
   const goalDayMap = useMemo(
     () => new Map(goalDays.map((d) => [d.date, d])),
     [goalDays]
+  );
+  const quizSessionByDate = useMemo(
+    () => new Map((historyData?.quizSessions ?? []).map((s) => [s.date, s])),
+    [historyData?.quizSessions]
   );
 
   const weekDates = useMemo(() => getIsoWeekDates(anchorDate), [anchorDate]);
@@ -548,6 +555,7 @@ export function HistoryPage({
                 firstUsedDate={careerFirstUsedDate}
                 moneyDay={selectedDayMoney}
                 goalDay={selectedDayCareer}
+                quizSession={quizSessionByDate.get(anchorDate) ?? null}
                 openQuestions={openQuestions}
                 dayBudget={budgetMap.get(makeBudgetId('day', anchorDate))}
                 weekBudget={budgetMap.get(
@@ -577,7 +585,7 @@ export function HistoryPage({
 
             {feature === 'career' &&
               selectedDayCareer &&
-              (selectedDayCareer.scoringVersion ?? 1) !== 2 && (
+              (selectedDayCareer.scoringVersion ?? 1) < 2 && (
                 <CareerDayPillarsChart day={selectedDayCareer} />
               )}
           </div>
@@ -792,6 +800,7 @@ export function HistoryPage({
             firstUsedDate={careerFirstUsedDate}
             moneyDay={moneyDayMap.get(drawerDate)}
             goalDay={goalDayMap.get(drawerDate)}
+            quizSession={quizSessionByDate.get(drawerDate) ?? null}
             openQuestions={openQuestions}
             dayBudget={budgetMap.get(makeBudgetId('day', drawerDate))}
             weekBudget={budgetMap.get(

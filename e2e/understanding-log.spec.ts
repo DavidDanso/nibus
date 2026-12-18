@@ -1,4 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
+import { completeOpenQuizStage } from './helpers/career-v2';
+import { installMockQuizApi } from './helpers/quiz-mock';
 
 interface Telemetry {
   consoleErrors: string[];
@@ -74,6 +76,12 @@ test.describe('Understanding Log (v1.5.0) — Step Cards, Blind Gate, Sealing, O
     await page.setViewportSize({ width: 1280, height: 860 });
 
     await completeOnboardingWithHours(page, '3'); // 180m daily target
+    const mock = await installMockQuizApi(page, { seedToken: true });
+    let kmsDayOne = true;
+    mock.setScoreRule((item) => {
+      if (item.topicKey.includes('kms') && kmsDayOne) return 1;
+      return 3;
+    });
 
     // 1. Open with L -> keyboard pick skill 1 -> topic -> rate 2 -> verify unclear validation -> add unclear line -> time chip 60m -> add another
     await page.keyboard.press('l');
@@ -135,7 +143,7 @@ test.describe('Understanding Log (v1.5.0) — Step Cards, Blind Gate, Sealing, O
     expect(modalText).not.toMatch(/Emerald day|Crimson day|Held by the gate/i);
 
     await modal.getByTestId('save-understanding-day').click();
-    await expect(modal).toBeHidden();
+    await completeOpenQuizStage(modal);
     await expect(page).toHaveURL(/\/career$/);
 
     // 2. After save: Gate banner (60m of 240m = 25% weak -> held at 74!) and per-entry table appear
@@ -169,7 +177,8 @@ test.describe('Understanding Log (v1.5.0) — Step Cards, Blind Gate, Sealing, O
     await page.keyboard.press('Escape');
     await expect(sealedModal).toBeHidden();
 
-    // 4. Advance clock to next day (Dec 11) -> open question appears as Step 2 chip and resolves after rating >= 3
+    // 4. Advance clock to next day (Dec 11) -> open question appears as Step 2 chip and resolves after quiz passes
+    kmsDayOne = false;
     await page.clock.setSystemTime(new Date(2026, 11, 11, 14, 0, 0));
     await page.reload();
     await expect(page.getByTestId('career-learning-panel')).toBeVisible();
@@ -197,7 +206,7 @@ test.describe('Understanding Log (v1.5.0) — Step Cards, Blind Gate, Sealing, O
     await day2Modal.getByTestId('custom-time-input').fill('180');
     await day2Modal.getByTestId('finish-entry').click();
     await day2Modal.getByTestId('save-understanding-day').click();
-    await expect(day2Modal).toBeHidden();
+    await completeOpenQuizStage(day2Modal);
 
     // Open question is now resolved (0 open questions remaining)
     await expect(page.getByTestId('learning-tab-open')).toContainText('(0)');
@@ -214,6 +223,7 @@ test.describe('Understanding Log (v1.5.0) — Step Cards, Blind Gate, Sealing, O
     await page.setViewportSize({ width: 1280, height: 860 });
 
     await completeOnboardingWithHours(page, '3');
+    await installMockQuizApi(page, { seedToken: true });
 
     // Log 3 banked topics (rating 4) on Dec 10 so all 3 become due for 3-day re-rate on Dec 13
     await page.keyboard.press('l');
@@ -238,7 +248,7 @@ test.describe('Understanding Log (v1.5.0) — Step Cards, Blind Gate, Sealing, O
       }
     }
     await modal.getByTestId('save-understanding-day').click();
-    await expect(modal).toBeHidden();
+    await completeOpenQuizStage(modal);
     await expect(page).toHaveURL(/\/career$/);
 
     // Seed a legacy v1 GoalDay on Dec 9 directly in IndexedDB to verify mixed v1+v2 History rendering
@@ -350,8 +360,8 @@ test.describe('Understanding Log (v1.5.0) — Step Cards, Blind Gate, Sealing, O
     await expect(page.getByTestId('history-v1-detail')).toContainText('Execution & Output');
 
     await page.getByRole('button', { name: /Dec 10, 2026/i }).click();
-    await expect(page.getByTestId('history-v2-detail')).toBeVisible();
-    await expect(page.getByTestId('history-v2-detail')).toContainText('Understanding log (3 topics)');
+    await expect(page.getByTestId('history-v3-detail')).toBeVisible();
+    await expect(page.getByTestId('history-v3-detail')).toContainText('Understanding log (3 topics)');
 
     await assertCleanTelemetry(page, telemetry, 're-rate lifecycle & mixed v1/v2 history');
   });
