@@ -80,8 +80,9 @@ describe('domain/dates', () => {
     ]);
   });
 
-  it('computes ~80% default greens needed for a goal period', () => {
-    expect(defaultGreensNeeded('2026-12-05', '2027-03-05')).toBe(72); // 90 * 0.8
+  it('automatically sets greens needed to the number of days until the deadline', () => {
+    expect(defaultGreensNeeded('2026-12-18', '2027-02-09')).toBe(53);
+    expect(defaultGreensNeeded('2026-12-05', '2027-03-05')).toBe(90);
     expect(defaultGreensNeeded('2026-12-05', '2026-12-06')).toBe(1);
   });
 });

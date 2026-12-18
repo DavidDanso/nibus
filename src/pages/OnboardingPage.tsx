@@ -30,24 +30,19 @@ export function OnboardingPage() {
   const [dailyTargetHours, setDailyTargetHours] = useState<number>(
     APP_CONFIG.defaults.dailyTargetHours
   );
-  const [greensNeeded, setGreensNeeded] = useState(() =>
-    defaultGreensNeeded(today, initialDeadline)
-  );
-  const [greensTouched, setGreensTouched] = useState(false);
   const [skillTags, setSkillTags] = useState<string[]>(DEFAULT_SELECTED_SKILLS);
   const [customSkill, setCustomSkill] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const totalDays = Math.max(1, diffDays(today, deadline));
+  const hasValidDeadline = /^\d{4}-\d{2}-\d{2}$/.test(deadline);
+  const totalDays = hasValidDeadline ? Math.max(1, diffDays(today, deadline)) : 1;
+  const greensNeeded = hasValidDeadline ? defaultGreensNeeded(today, deadline) : 1;
   const parsedDailyCap =
     dailyCapInput.trim() === '' ? null : Number(dailyCapInput);
 
   const handleDeadlineChange = (nextDeadline: string) => {
     setDeadline(nextDeadline);
-    if (!greensTouched && nextDeadline) {
-      setGreensNeeded(defaultGreensNeeded(today, nextDeadline));
-    }
   };
 
   const toggleSuggestedSkill = (skill: string) => {
@@ -91,10 +86,6 @@ export function OnboardingPage() {
     }
     if (dailyTargetHours < 0.5 || dailyTargetHours > 16) {
       setError('Daily target hours must be between 0.5 and 16.');
-      return;
-    }
-    if (greensNeeded < 1 || greensNeeded > totalDays) {
-      setError(`Greens needed must be between 1 and ${totalDays}.`);
       return;
     }
     if (skillTags.length < 4 || skillTags.length > 8) {
@@ -429,50 +420,25 @@ export function OnboardingPage() {
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label htmlFor="daily-hours" className="block text-sm font-medium">
-                      Daily hours
-                    </label>
-                    <input
-                      id="daily-hours"
-                      type="number"
-                      min="1"
-                      max="14"
-                      step="0.5"
-                      required
-                      value={dailyTargetHours}
-                      onChange={(e) => setDailyTargetHours(Number(e.target.value))}
-                      className="font-mono-num mt-1.5 w-full rounded-lg border px-3 py-2 text-sm"
-                      style={{
-                        backgroundColor: 'var(--bg-canvas)',
-                        borderColor: 'var(--border-strong)',
-                      }}
-                    />
-                  </div>
-
-                  <div>
-                    <label htmlFor="greens-needed" className="block text-sm font-medium">
-                      Greens needed
-                    </label>
-                    <input
-                      id="greens-needed"
-                      type="number"
-                      min="1"
-                      max={totalDays}
-                      required
-                      value={greensNeeded}
-                      onChange={(e) => {
-                        setGreensTouched(true);
-                        setGreensNeeded(Number(e.target.value));
-                      }}
-                      className="font-mono-num mt-1.5 w-full rounded-lg border px-3 py-2 text-sm"
-                      style={{
-                        backgroundColor: 'var(--bg-canvas)',
-                        borderColor: 'var(--border-strong)',
-                      }}
-                    />
-                  </div>
+                <div>
+                  <label htmlFor="daily-hours" className="block text-sm font-medium">
+                    Daily hours
+                  </label>
+                  <input
+                    id="daily-hours"
+                    type="number"
+                    min="1"
+                    max="14"
+                    step="0.5"
+                    required
+                    value={dailyTargetHours}
+                    onChange={(e) => setDailyTargetHours(Number(e.target.value))}
+                    className="font-mono-num mt-1.5 w-full rounded-lg border px-3.5 py-2 text-sm"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      borderColor: 'var(--border-strong)',
+                    }}
+                  />
                 </div>
               </div>
 
@@ -603,7 +569,9 @@ export function OnboardingPage() {
                   <div>
                     <dt style={{ color: 'var(--text-muted)' }}>Deadline</dt>
                     <dd className="font-mono-num font-medium">
-                      {formatDateWithYear(deadline)} ({totalDays}d)
+                      {hasValidDeadline
+                        ? `${formatDateWithYear(deadline)} (${totalDays}d)`
+                        : '—'}
                     </dd>
                   </div>
                   <div>
@@ -613,7 +581,7 @@ export function OnboardingPage() {
                   <div>
                     <dt style={{ color: 'var(--text-muted)' }}>Greens needed</dt>
                     <dd className="font-mono-num font-medium">
-                      {greensNeeded} / {totalDays} ({Math.round((greensNeeded / totalDays) * 100)}%)
+                      {greensNeeded} {greensNeeded === 1 ? 'day' : 'days'} (auto)
                     </dd>
                   </div>
                 </dl>

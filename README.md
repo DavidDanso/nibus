@@ -83,7 +83,7 @@ No magic numbers are hidden inside logic. Tune every threshold in two places:
   - Late-entry edit windows (`14` days Money, `7` days Career)
   - Daily Career cutoff (`careerCutoff`: default `"21:00"`, allowed Settings range `"18:00"`–`"23:00"` in 30-min steps; persisted as optional `settings.careerCutoffTime`)
   - Understanding Log v2 (`understandingLog`: rating shares `0/25/60/90/100%`, word/minute/entry limits, `25%` standard gate / `30m` strict gate, `74` gate cap, `sealAfterSave: true`, `[3, 10]` re-rate intervals, `0.5` calibration threshold, `"Get unstuck"` clipboard template) and `weeklyTargets` defaults (`5/3/2/1/2/1`)
-  - Default greens ratio (`0.8`), daily target hours (`4`), rest tokens/week (`1`)
+  - Default greens ratio (`1.0` — automatic days until deadline), daily target hours (`4`), rest tokens/week (`1`)
   - Daily spending cap ring thresholds (`75%` amber, `100%` crimson)
   - Per-currency Money Leak ceilings & minimum count (`3` small expenses/week)
   - Advice thresholds (`35%` Want share, `10%` savings share, `3` no-pipeline days, `[14, 7, 3]` streak milestones) and rule priority orders

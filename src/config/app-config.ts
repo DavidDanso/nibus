@@ -33,8 +33,8 @@ export const APP_CONFIG = {
     stepMinutes: 30,
   },
 
-  /** Default share of days until deadline required as green career days. */
-  defaultGreensRatio: 0.8,
+  /** Default share of days until deadline required as green career days (1.0 = automatic days until deadline). */
+  defaultGreensRatio: 1,
 
   /** Default career daily target hours and weekly rest tokens. */
   defaults: {
