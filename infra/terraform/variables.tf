@@ -101,6 +101,12 @@ variable "github_repo" {
   default     = "nimbus"
 }
 
+variable "github_oidc_immutable_sub" {
+  description = "Optional GitHub immutable OIDC sub claim for main branch (when repo has use_immutable_subject enabled, e.g. repo:owner@id/repo@id:ref:refs/heads/main)."
+  type        = string
+  default     = null
+}
+
 variable "budget_email" {
   description = "Email address to receive monthly AWS Budgets cost alert notifications (set in local terraform.tfvars; never commit personal addresses)."
   type        = string

@@ -47,7 +47,7 @@ data "aws_iam_policy_document" "github_deploy_trust" {
     condition {
       test     = "StringEquals"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = [local.github_oidc_sub]
+      values   = compact([local.github_oidc_sub, var.github_oidc_immutable_sub])
     }
   }
 }
