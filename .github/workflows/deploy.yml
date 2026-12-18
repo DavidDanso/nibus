@@ -24,6 +24,7 @@ jobs:
     env:
       S3_BUCKET: ${{ vars.S3_BUCKET }}
       SITE_URL: ${{ vars.SITE_URL }}
+      QUIZ_API_URL: ${{ vars.QUIZ_API_URL }}
 
     steps:
       - name: Checkout target ref
@@ -43,10 +44,15 @@ jobs:
       - name: Run unit tests
         run: npm test
 
+      - name: Run AI Quiz Lambda unit tests
+        run: npm run test:lambda
+
       - name: Verify security header & CSP parity
         run: npm run check:headers
 
       - name: Build production bundle
+        env:
+          VITE_QUIZ_API_URL: ${{ vars.QUIZ_API_URL }}
         run: npm run build
 
       - name: Configure AWS credentials via GitHub OIDC
@@ -99,6 +105,10 @@ jobs:
 
       - name: Verify live CloudFront headers, routing, and caching
         run: node scripts/verify-deploy.mjs
+
+      - name: Verify AI Quiz Lambda unauthenticated & CORS behavior
+        if: ${{ vars.QUIZ_API_URL != '' }}
+        run: node scripts/verify-quiz.mjs
 
       - name: Install Playwright Chromium for live smoke test
         run: npx playwright install --with-deps chromium

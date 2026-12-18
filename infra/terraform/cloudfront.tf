@@ -9,7 +9,12 @@ locals {
   caching_disabled_policy_id  = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
 
   # Single source of truth for Content-Security-Policy (verified against public/_headers & vercel.json in CI).
-  csp_header = trimspace(file("${path.module}/headers/csp.txt"))
+  # Replaces __QUIZ_ORIGIN__ with the exact Lambda Function URL origin.
+  csp_header = replace(
+    trimspace(file("${path.module}/headers/csp.txt")),
+    "__QUIZ_ORIGIN__",
+    local.quiz_origin
+  )
 
   permissions_policy_header = "camera=(), microphone=(), geolocation=(), payment=()"
   robots_tag_header         = "noindex, nofollow"

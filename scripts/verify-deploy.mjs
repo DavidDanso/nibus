@@ -47,17 +47,39 @@ function normalizeCsp(value) {
     .join('; ');
 }
 
-const expectedCsp = normalizeCsp(
-  fs.readFileSync(path.join(rootDir, 'infra/terraform/headers/csp.txt'), 'utf8')
+const rawCspTemplate = fs.readFileSync(
+  path.join(rootDir, 'infra/terraform/headers/csp.txt'),
+  'utf8'
 );
+const rawQuizApiUrl = (process.env.QUIZ_API_URL || '').trim();
+const expectedQuizOrigin = rawQuizApiUrl ? new URL(rawQuizApiUrl).origin : null;
+const expectedCsp = expectedQuizOrigin
+  ? normalizeCsp(rawCspTemplate.replaceAll('__QUIZ_ORIGIN__', expectedQuizOrigin))
+  : null;
+
+function assertCspMatches(actualHeader, routeLabel) {
+  const normalizedActual = normalizeCsp(actualHeader);
+  if (expectedCsp) {
+    assert.equal(
+      normalizedActual,
+      expectedCsp,
+      `${routeLabel}: Content-Security-Policy does not match infra/terraform/headers/csp.txt with QUIZ_API_URL origin`
+    );
+    return;
+  }
+  const escapedTemplate = normalizeCsp(rawCspTemplate)
+    .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    .replace('__QUIZ_ORIGIN__', 'https://[a-z0-9-]+\\.lambda-url\\.[a-z0-9-]+\\.on\\.aws');
+  assert.match(
+    normalizedActual,
+    new RegExp(`^${escapedTemplate}$`),
+    `${routeLabel}: Content-Security-Policy does not match infra/terraform/headers/csp.txt pattern`
+  );
+}
 
 function assertSecurityHeaders(res, routeLabel) {
   const h = res.headers;
-  assert.equal(
-    normalizeCsp(h.get('content-security-policy')),
-    expectedCsp,
-    `${routeLabel}: Content-Security-Policy does not match infra/terraform/headers/csp.txt`
-  );
+  assertCspMatches(h.get('content-security-policy'), routeLabel);
   assert.match(
     normalize(h.get('strict-transport-security')),
     /max-age=31536000/i,

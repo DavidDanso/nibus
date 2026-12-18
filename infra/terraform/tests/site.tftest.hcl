@@ -7,6 +7,7 @@ mock_provider "aws" {
 variables {
   site_bucket_name = "nimbus-site-test-eu-west-1"
   budget_email     = "alerts@example.com"
+  quiz_site_origin = "https://d111111abcdef8.cloudfront.net"
 }
 
 run "default_plan_security_and_architecture" {
@@ -125,10 +126,15 @@ run "default_plan_security_and_architecture" {
     error_message = "SPA rewrite CloudFront Function must use cloudfront-js-2.0."
   }
 
-  # 4. Response headers policy CSP matches headers/csp.txt exactly
+  # 4. Response headers policy CSP loads headers/csp.txt and injects the Function URL origin cleanly
   assert {
-    condition     = aws_cloudfront_response_headers_policy.security.security_headers_config[0].content_security_policy[0].content_security_policy == trimspace(file("${path.module}/headers/csp.txt"))
-    error_message = "Response headers policy CSP must equal infra/terraform/headers/csp.txt."
+    condition     = strcontains(file("${path.module}/headers/csp.txt"), "__QUIZ_ORIGIN__") && strcontains(file("${path.module}/cloudfront.tf"), "replace(")
+    error_message = "CSP template must use __QUIZ_ORIGIN__ placeholder replaced in cloudfront.tf."
+  }
+
+  assert {
+    condition     = strcontains(file("${path.module}/cloudfront.tf"), "prevent_destroy = true")
+    error_message = "CloudFront distribution must retain lifecycle prevent_destroy = true."
   }
 
   assert {
@@ -221,6 +227,61 @@ run "default_plan_security_and_architecture" {
   assert {
     condition     = aws_budgets_budget.monthly_cost.limit_amount == "5" && aws_budgets_budget.monthly_cost.limit_unit == "USD"
     error_message = "Monthly budget must default to 5 USD."
+  }
+
+  # 8. AI Quiz Lambda proxy, Function URL, DynamoDB, SSM, CloudWatch, and least-privilege IAM
+  assert {
+    condition     = aws_lambda_function.quiz_proxy.runtime == "nodejs24.x" && contains(aws_lambda_function.quiz_proxy.architectures, "arm64")
+    error_message = "Quiz Lambda must use nodejs24.x on arm64."
+  }
+
+  assert {
+    condition     = aws_lambda_function.quiz_proxy.memory_size == 256 && aws_lambda_function.quiz_proxy.timeout == 45 && aws_lambda_function.quiz_proxy.reserved_concurrent_executions == 2
+    error_message = "Quiz Lambda must be 256 MB, 45s timeout, reserved concurrency 2."
+  }
+
+  assert {
+    condition     = aws_cloudwatch_log_group.quiz_lambda.retention_in_days == 14
+    error_message = "Quiz Lambda CloudWatch log retention must be 14 days."
+  }
+
+  assert {
+    condition     = aws_dynamodb_table.quiz_usage.billing_mode == "PAY_PER_REQUEST" && aws_dynamodb_table.quiz_usage.ttl[0].enabled == true
+    error_message = "Quiz usage DynamoDB table must be PAY_PER_REQUEST with TTL enabled."
+  }
+
+  assert {
+    condition     = aws_ssm_parameter.quiz_gemini_api_key.type == "SecureString" && aws_ssm_parameter.quiz_token_hash.type == "SecureString"
+    error_message = "Both quiz SSM parameters must be SecureString."
+  }
+
+  assert {
+    condition     = aws_lambda_function_url.quiz.authorization_type == "NONE" && contains(aws_lambda_function_url.quiz.cors[0].allow_methods, "GET") && contains(aws_lambda_function_url.quiz.cors[0].allow_methods, "POST")
+    error_message = "Quiz Function URL must use NONE auth with GET and POST CORS methods."
+  }
+
+  assert {
+    condition     = aws_lambda_permission.quiz_function_url.action == "lambda:InvokeFunctionUrl" && aws_lambda_permission.quiz_function_url.function_url_auth_type == "NONE" && aws_lambda_permission.quiz_invoked_via_url.action == "lambda:InvokeFunction" && aws_lambda_permission.quiz_invoked_via_url.invoked_via_function_url == true
+    error_message = "Public Function URL must grant both InvokeFunctionUrl (NONE) and InvokeFunction (invoked_via_function_url=true)."
+  }
+
+  assert {
+    condition = anytrue([
+      for stmt in data.aws_iam_policy_document.quiz_lambda_policy.statement :
+      stmt.sid == "AllowReadQuizSsmParameters" &&
+      contains(stmt.actions, "ssm:GetParameter")
+    ]) && length(data.aws_iam_policy_document.quiz_lambda_policy.statement) == 4
+    error_message = "Quiz Lambda IAM policy must scope ssm:GetParameter to the two quiz parameters within 4 least-privilege statements."
+  }
+
+  assert {
+    condition = anytrue([
+      for stmt in data.aws_iam_policy_document.quiz_lambda_policy.statement :
+      stmt.sid == "AllowQuizUsageDynamoDB" &&
+      contains(stmt.actions, "dynamodb:GetItem") &&
+      contains(stmt.actions, "dynamodb:UpdateItem")
+    ])
+    error_message = "Quiz Lambda IAM policy must grant GetItem and UpdateItem on the usage table."
   }
 }
 

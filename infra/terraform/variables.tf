@@ -121,3 +121,54 @@ variable "monthly_budget_limit_usd" {
     error_message = "monthly_budget_limit_usd must be at least 1 USD."
   }
 }
+
+variable "quiz_site_origin" {
+  description = "Exact HTTPS origin of the deployed Nimbus CloudFront site (e.g. https://dxxxx.cloudfront.net) for Function URL CORS when domain_name is null."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.quiz_site_origin == null || can(regex("^https://[a-z0-9.-]+$", var.quiz_site_origin))
+    error_message = "quiz_site_origin must be null or a valid https://<host> origin with no trailing slash."
+  }
+}
+
+variable "quiz_dev_origins" {
+  description = "Additional local development/preview origins allowed by the AI Quiz Function URL CORS configuration."
+  type        = list(string)
+  default     = []
+}
+
+variable "quiz_gemini_model" {
+  description = "Primary stable Gemini Flash model ID used by the AI Quiz Lambda proxy."
+  type        = string
+  default     = "gemini-3.6-flash"
+}
+
+variable "quiz_gemini_fallback_model" {
+  description = "Fallback Gemini model ID used automatically if the primary model returns 404 or model-unavailable."
+  type        = string
+  default     = "gemini-3.5-flash-lite"
+}
+
+variable "quiz_daily_generate_limit" {
+  description = "Maximum AI Quiz question generation calls permitted per UTC day."
+  type        = number
+  default     = 8
+
+  validation {
+    condition     = var.quiz_daily_generate_limit >= 1 && var.quiz_daily_generate_limit <= 50
+    error_message = "quiz_daily_generate_limit must be between 1 and 50."
+  }
+}
+
+variable "quiz_daily_grade_limit" {
+  description = "Maximum AI Quiz grading calls permitted per UTC day."
+  type        = number
+  default     = 10
+
+  validation {
+    condition     = var.quiz_daily_grade_limit >= 1 && var.quiz_daily_grade_limit <= 50
+    error_message = "quiz_daily_grade_limit must be between 1 and 50."
+  }
+}

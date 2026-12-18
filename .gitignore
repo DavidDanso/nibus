@@ -12,6 +12,13 @@ coverage/
 .env
 .env.*
 !.env.example
+.quiz-token
+*.key
+*.pem
+*gemini*key*
+
+# Lambda build artifacts
+infra/lambda/*/dist/
 
 # Logs
 logs/

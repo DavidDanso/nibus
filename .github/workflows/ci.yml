@@ -23,6 +23,13 @@ jobs:
           node-version-file: '.nvmrc'
           cache: 'npm'
 
+      - name: Install dependencies and build Quiz Lambda zip
+        run: |
+          npm ci
+          npm run build:lambda
+          npm run test:lambda
+          cache: 'npm'
+
       - name: Install dependencies
         run: npm ci
 
@@ -31,6 +38,9 @@ jobs:
 
       - name: Run unit tests
         run: npm test
+
+      - name: Run AI Quiz Lambda unit tests
+        run: npm run test:lambda
 
       - name: Type-check and build
         run: npm run build
@@ -80,6 +90,13 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: '.nvmrc'
+          cache: 'npm'
+
+      - name: Install dependencies and build Quiz Lambda zip
+        run: |
+          npm ci
+          npm run build:lambda
+          npm run test:lambda
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1

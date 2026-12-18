@@ -65,13 +65,33 @@ function parseVercelHeaders(filePath) {
   return headers;
 }
 
+const STATIC_QUIZ_ORIGIN_WILDCARD = 'https://*.lambda-url.eu-west-1.on.aws';
+
+function resolveStaticCsp(cspTemplate) {
+  return cspTemplate.replaceAll('__QUIZ_ORIGIN__', STATIC_QUIZ_ORIGIN_WILDCARD);
+}
+
+function parseVitePreviewCsp(filePath) {
+  const src = fs.readFileSync(filePath, 'utf8');
+  const match = src.match(/'Content-Security-Policy'\s*:\s*\n?\s*"([^"]+)"/);
+  if (!match) {
+    throw new Error('Could not find Content-Security-Policy in vite.config.ts');
+  }
+  return { 'content-security-policy': match[1] };
+}
+
 function parseTerraformHeaders(cloudfrontTfPath, cspTxtPath) {
   const tf = fs.readFileSync(cloudfrontTfPath, 'utf8');
-  const csp = fs.readFileSync(cspTxtPath, 'utf8');
+  const cspRaw = fs.readFileSync(cspTxtPath, 'utf8');
 
   if (!tf.includes('file("${path.module}/headers/csp.txt")')) {
     throw new Error(
       'infra/terraform/cloudfront.tf must load CSP directly from headers/csp.txt'
+    );
+  }
+  if (!cspRaw.includes('__QUIZ_ORIGIN__') || !tf.includes('"__QUIZ_ORIGIN__"')) {
+    throw new Error(
+      'infra/terraform/headers/csp.txt and cloudfront.tf must wire the __QUIZ_ORIGIN__ placeholder'
     );
   }
 
@@ -84,7 +104,7 @@ function parseTerraformHeaders(cloudfrontTfPath, cspTxtPath) {
   };
 
   const headers = {
-    'content-security-policy': csp,
+    'content-security-policy': resolveStaticCsp(cspRaw),
     'x-content-type-options': tf.includes('content_type_options') ? 'nosniff' : '',
     'x-frame-options': extractQuoted(/frame_option\s*=\s*"([^"]+)"/, 'frame_option'),
     'referrer-policy': extractQuoted(/referrer_policy\s*=\s*"([^"]+)"/, 'referrer_policy'),
@@ -102,11 +122,13 @@ const cspTxtPath = path.join(rootDir, 'infra/terraform/headers/csp.txt');
 const cloudfrontTfPath = path.join(rootDir, 'infra/terraform/cloudfront.tf');
 const netlifyHeadersPath = path.join(rootDir, 'public/_headers');
 const vercelJsonPath = path.join(rootDir, 'vercel.json');
+const viteConfigPath = path.join(rootDir, 'vite.config.ts');
 
 const expected = parseTerraformHeaders(cloudfrontTfPath, cspTxtPath);
 const targets = [
-  { name: 'public/_headers', headers: parseNetlifyHeaders(netlifyHeadersPath) },
-  { name: 'vercel.json', headers: parseVercelHeaders(vercelJsonPath) },
+  { name: 'public/_headers', headers: parseNetlifyHeaders(netlifyHeadersPath), keys: null },
+  { name: 'vercel.json', headers: parseVercelHeaders(vercelJsonPath), keys: null },
+  { name: 'vite.config.ts', headers: parseVitePreviewCsp(viteConfigPath), keys: ['content-security-policy'] },
 ];
 
 const SHARED_HEADERS = [
@@ -121,7 +143,8 @@ const SHARED_HEADERS = [
 const mismatches = [];
 
 for (const target of targets) {
-  for (const key of SHARED_HEADERS) {
+  const keysToCheck = target.keys ?? SHARED_HEADERS;
+  for (const key of keysToCheck) {
     const expectedVal =
       key === 'content-security-policy'
         ? normalizeCsp(expected[key])
@@ -153,5 +176,5 @@ if (mismatches.length > 0) {
 }
 
 console.log(
-  `Header parity OK across infra/terraform/headers/csp.txt, infra/terraform/cloudfront.tf, public/_headers, and vercel.json (${SHARED_HEADERS.length} headers verified).`
+  `Header parity OK across infra/terraform/headers/csp.txt, infra/terraform/cloudfront.tf, public/_headers, vercel.json, and vite.config.ts (${SHARED_HEADERS.length} headers verified).`
 );
